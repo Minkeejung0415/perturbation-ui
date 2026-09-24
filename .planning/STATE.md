@@ -1,0 +1,26 @@
+# Project State
+
+## Project Reference
+
+See: .planning/PROJECT.md (updated 2026-09-24)
+
+**Core value:** A researcher can independently select, preview, and trust the exact perturbation waveform assigned to every experimental variable, before it is ever applied to hardware.
+**Current focus:** Phase 1 — Desktop Shell & Persistent Status Bar
+
+## Roadmap Status
+
+| # | Phase | Status | Plans | Progress |
+|---|-------|--------|-------|----------|
+| 1 | Desktop Shell & Persistent Status Bar | ○ Not started | 0/? | 0% |
+| 2 | Setup Tab — Library Loading & Validation | ○ Not started | 0/? | 0% |
+| 3 | Perturbation Selection, Extraction & Preview | ○ Not started | 0/? | 0% |
+| 4 | Perturbation Buffer Preparation | ○ Not started | 0/? | 0% |
+| 5 | Experiment State Machine & Software Safety Gating | ○ Not started | 0/? | 0% |
+
+## Notes
+
+- GSD required agents (gsd-project-researcher, gsd-research-synthesizer, gsd-roadmapper) were not installed at project init time, so domain research (Steps 6-7) was skipped and this roadmap was generated inline instead of via the roadmapper agent. Run `npx get-shit-done-cc@latest --global` to install agents before planning phases if richer per-phase research is wanted.
+- This roadmap covers only the v1 (mock-data, no-hardware) milestone. ROS 2/ros2_control integration and live hardware are deferred — see "Deferred (v2)" in ROADMAP.md.
+
+---
+*State initialized: 2026-09-24*

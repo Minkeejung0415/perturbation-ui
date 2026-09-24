@@ -25,7 +25,7 @@ Requirements for the initial milestone (mock-data-only researcher UI). Each maps
 - [ ] **PERT-03**: Researcher sees a small waveform preview per variable row reflecting its current selection
 - [ ] **PERT-04**: Researcher sees a larger detail waveform preview for the currently selected variable/profile
 - [ ] **PERT-05**: Waveform preview displays metadata — unit, sample rate, duration
-- [ ] **PERT-06**: Selected waveforms across all variables are prepared into a buffer ready for later real-time execution (no execution in v1)
+- [ ] **PERT-06**: Selected waveforms across all variables are assembled into an immutable prepared buffer ("experiment snapshot") containing: a common time axis, deterministic variable ordering, the selected waveform per variable (a variable set to "None" is represented as an all-zero waveform of the correct length, not omitted), and metadata describing each selected `(variable, profile)` pair. Rebuilding the snapshot produces a new object rather than mutating the existing one.
 
 ### UI Shell
 
@@ -36,7 +36,11 @@ Requirements for the initial milestone (mock-data-only researcher UI). Each maps
 ### Experiment State
 
 - [ ] **STATE-01**: An explicit experiment state machine exists with states IDLE, READY, ARMED, RUNNING, COMPLETE, ABORTED, ERROR
-- [ ] **STATE-02**: v1 drives the state machine only as far as IDLE → READY, based on whether a valid library is loaded
+- [ ] **STATE-02**: v1 functionally exercises the full mock workflow IDLE → READY → ARMED → RUNNING → COMPLETE, plus ABORTED and ERROR transitions, driven by a mock experiment runner (no real hardware/ROS 2 — RUNNING is simulated, e.g. on a timer, against the Phase 4 prepared snapshot)
+- [ ] **STATE-03**: An invalid or not-yet-loaded library keeps the state at IDLE (or moves it to ERROR) — it can never reach READY
+- [ ] **STATE-04**: Starting a run is impossible before the state is ARMED — there is no path that skips ARMED
+- [ ] **STATE-05**: Perturbation selections (and the prepared snapshot) are locked/immutable while RUNNING — attempts to change a selection mid-run are blocked
+- [ ] **STATE-06**: ABORT remains available and functional at any point while RUNNING, and transitions the state to ABORTED
 
 ### Setup
 
@@ -51,7 +55,7 @@ Deferred to future milestones. Tracked but not in the current roadmap.
 
 - **EXEC-01**: ROS 2 / rclpy backend adapter implementing the abstract backend interface
 - **EXEC-02**: ros2_control C++ real-time controller that consumes prepared perturbation buffers
-- **EXEC-03**: ARMED/RUNNING/COMPLETE/ABORTED states wired to a live backend, with ABORT functional during RUNNING
+- **EXEC-03**: ARMED/RUNNING/COMPLETE/ABORTED states wired to a live ROS 2/hardware backend, replacing the mock runner from v1's STATE-02 (the state transitions and gating themselves are already functionally exercised in v1 against mock data)
 - **EXEC-04**: Connection to real (or simulated) experimental hardware
 
 ### Live Monitor
@@ -86,20 +90,40 @@ Explicitly excluded. Documented to prevent scope creep.
 
 ## Traceability
 
-Which phases cover which requirements. Populated during roadmap creation.
+Which phases cover which requirements.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| LIB-01 through LIB-08 | TBD | Pending |
-| PERT-01 through PERT-06 | TBD | Pending |
-| UISH-01 through UISH-03 | TBD | Pending |
-| STATE-01, STATE-02 | TBD | Pending |
-| SETUP-01, SETUP-02 | TBD | Pending |
+| UISH-01 | Phase 1 | Pending |
+| UISH-02 | Phase 1 | Pending |
+| UISH-03 | Phase 1 | Pending |
+| SETUP-01 | Phase 2 | Pending |
+| SETUP-02 | Phase 2 | Pending |
+| LIB-01 | Phase 2 | Pending |
+| LIB-02 | Phase 2 | Pending |
+| LIB-03 | Phase 2 | Pending |
+| LIB-04 | Phase 2 | Pending |
+| LIB-05 | Phase 2 | Pending |
+| LIB-06 | Phase 2 | Pending |
+| LIB-07 | Phase 2 | Pending |
+| LIB-08 | Phase 2 | Pending |
+| PERT-01 | Phase 3 | Pending |
+| PERT-02 | Phase 3 | Pending |
+| PERT-03 | Phase 3 | Pending |
+| PERT-04 | Phase 3 | Pending |
+| PERT-05 | Phase 3 | Pending |
+| PERT-06 | Phase 4 | Pending |
+| STATE-01 | Phase 5 | Pending |
+| STATE-02 | Phase 5 | Pending |
+| STATE-03 | Phase 5 | Pending |
+| STATE-04 | Phase 5 | Pending |
+| STATE-05 | Phase 5 | Pending |
+| STATE-06 | Phase 5 | Pending |
 
 **Coverage:**
-- v1 requirements: 22 total
-- Mapped to phases: 0 (pending roadmap)
-- Unmapped: 22 ⚠️ (will be resolved by roadmap creation)
+- v1 requirements: 25 total
+- Mapped to phases: 25
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-09-24*
