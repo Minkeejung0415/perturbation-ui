@@ -29,18 +29,28 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 ---
 
 ### Phase 1: Desktop Shell & Persistent Status Bar
+
 **Goal:** The real 5-tab desktop shell exists — Setup, Perturbations, Live Monitor, Safety, Results — with a persistent cross-tab status area, and everything is built against the abstract backend interface from the very first widget. Later phases fill this shell in; nothing here gets thrown away.
 **Mode:** mvp
 **Requirements:** UISH-01, UISH-02, UISH-03
 **Plans:** 4 plans (3 waves)
 
 Plans:
+**Wave 1**
+
 - [ ] 01-01-PLAN.md — Walking skeleton: scaffold, backend interface + mock, launchable ExpMaster window with status strip and Setup tab
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 01-02-PLAN.md — All five tabs navigable with descriptive placeholders; status strip proven persistent across tabs
 - [ ] 01-03-PLAN.md — Complete backend-driven status fields, ABORT control contract, AST guard enforcing the UI/backend boundary
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
 - [ ] 01-04-PLAN.md — Walking skeleton evidence collection and human verification of the shell
 
 **Success Criteria**:
+
 1. App launches into a tab bar with all five tabs present and navigable: Setup, Perturbations, Live Monitor, Safety, Results.
 2. A persistent status area (hardware state, controller state, recording state, experiment state, trial number, ABORT control) is visible and identical across every tab.
 3. No UI/widget code anywhere imports or calls ROS 2/rclpy directly — every piece of state or data the shell displays comes through the abstract backend interface (mock implementation underneath).
@@ -49,10 +59,12 @@ Plans:
 ---
 
 ### Phase 2: Setup Tab — Library Loading & Validation
+
 **Goal:** Inside the real Setup tab from Phase 1, a researcher configures a session, points at a mock perturbation library directory, and loads/strictly validates it through the abstract backend — with variables and profiles dynamically discovered, never hardcoded.
 **Mode:** mvp
 **Requirements:** SETUP-01, SETUP-02, LIB-01, LIB-02, LIB-03, LIB-04, LIB-05, LIB-06, LIB-07, LIB-08
 **Success Criteria**:
+
 1. Setup tab lets the researcher configure a session and choose a mock library directory; it shows current (mock) backend connection status.
 2. Given a valid library, the Setup tab loads it and lists exactly the discovered variables and profiles — nothing hardcoded.
 3. Given a structural or consistency problem (malformed manifest, missing file, row-count mismatch, missing/duplicate columns, non-unique names), the app rejects it with an error naming the specific variable/profile/file/reason.
@@ -62,10 +74,12 @@ Plans:
 ---
 
 ### Phase 3: Perturbation Selection, Extraction & Preview
+
 **Goal:** Inside the real Perturbations tab, a researcher independently chooses a profile (A–F or None) for every variable discovered in Phase 2 and sees the exact corresponding waveform previewed, small per-row and in a larger detail view, with metadata.
 **Mode:** mvp
 **Requirements:** PERT-01, PERT-02, PERT-03, PERT-04, PERT-05
 **Success Criteria**:
+
 1. Each variable has its own independent A–F/None selector; changing one variable's selection never changes another's.
 2. The waveform extracted for a given `(variable, profile)` selection matches exactly that variable's CSV column for that profile.
 3. A small per-row preview and a larger detail preview both render and stay in sync with the current selection.
@@ -75,10 +89,12 @@ Plans:
 ---
 
 ### Phase 4: Perturbation Buffer Preparation (Immutable Experiment Snapshot)
+
 **Goal:** Every variable's current selection is assembled into one immutable, internally-consistent "experiment snapshot" — the object that Phase 5's state machine will arm and run.
 **Mode:** mvp
 **Requirements:** PERT-06
 **Success Criteria**:
+
 1. The snapshot contains exactly one waveform per discovered variable, in deterministic order (e.g. manifest order), plus a common time axis.
 2. A variable with "None" selected is represented in the snapshot as an all-zero waveform of the correct length — not omitted.
 3. The snapshot carries metadata describing each selected `(variable, profile)` pair, and is immutable: rebuilding it (e.g. after a selection changes) produces a new snapshot object rather than mutating the existing one, with no blocking I/O beyond data already loaded in Phase 2.
@@ -86,10 +102,12 @@ Plans:
 ---
 
 ### Phase 5: Experiment State Machine & Software Safety Gating
+
 **Goal:** A functional mock experiment workflow exercises the entire state machine — IDLE → READY → ARMED → RUNNING → COMPLETE, plus ABORTED and ERROR — driven by a mock experiment runner (no real hardware/ROS 2; RUNNING is simulated, e.g. on a timer, against the Phase 4 snapshot). Software safety gates are enforced even though physical hardware safety is deferred.
 **Mode:** mvp
 **Requirements:** STATE-01, STATE-02, STATE-03, STATE-04, STATE-05, STATE-06
 **Success Criteria**:
+
 1. The app starts in IDLE; an invalid or not-yet-loaded library (Phase 2) keeps it at IDLE/ERROR — it can never reach READY. A successfully validated library moves it to READY.
 2. From READY, the researcher can ARM using the current Phase 4 snapshot; there is no path to START/RUNNING that skips ARMED.
 3. Once RUNNING (simulated/mock), perturbation selections and the snapshot are locked — attempts to change a selection mid-run are blocked.
