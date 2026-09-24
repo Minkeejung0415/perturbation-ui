@@ -1,0 +1,112 @@
+# Perturbation Experiment Control Platform
+
+## What This Is
+
+A researcher-facing desktop application (Python + PySide6 + pyqtgraph) that lets
+a lab group load a perturbation library, independently choose a perturbation
+profile (A-F or None) for each experimental variable, preview the resulting
+waveforms, and — eventually — run and monitor experiments through ROS 2 and
+ros2_control. It replaces the lab's current LabVIEW-based workflow. Early
+phases work entirely against mock perturbation data and mock hardware; ROS 2
+integration and physical hardware come later, behind an abstract backend
+interface.
+
+## Core Value
+
+A researcher can independently select, preview, and trust the exact
+perturbation waveform assigned to every experimental variable, before it is
+ever applied to hardware.
+
+## Requirements
+
+### Validated
+
+(None yet — ship to validate)
+
+### Active
+
+- [ ] Researcher can load a perturbation library package (manifest.yaml + one CSV per variable) from disk
+- [ ] Library is validated at load time against explicit structural, consistency, and value rules; invalid libraries are rejected with specific per-variable/profile/file errors — never silently repaired
+- [ ] Application dynamically discovers variables and available profiles from the manifest (no hardcoded variable count or profile count)
+- [ ] Researcher can independently select a perturbation profile (A-F or None) for each variable
+- [ ] Application extracts the correct full time-series waveform for each (variable, profile) selection
+- [ ] Researcher can preview a selected waveform (small per-row preview + larger detail view) with metadata (unit, sample rate, duration)
+- [ ] Selected waveforms are prepared into a buffer ready for later real-time execution (no execution yet)
+- [ ] Desktop UI shell has top-level tabs: Setup, Perturbations, Live Monitor, Safety, Results
+- [ ] Persistent status area is visible across all tabs (hardware state, controller state, recording state, experiment state, trial number, ABORT) — stubbed until backend is connected
+- [ ] UI is built against an abstract backend interface so the mock backend can later be swapped for a ROS 2/rclpy backend without rewriting the UI
+- [ ] Experiment state machine exists (IDLE, READY, ARMED, RUNNING, COMPLETE, ABORTED, ERROR); Phase 1 only needs IDLE/READY to reflect library-load status
+- [ ] Setup tab supports experiment/session configuration and shows connection status
+
+### Out of Scope
+
+- Real hardware connection / motor commands — safety: mock hardware only until behavior is validated on mock data
+- ROS 2 / ros2_control integration — deferred until the mock-backed UI and abstract interface are proven; first milestone is load→discover→select→extract→preview only
+- Real-time control loop logic inside the UI — architecture rule: the UI must never become the real-time control loop
+- Inferring "physically plausible" value ranges from a variable's unit — explicitly rejected; only validate against limits declared explicitly in the manifest (e.g. min_value/max_value), kept separate from generic format validation
+- Multi-user accounts / authentication / networked remote access — users are a lab group sharing lab workstations, not a networked service
+- CSV parsing, filesystem access, or other blocking I/O inside the ros2_control real-time loop — architecture rule
+
+## Context
+
+- **Current workaround**: the lab uses LabVIEW today. Pain points: clumsy to configure perturbations independently per variable, no easy waveform preview before a trial, poor experiment/session tracking. The core ask is to apply perturbations "very specifically and easily" to get better research data.
+- **Users**: a lab group of multiple researchers, each running the app on lab workstations. Not a solo tool, not a networked/remote service.
+- **Perturbation data model**: a perturbation is uniquely identified by `(variable, profile_id)`. Profile C for `force_x` is an independent waveform from profile C for `force_y`. Architecture must not hardcode a fixed number of variables or a fixed set of profile letters.
+- **Mock library format (Phase 1, decided)**: a directory package:
+  ```
+  perturbation_library/
+  ├── manifest.yaml
+  ├── force_x.csv
+  ├── force_y.csv
+  ├── torque_z.csv
+  └── position_x.csv
+  ```
+  Each CSV has a shared time column plus one column per profile (e.g. `time,a,b,c,d,e,f`); an entire column is one complete waveform. `manifest.yaml` declares `library_version`, `sample_rate_hz`, `duration_s`, per-variable `file`/`unit`, and the list of `profiles`. Variable and profile sets are discovered from the manifest at runtime, never hardcoded. The loader abstraction must generalize later to a single `.zip` package without changing the rest of the application.
+- **Validation rules (decided, load-time, strict — reject don't repair)**:
+  - Structural: manifest well-formed, required fields present, referenced CSV files exist
+  - Consistency: CSV row count matches `sample_rate_hz` × `duration_s`; every profile column listed in the manifest exists in the CSV; all profile columns have equal sample counts; no duplicate CSV column names; variable names and profile IDs are unique
+  - Values: reject non-finite values (NaN, ±Infinity); `sample_rate_hz > 0`; `duration_s > 0`; time values numeric, finite, strictly increasing; CSV time spacing consistent with declared sample rate within a small floating-point tolerance
+  - Safety limits: only validated if a variable declares explicit `min_value`/`max_value` (or similar) in the manifest — never inferred from unit; kept as a separate check from generic format validation
+  - Path safety: referenced files must stay inside the library directory
+  - Errors must identify the specific variable, profile, file, and reason whenever possible
+- **Long-term target architecture** (post-Phase-1): UI → Experiment Manager → Perturbation Library/Selection/Validation → prepared perturbation buffer → [real-time boundary] → ros2_control controller (C++) → hardware. See project `CLAUDE.md` for the full architecture and real-time rules.
+- **Orchestration**: this project uses GSD (get-shit-done) — roadmap and phase boundaries are defined before implementation starts.
+
+## Constraints
+
+- **Tech stack**: Python + PySide6 + pyqtgraph for the researcher UI — required by the team; UI/backend boundary is an abstract interface first, with an `rclpy` adapter added later
+- **Architecture boundary**: UI code must never depend on ROS 2 directly in Phase 1 — the abstract backend interface is what makes the later mock→ROS2 swap possible without a UI rewrite
+- **Real-time safety**: CSV parsing, filesystem access, blocking I/O, GUI operations, dynamic configuration, and unnecessary allocation are forbidden inside any future `ros2_control` update loop — waveforms must be fully prepared before real-time execution begins
+- **Hardware safety**: no physical hardware interaction, motor commands, or destructive system operations without explicit approval — mock data and mock hardware only until the corresponding behavior is tested
+- **Data model extensibility**: variable count and profile count/names must be discovered from library metadata at runtime, never hardcoded
+- **Validation strictness**: invalid libraries must be rejected with specific, actionable errors — never silently repaired
+- **Testing**: pytest for Python components; gtest/ament for the future ROS 2/C++ controller
+
+## Key Decisions
+
+| Decision | Rationale | Outcome |
+|----------|-----------|---------|
+| Mock library = directory package (manifest.yaml + one CSV per variable, columns = profiles) | User specified this exact schema; loader must generalize to a `.zip` package later without rearchitecting | — Pending |
+| Users are a lab group on shared lab workstations, not solo or networked | Shapes session/config needs; rules out auth/multi-tenant networked design | — Pending |
+| Validation only checks declared limits, never infers "plausible" ranges from unit | User explicitly rejected unit-based inference — safety limits must be explicit in the manifest | — Pending |
+| First implementation milestone = load → discover → select → extract → preview only | User explicit: no ROS 2/hardware work until this core loop is proven | — Pending |
+
+## Evolution
+
+This document evolves at phase transitions and milestone boundaries.
+
+**After each phase transition** (via `/gsd-transition`):
+1. Requirements invalidated? → Move to Out of Scope with reason
+2. Requirements validated? → Move to Validated with phase reference
+3. New requirements emerged? → Add to Active
+4. Decisions to log? → Add to Key Decisions
+5. "What This Is" still accurate? → Update if drifted
+
+**After each milestone** (via `/gsd:complete-milestone`):
+1. Full review of all sections
+2. Core Value check — still the right priority?
+3. Audit Out of Scope — reasons still valid?
+4. Update Context with current state
+
+---
+*Last updated: 2026-09-24 after initialization*
