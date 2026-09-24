@@ -32,6 +32,14 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 **Goal:** The real 5-tab desktop shell exists — Setup, Perturbations, Live Monitor, Safety, Results — with a persistent cross-tab status area, and everything is built against the abstract backend interface from the very first widget. Later phases fill this shell in; nothing here gets thrown away.
 **Mode:** mvp
 **Requirements:** UISH-01, UISH-02, UISH-03
+**Plans:** 4 plans (3 waves)
+
+Plans:
+- [ ] 01-01-PLAN.md — Walking skeleton: scaffold, backend interface + mock, launchable ExpMaster window with status strip and Setup tab
+- [ ] 01-02-PLAN.md — All five tabs navigable with descriptive placeholders; status strip proven persistent across tabs
+- [ ] 01-03-PLAN.md — Complete backend-driven status fields, ABORT control contract, AST guard enforcing the UI/backend boundary
+- [ ] 01-04-PLAN.md — Walking skeleton evidence collection and human verification of the shell
+
 **Success Criteria**:
 1. App launches into a tab bar with all five tabs present and navigable: Setup, Perturbations, Live Monitor, Safety, Results.
 2. A persistent status area (hardware state, controller state, recording state, experiment state, trial number, ABORT control) is visible and identical across every tab.
@@ -102,4 +110,4 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 
 ---
 *Roadmap created: 2026-09-24*
-*Last updated: 2026-09-24 after revision — shell-first ordering, immutable snapshot spec, functionally-exercised state machine + safety gating*
+*Last updated: 2026-09-24 after Phase 1 planning — 4 plans across 3 waves*
