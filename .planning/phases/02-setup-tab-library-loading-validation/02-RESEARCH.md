@@ -492,22 +492,20 @@ def _build_tabs(self) -> None:
 | A6 | Caching full waveform columns in MockBackend after VALID is desired Phase 3 contract | Architecture | Re-read files in Phase 3 if not cached |
 | A7 | Sync (blocking) load on UI thread is acceptable for Phase 2 mock libraries | Pitfalls | Need thread work earlier than expected |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Exact manifest YAML schema field names**
+1. **Exact manifest YAML schema field names** — **RESOLVED**
    - What we know: PROJECT.md lists `library_version`, `sample_rate_hz`, `duration_s`, per-variable `file`/`unit`, list of `profiles`; optional declared limits.
-   - What's unclear: Whether profiles are only top-level or also per-variable; key name for variables list; limit key names (`min_value`/`max_value` vs alternatives).
-   - Recommendation: Lock a minimal schema in PLAN Wave 0 with one golden `manifest.yaml` fixture; treat extra keys as ignored (not repaired).
+   - **Locked (02-01 / 02-02 `<plan_constants>`):** Top-level required keys `library_version`, `sample_rate_hz`, `duration_s`, `profiles` (list of str), `variables` (list of maps). Each variable map requires `name`, `file`, `unit`; optional `min_value` / `max_value`. Profiles are top-level only (not per-variable). Extra unknown keys are ignored (not repaired). Profile/column IDs match exactly (case-sensitive); fixture convention lowercase `a,b,...`.
+   - Also locks A1: `expected_samples = round(sample_rate_hz * duration_s)` (header excluded).
 
-2. **Session ID vs Load enablement**
-   - What we know: Session ID is required (D-01); library path is separate (D-03).
-   - What's unclear: Whether empty Session ID blocks Load & Validate.
-   - Recommendation: Allow Load without Session ID; visually mark Session ID required for later experiment flow (Phase 5). Flag if user prefers hard gate.
+2. **Session ID vs Load enablement** — **RESOLVED** (A5)
+   - What we know: Session ID is required UX (D-01); library path is separate (D-03).
+   - **Locked (02-01 `<plan_constants>` / 02-UI-SPEC):** Empty Session ID does **not** disable Load & Validate. Show muted hint that Session ID is required before running an experiment (later). Load enablement depends only on non-empty path and not VALIDATING.
 
-3. **Sample-rate spacing epsilon**
+3. **Sample-rate spacing epsilon** — **RESOLVED** (A2)
    - What we know: PROJECT requires consistency within a small floating-point tolerance.
-   - What's unclear: Numeric value.
-   - Recommendation: Planner picks one constant (prefer half-sample) and encodes it as a named constant in `validate.py` + tests.
+   - **Locked (02-01 / 02-02 `<plan_constants>`):** `TIME_SPACING_ABS_TOL = 0.5 / sample_rate_hz` (half-sample absolute tolerance). Consecutive time deltas must satisfy `abs(dt - 1/fs) <= 0.5/fs`. Encode as a named constant in `validate.py` + tests.
 
 ## Environment Availability
 
