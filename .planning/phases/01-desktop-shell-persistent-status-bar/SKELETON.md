@@ -40,11 +40,16 @@ abstract backend interface — with a visible, greyed-out ABORT control.
 
 ## Stack Touched in Phase 1
 
-- [ ] Project scaffold — `pyproject.toml` (hatchling, deps, `[tool.pytest.ini_options]`), `src/` package, `tests/` with pytest + pytest-qt
-- [ ] Navigation ("routing") — `QTabWidget` with all five tabs present, labelled and switchable: Setup, Perturbations, Live Monitor, Safety, Results
-- [ ] Backend round-trip ("database read/write") — `StatusBanner.refresh_from_backend()` calls all six `BackendInterface` getters on the injected backend; proven non-hardcoded by rendering two different backends (`MockBackend` and `StubBackend`) to different displayed values
-- [ ] UI wired to the interface — the status strip and the ABORT control reflect backend-interface state, not literals in the widget (enforced by a source-level assertion plus the AST guard)
-- [ ] Launch ("deployment") — `python -m perturbation_ui` documented in README and exercised headlessly in Plan 01-04
+- [x] Project scaffold — `pyproject.toml` (hatchling, deps, `[tool.pytest.ini_options]`), `src/` package, `tests/` with pytest + pytest-qt
+  - Evidence: `python -m pytest -v` (2026-09-25) collects 35 items from `tests/` via `configfile: pyproject.toml`, `testpaths: tests`, and exits `35 passed in 0.14s`, proving the hatchling `src/` scaffold and pytest/pytest-qt harness are installed and wired correctly.
+- [x] Navigation ("routing") — `QTabWidget` with all five tabs present, labelled and switchable: Setup, Perturbations, Live Monitor, Safety, Results
+  - Evidence: `tests/test_tabs.py` (7 tests, part of the 35/35 green run) plus the Plan 01-04 headless launch check against the real `MainWindow` + `MockBackend` code path, which printed `TAB_LABELS: ['Setup', 'Perturbations', 'Live Monitor', 'Safety', 'Results']`.
+- [x] Backend round-trip ("database read/write") — `StatusBanner.refresh_from_backend()` calls all six `BackendInterface` getters on the injected backend; proven non-hardcoded by rendering two different backends (`MockBackend` and `StubBackend`) to different displayed values
+  - Evidence: `tests/test_status_banner.py` (10 tests) and `tests/test_shell_smoke.py` (7 tests) assert `MockBackend` and `StubBackend` (`tests/conftest.py`) render distinct field text through the same `StatusBanner`; the Plan 01-04 headless check independently confirmed `MockBackend` values (`STATUS_VALUES: {'hardware': 'N/A (mock)', 'controller': 'N/A (mock)', 'recording': 'NOT RECORDING', 'experiment': 'IDLE', 'trial': '—'}`).
+- [x] UI wired to the interface — the status strip and the ABORT control reflect backend-interface state, not literals in the widget (enforced by a source-level assertion plus the AST guard)
+  - Evidence: `tests/test_status_banner.py::test_no_hardcoded_state_strings_in_source` (source-level assertion) plus `tests/test_architecture.py` (5 AST-guard tests, part of the 35/35 green run) enforcing no ROS 2 imports in UI code and no direct concrete-backend imports outside `main.py`.
+- [x] Launch ("deployment") — `python -m perturbation_ui` documented in README and exercised headlessly in Plan 01-04
+  - Evidence: `README.md` "## Running" section documents `pip install -e ".[dev]"` then `python -m perturbation_ui`; Plan 01-04 exercised the equivalent code path headlessly with `QT_QPA_PLATFORM=offscreen`, constructing `MainWindow(MockBackend())` directly and confirming `WINDOW_TITLE: ExpMaster`, `ABORT_ENABLED: False`.
 
 ## Out of Scope (Deferred to Later Slices)
 
