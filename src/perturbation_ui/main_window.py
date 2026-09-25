@@ -10,12 +10,19 @@ from PySide6.QtWidgets import QMainWindow, QTabWidget, QVBoxLayout, QWidget
 
 from perturbation_ui.backend.interface import BackendInterface
 from perturbation_ui.widgets.status_banner import StatusBanner
+from perturbation_ui.widgets.tabs.live_monitor_tab import LiveMonitorTab
+from perturbation_ui.widgets.tabs.perturbations_tab import PerturbationsTab
+from perturbation_ui.widgets.tabs.results_tab import ResultsTab
+from perturbation_ui.widgets.tabs.safety_tab import SafetyTab
 from perturbation_ui.widgets.tabs.setup_tab import SetupTab
 
-# Module-level ordered tab registry. Plan 01-02 appends the remaining four
-# entries (Perturbations, Live Monitor, Safety, Results) here, in order.
+# Module-level ordered tab registry. Setup is active by default (D-07).
 TAB_SPECS: list[tuple[type[QWidget], str]] = [
     (SetupTab, "Setup"),
+    (PerturbationsTab, "Perturbations"),
+    (LiveMonitorTab, "Live Monitor"),
+    (SafetyTab, "Safety"),
+    (ResultsTab, "Results"),
 ]
 
 

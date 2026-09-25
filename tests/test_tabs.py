@@ -1,0 +1,89 @@
+"""Tab-shell contract tests for Plan 01-02.
+
+Defines the observable contract for the full five-tab shell: exact tab
+labels and order, Setup active by default (D-07), every tab switchable, and
+every tab showing a descriptive, roadmap-free placeholder message (D-05, D-06).
+"""
+
+from __future__ import annotations
+
+from PySide6.QtWidgets import QLabel
+
+from perturbation_ui.backend.mock_backend import MockBackend
+from perturbation_ui.main_window import MainWindow
+from perturbation_ui.widgets.tabs.live_monitor_tab import LiveMonitorTab
+from perturbation_ui.widgets.tabs.perturbations_tab import PerturbationsTab
+from perturbation_ui.widgets.tabs.results_tab import ResultsTab
+from perturbation_ui.widgets.tabs.safety_tab import SafetyTab
+from perturbation_ui.widgets.tabs.setup_tab import SetupTab
+
+EXPECTED_LABELS = ["Setup", "Perturbations", "Live Monitor", "Safety", "Results"]
+EXPECTED_CLASSES = [SetupTab, PerturbationsTab, LiveMonitorTab, SafetyTab, ResultsTab]
+
+BANNED_SUBSTRINGS = ["phase", "v1", "v2", "milestone", "todo", "tbd"]
+
+
+def test_five_tabs_present(qtbot):
+    window = MainWindow(MockBackend())
+    qtbot.addWidget(window)
+
+    assert window.tabs.count() == 5
+
+
+def test_tab_labels_and_order(qtbot):
+    window = MainWindow(MockBackend())
+    qtbot.addWidget(window)
+
+    labels = [window.tabs.tabText(i) for i in range(window.tabs.count())]
+    assert labels == EXPECTED_LABELS
+
+
+def test_tab_widget_classes(qtbot):
+    window = MainWindow(MockBackend())
+    qtbot.addWidget(window)
+
+    for i, expected_class in enumerate(EXPECTED_CLASSES):
+        assert isinstance(window.tabs.widget(i), expected_class)
+
+
+def test_setup_is_default_tab(qtbot):
+    window = MainWindow(MockBackend())
+    qtbot.addWidget(window)
+
+    assert window.tabs.currentIndex() == 0
+
+
+def test_every_tab_is_switchable(qtbot):
+    window = MainWindow(MockBackend())
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+
+    for i in range(window.tabs.count()):
+        window.tabs.setCurrentIndex(i)
+        assert window.tabs.currentIndex() == i
+        assert window.tabs.currentWidget().isVisible() is True
+
+
+def test_every_tab_has_descriptive_placeholder(qtbot):
+    window = MainWindow(MockBackend())
+    qtbot.addWidget(window)
+
+    for i, expected_label in enumerate(EXPECTED_LABELS):
+        tab_widget = window.tabs.widget(i)
+        label = tab_widget.findChild(QLabel, "placeholderMessage")
+        assert label is not None
+        assert label.text() != ""
+        assert expected_label in label.text()
+
+
+def test_placeholder_copy_has_no_roadmap_references(qtbot):
+    window = MainWindow(MockBackend())
+    qtbot.addWidget(window)
+
+    for i in range(window.tabs.count()):
+        tab_widget = window.tabs.widget(i)
+        label = tab_widget.findChild(QLabel, "placeholderMessage")
+        lowered = label.text().lower()
+        for banned in BANNED_SUBSTRINGS:
+            assert banned not in lowered
