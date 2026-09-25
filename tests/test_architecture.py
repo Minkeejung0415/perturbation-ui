@@ -1,0 +1,154 @@
+"""Architecture guard: UI code may only reach the backend through `BackendInterface`.
+
+Mechanical enforcement of UISH-03 and the CLAUDE.md architecture boundary.
+Every `.py` file under `src/perturbation_ui/` is parsed with `ast.parse` and
+walked with `ast.walk` over `ast.Import`/`ast.ImportFrom` nodes — never a
+substring search over raw file text, so a comment or docstring that merely
+*mentions* a banned name (e.g. explaining this very rule) can neither trip
+nor satisfy the gate. This guard stays in the suite for every later phase.
+"""
+
+from __future__ import annotations
+
+import ast
+import pathlib
+
+# Resolved relative to this test file, not the pytest invocation cwd (works
+# regardless of where pytest is run from).
+SRC_ROOT = pathlib.Path(__file__).parent.parent / "src"
+PACKAGE_ROOT = SRC_ROOT / "perturbation_ui"
+
+# Top-level ROS 2 / rclpy-ecosystem module names that must never be imported
+# by UI-facing code (widgets/, main_window.py).
+_BANNED_ROS2_TOP_LEVEL = {
+    "rclpy",
+    "rosidl_runtime_py",
+    "rosidl_parser",
+    "std_msgs",
+    "sensor_msgs",
+    "geometry_msgs",
+    "builtin_interfaces",
+    "ros2cli",
+    "ament_index_python",
+}
+
+
+def _iter_python_files(root: pathlib.Path) -> list[pathlib.Path]:
+    return sorted(root.rglob("*.py"))
+
+
+def _module_dotted_path(file_path: pathlib.Path) -> list[str]:
+    """Return the dotted-path parts of `file_path`, e.g. ["perturbation_ui", "widgets", "status_banner"]."""
+    rel = file_path.relative_to(SRC_ROOT)
+    parts = list(rel.with_suffix("").parts)
+    if parts and parts[-1] == "__init__":
+        parts = parts[:-1]
+    return parts
+
+
+def _resolved_import_names(file_path: pathlib.Path) -> set[str]:
+    """Return every dotted name this file imports, absolute and relative-resolved.
+
+    Absolute imports resolve to their literal dotted path (e.g.
+    "perturbation_ui.backend.mock_backend" or "rclpy"). Relative imports
+    (`from . import x`, `from ..backend import mock_backend`, etc.) are
+    resolved against the importing module's own package location so they
+    are indistinguishable from an equivalent absolute import for guard
+    purposes.
+    """
+    source = file_path.read_text(encoding="utf-8")
+    tree = ast.parse(source, filename=str(file_path))
+
+    module_parts = _module_dotted_path(file_path)
+    package_parts = module_parts[:-1]  # the package containing this module
+
+    names: set[str] = set()
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                names.add(alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level and node.level > 0:
+                base_parts = package_parts
+                extra_up = node.level - 1
+                if extra_up:
+                    base_parts = base_parts[: len(base_parts) - extra_up] if len(base_parts) >= extra_up else []
+                base = ".".join(base_parts)
+                if node.module:
+                    resolved_base = f"{base}.{node.module}" if base else node.module
+                else:
+                    resolved_base = base
+                if resolved_base:
+                    names.add(resolved_base)
+                for alias in node.names:
+                    combined = f"{resolved_base}.{alias.name}" if resolved_base else alias.name
+                    names.add(combined)
+            else:
+                if node.module:
+                    names.add(node.module)
+                    for alias in node.names:
+                        names.add(f"{node.module}.{alias.name}")
+    return names
+
+
+def _top_level(name: str) -> str:
+    return name.split(".", 1)[0]
+
+
+def test_no_ros2_imports_anywhere_in_ui():
+    ui_files = [
+        f
+        for f in _iter_python_files(PACKAGE_ROOT / "widgets")
+    ]
+    ui_files.append(PACKAGE_ROOT / "main_window.py")
+
+    offenders: list[str] = []
+    for file_path in ui_files:
+        imported = _resolved_import_names(file_path)
+        banned_hits = {_top_level(name) for name in imported} & _BANNED_ROS2_TOP_LEVEL
+        for hit in banned_hits:
+            offenders.append(f"{file_path.relative_to(SRC_ROOT.parent)} imports banned ROS 2 module '{hit}'")
+
+    assert not offenders, "ROS 2 imports found in UI code:\n" + "\n".join(offenders)
+
+
+def test_widgets_never_import_a_concrete_backend():
+    offenders: list[str] = []
+    for file_path in _iter_python_files(PACKAGE_ROOT / "widgets"):
+        imported = _resolved_import_names(file_path)
+        if any(name == "perturbation_ui.backend.mock_backend" or name.endswith(".mock_backend") for name in imported):
+            offenders.append(f"{file_path.relative_to(SRC_ROOT.parent)} imports mock_backend directly")
+
+    assert not offenders, "widgets/ modules must never import a concrete backend:\n" + "\n".join(offenders)
+
+
+def test_mock_backend_imported_only_by_composition_root():
+    importers: set[str] = set()
+    for file_path in _iter_python_files(PACKAGE_ROOT):
+        imported = _resolved_import_names(file_path)
+        if any(name == "perturbation_ui.backend.mock_backend" or name.endswith(".mock_backend") for name in imported):
+            rel = file_path.relative_to(SRC_ROOT.parent).as_posix()
+            importers.add(rel)
+
+    assert importers == {"src/perturbation_ui/main.py"}, (
+        f"mock_backend must be imported only by the composition root, found: {sorted(importers)}"
+    )
+
+
+def test_backend_package_is_qt_free():
+    offenders: list[str] = []
+    for file_path in _iter_python_files(PACKAGE_ROOT / "backend"):
+        imported = _resolved_import_names(file_path)
+        if any(_top_level(name) == "PySide6" for name in imported):
+            offenders.append(f"{file_path.relative_to(SRC_ROOT.parent)} imports PySide6")
+
+    assert not offenders, "backend/ package must stay Qt-free:\n" + "\n".join(offenders)
+
+
+def test_guard_covers_every_ui_module():
+    discovered = _iter_python_files(PACKAGE_ROOT)
+    assert len(discovered) >= 6, (
+        f"architecture guard only discovered {len(discovered)} modules under "
+        f"{PACKAGE_ROOT} — the glob may be silently matching nothing"
+    )
