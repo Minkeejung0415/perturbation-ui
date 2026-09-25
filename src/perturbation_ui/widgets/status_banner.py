@@ -1,8 +1,8 @@
 """The persistent status strip shown above the tab area on every screen.
 
-Plan 01-01 builds only the `experiment` field plus the ABORT control; Plan
-01-03 adds the remaining hardware/controller/recording/trial fields using the
-same `_add_field` helper.
+Plan 01-03 completes the strip: all five backend-driven fields (hardware,
+controller, recording, experiment, trial) plus the finalised ABORT control,
+built using the `_add_field` helper established by Plan 01-01.
 """
 
 from __future__ import annotations
@@ -10,6 +10,20 @@ from __future__ import annotations
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 from perturbation_ui.backend.interface import BackendInterface
+
+# Trial number placeholder shown while no trial is active (D-04). This em
+# dash and the field captions below are the only display literals permitted
+# in this module — every state *value* must come from the backend.
+_TRIAL_PLACEHOLDER = "—"
+
+# Ordered (key, caption) pairs for the five status fields, left to right.
+_FIELD_SPECS: list[tuple[str, str]] = [
+    ("hardware", "Hardware:"),
+    ("controller", "Controller:"),
+    ("recording", "Recording:"),
+    ("experiment", "Experiment:"),
+    ("trial", "Trial:"),
+]
 
 
 class StatusBanner(QWidget):
@@ -28,7 +42,8 @@ class StatusBanner(QWidget):
 
         layout = QHBoxLayout(self)
 
-        self._add_field("experiment", "Experiment:")
+        for key, caption in _FIELD_SPECS:
+            self._add_field(key, caption)
         layout.addStretch(1)
 
         self.abort_button = QPushButton("ABORT")
@@ -55,6 +70,16 @@ class StatusBanner(QWidget):
 
         value_label = QLabel()
         value_label.setObjectName(f"{key}Value")
+        # Neutral chip styling only — no colour semantics yet (Phase 5 will
+        # colour-code by state using this same objectName hook).
+        value_label.setStyleSheet(
+            f"QLabel#{key}Value {{"
+            " background-color: palette(alternate-base);"
+            " border: 1px solid palette(mid);"
+            " border-radius: 3px;"
+            " padding: 1px 6px;"
+            "}"
+        )
         layout.addWidget(value_label)
 
         self._value_labels[key] = value_label
@@ -64,7 +89,16 @@ class StatusBanner(QWidget):
         """Re-read state from the injected backend and update all value labels.
 
         Contains no literal state strings — every displayed value is sourced
-        through `BackendInterface`.
+        through `BackendInterface`. The trial number uses an explicit `is
+        None` check (D-04) so a trial number of `0` still renders as `"0"`.
         """
-        if "experiment" in self._value_labels:
-            self._value_labels["experiment"].setText(self.backend.get_experiment_state())
+        self._value_labels["hardware"].setText(self.backend.get_hardware_state())
+        self._value_labels["controller"].setText(self.backend.get_controller_state())
+        self._value_labels["recording"].setText(self.backend.get_recording_state())
+        self._value_labels["experiment"].setText(self.backend.get_experiment_state())
+
+        trial_number = self.backend.get_trial_number()
+        if trial_number is None:
+            self._value_labels["trial"].setText(_TRIAL_PLACEHOLDER)
+        else:
+            self._value_labels["trial"].setText(str(trial_number))
