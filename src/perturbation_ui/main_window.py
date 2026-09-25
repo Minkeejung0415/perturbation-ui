@@ -1,0 +1,55 @@
+"""The ExpMaster main window: persistent status strip above a tabbed workspace.
+
+D-01: the status banner is a sibling of the tab widget in the central layout,
+never a child of it, so navigation can never hide the ABORT control.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtWidgets import QMainWindow, QTabWidget, QVBoxLayout, QWidget
+
+from perturbation_ui.backend.interface import BackendInterface
+from perturbation_ui.widgets.status_banner import StatusBanner
+from perturbation_ui.widgets.tabs.setup_tab import SetupTab
+
+# Module-level ordered tab registry. Plan 01-02 appends the remaining four
+# entries (Perturbations, Live Monitor, Safety, Results) here, in order.
+TAB_SPECS: list[tuple[type[QWidget], str]] = [
+    (SetupTab, "Setup"),
+]
+
+
+class MainWindow(QMainWindow):
+    """QMainWindow whose central widget holds [StatusBanner, QTabWidget]."""
+
+    def __init__(self, backend: BackendInterface) -> None:
+        super().__init__()
+
+        self.backend = backend
+
+        self.setWindowTitle("ExpMaster")
+        self.resize(1280, 800)
+        self.setMinimumSize(1024, 640)
+
+        central = QWidget()
+        central.setObjectName("centralWidget")
+        layout = QVBoxLayout(central)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        self.status_banner = StatusBanner(backend)
+        layout.addWidget(self.status_banner)
+
+        self.tabs = QTabWidget()
+        self.tabs.setObjectName("mainTabs")
+        layout.addWidget(self.tabs, 1)
+
+        self._build_tabs()
+        self.tabs.setCurrentIndex(0)
+
+        self.setCentralWidget(central)
+
+    def _build_tabs(self) -> None:
+        """Populate `self.tabs` from the module-level `TAB_SPECS` registry."""
+        for tab_class, label in TAB_SPECS:
+            self.tabs.addTab(tab_class(), label)
