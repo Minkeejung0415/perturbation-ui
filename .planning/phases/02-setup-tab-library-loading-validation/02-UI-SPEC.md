@@ -134,8 +134,8 @@ Lab instrument control palette — light surfaces, high scan contrast. Align wit
 | Error state heading | `Library Invalid` |
 | Error state body | `{n} issues found:` then full bullet list (see format below) |
 | Error state next step | Trailing helper: `Fix the library files and click Load & Validate again. The app never repairs libraries automatically.` |
-| Destructive confirmation | **Replace Library:** title `Replace library?` · body `Clear the loaded library and choose a new folder? Session fields are kept.` · buttons `Replace Library` (primary/affirm) / `Keep Current Library` (dismiss — never use Cancel) |
-| Unexpected failure modal | title `Unexpected error` · body `{exception summary}` · `Check the path and try again. If the problem continues, report this error.` · button `Dismiss` (never use OK) |
+| Destructive confirmation | **Replace Library:** title `Replace library?` · body `Clear the loaded library and choose a new folder? Session fields are kept.` · buttons `Replace Library` (primary/affirm) / `Keep Current Library` (dismiss) |
+| Unexpected failure modal | title `Unexpected error` · body `{exception summary}` · `Check the path and try again. If the problem continues, report this error.` · button `Dismiss` |
 | Session ID validation hint | If Session ID empty on blur/submit-later: do **not** block Load (02-RESEARCH A5). Show muted hint under field: `Session ID is required before running an experiment (later).` |
 
 ### Violation line format (D-09)
