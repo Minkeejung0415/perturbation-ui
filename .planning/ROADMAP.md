@@ -18,7 +18,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 
 | # | Phase | Goal | Requirements | Success Criteria |
 |---|-------|------|--------------|-------------------|
-| 1 | Desktop Shell & Persistent Status Bar | Build the real 5-tab shell and cross-tab status bar first, against the abstract backend interface | UISH-01, UISH-02, UISH-03 | 4 |
+| 1 | Desktop Shell & Persistent Status Bar | The real 5-tab desktop shell exists — Setup, Perturbations, Live Monitor, Safety, Results — with a persistent cross-tab status area, and everything is built against the abstract backend interface from the very first widget. Later phases fill this shell in; nothing here gets thrown away. | UISH-01, UISH-02, UISH-03 | 4 |
 | 2 | Setup Tab — Library Loading & Validation | Inside the real Setup tab, load and strictly validate a mock library, discover variables/profiles dynamically | SETUP-01, SETUP-02, LIB-01..08 | 5 |
 | 3 | Perturbation Selection, Extraction & Preview | Inside the real Perturbations tab, independently select A-F/None per variable and preview correct waveforms | PERT-01..05 | 5 |
 | 4 | Perturbation Buffer Preparation | Assemble selections into an immutable experiment snapshot | PERT-06 | 3 |
@@ -33,7 +33,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 **Goal:** The real 5-tab desktop shell exists — Setup, Perturbations, Live Monitor, Safety, Results — with a persistent cross-tab status area, and everything is built against the abstract backend interface from the very first widget. Later phases fill this shell in; nothing here gets thrown away.
 **Mode:** mvp
 **Requirements:** UISH-01, UISH-02, UISH-03
-**Plans:** 2/4 plans executed
+**Plans:** 3/4 plans executed
 
 Plans:
 **Wave 1**
@@ -43,7 +43,7 @@ Plans:
 **Wave 2** *(blocked on Wave 1 completion)*
 
 - [x] 01-02-PLAN.md — All five tabs navigable with descriptive placeholders; status strip proven persistent across tabs
-- [ ] 01-03-PLAN.md — Complete backend-driven status fields, ABORT control contract, AST guard enforcing the UI/backend boundary
+- [x] 01-03-PLAN.md — Complete backend-driven status fields, ABORT control contract, AST guard enforcing the UI/backend boundary
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
