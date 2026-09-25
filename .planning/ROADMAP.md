@@ -18,7 +18,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 
 | # | Phase | Goal | Requirements | Success Criteria |
 |---|-------|------|--------------|-------------------|
-| 1 | Desktop Shell & Persistent Status Bar | The real 5-tab desktop shell exists — Setup, Perturbations, Live Monitor, Safety, Results — with a persistent cross-tab status area, and everything is built against the abstract backend interface from the very first widget. Later phases fill this shell in; nothing here gets thrown away. | UISH-01, UISH-02, UISH-03 | 4 |
+| 1 | Desktop Shell & Persistent Status Bar | 3/4 | Complete    | 2026-09-25 |
 | 2 | Setup Tab — Library Loading & Validation | Inside the real Setup tab, load and strictly validate a mock library, discover variables/profiles dynamically | SETUP-01, SETUP-02, LIB-01..08 | 5 |
 | 3 | Perturbation Selection, Extraction & Preview | Inside the real Perturbations tab, independently select A-F/None per variable and preview correct waveforms | PERT-01..05 | 5 |
 | 4 | Perturbation Buffer Preparation | Assemble selections into an immutable experiment snapshot | PERT-06 | 3 |
@@ -33,7 +33,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 **Goal:** The real 5-tab desktop shell exists — Setup, Perturbations, Live Monitor, Safety, Results — with a persistent cross-tab status area, and everything is built against the abstract backend interface from the very first widget. Later phases fill this shell in; nothing here gets thrown away.
 **Mode:** mvp
 **Requirements:** UISH-01, UISH-02, UISH-03
-**Plans:** 3/4 plans executed
+**Plans:** 3/4 plans complete
 
 Plans:
 **Wave 1**
@@ -63,6 +63,16 @@ Plans:
 **Goal:** Inside the real Setup tab from Phase 1, a researcher configures a session, points at a mock perturbation library directory, and loads/strictly validates it through the abstract backend — with variables and profiles dynamically discovered, never hardcoded.
 **Mode:** mvp
 **Requirements:** SETUP-01, SETUP-02, LIB-01, LIB-02, LIB-03, LIB-04, LIB-05, LIB-06, LIB-07, LIB-08
+**Plans:** 6 plans
+
+Plans:
+- [ ] 02-01-PLAN.md — Wave 0: PyYAML, golden fixtures, RED test stubs for LIB/SETUP
+- [ ] 02-02-PLAN.md — TDD: strict multi-issue validate (LIB-02..06, LIB-08)
+- [ ] 02-03-PLAN.md — TDD: directory loader + dynamic discovery (LIB-01, LIB-07)
+- [ ] 02-04-PLAN.md — BackendInterface + MockBackend/StubBackend library methods
+- [ ] 02-05-PLAN.md — SetupTab vertical UI: session, Browse→Load, VALID/INVALID panels
+- [ ] 02-06-PLAN.md — Replace/Reload + human verification of Setup UX
+
 **Success Criteria**:
 
 1. Setup tab lets the researcher configure a session and choose a mock library directory; it shows current (mock) backend connection status.
@@ -128,4 +138,4 @@ Plans:
 
 ---
 *Roadmap created: 2026-09-24*
-*Last updated: 2026-09-24 after Phase 1 planning — 4 plans across 3 waves*
+*Last updated: 2026-09-25 after Phase 2 planning — 6 plans across 6 waves*
