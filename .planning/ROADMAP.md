@@ -33,7 +33,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 **Goal:** The real 5-tab desktop shell exists — Setup, Perturbations, Live Monitor, Safety, Results — with a persistent cross-tab status area, and everything is built against the abstract backend interface from the very first widget. Later phases fill this shell in; nothing here gets thrown away.
 **Mode:** mvp
 **Requirements:** UISH-01, UISH-02, UISH-03
-**Plans:** 1/4 plans executed
+**Plans:** 2/4 plans executed
 
 Plans:
 **Wave 1**
@@ -42,7 +42,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 01-02-PLAN.md — All five tabs navigable with descriptive placeholders; status strip proven persistent across tabs
+- [x] 01-02-PLAN.md — All five tabs navigable with descriptive placeholders; status strip proven persistent across tabs
 - [ ] 01-03-PLAN.md — Complete backend-driven status fields, ABORT control contract, AST guard enforcing the UI/backend boundary
 
 **Wave 3** *(blocked on Wave 2 completion)*

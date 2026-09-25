@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Plan 01-01 (ExpMaster walking skeleton) executed and committed
-last_updated: "2026-09-25T17:22:36.478Z"
+stopped_at: Plan 01-02 (five-tab shell + status strip persistence) executed and committed
+last_updated: "2026-09-25T17:31:26.661Z"
 last_activity: 2026-09-25
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 4
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-09-24)
 ## Current Position
 
 Phase: 1 (Desktop Shell & Persistent Status Bar) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-09-25
 
@@ -45,18 +45,21 @@ Last activity: 2026-09-25
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 01 P01 | 35min | 3 tasks | 17 files |
+| Phase 01 P02 | 20min | 2 tasks | 7 files |
 
 ## Decisions
 
 - Package legitimacy checkpoint (PySide6, pyqtgraph, pytest, pytest-qt) approved by human before installation.
 - BackendInterface as a `@runtime_checkable typing.Protocol`, constructor-injected into widgets; `main.py` is the sole composition root permitted to import `MockBackend`.
 - Status banner is a sibling of the QTabWidget in the central layout (never a child), keeping ABORT structurally unhideable by tab navigation.
+- [Phase 01]: Five-tab TAB_SPECS registry completed; all tab modules follow the same apply_placeholder() pattern as SetupTab, no duplicated label-construction code
+- [Phase 01]: Added bannerSeparator QFrame (HLine) between the status banner and tab workspace, and enabled QTabWidget.setDocumentMode(True), so the safety strip visually reads as a distinct strip
 
 ## Session
 
-**Stopped at:** Plan 01-01 (ExpMaster walking skeleton) executed and committed
-**Resume file:** .planning/phases/01-desktop-shell-persistent-status-bar/01-01-SUMMARY.md
-**Next step:** Execute Plan 01-02
+**Stopped at:** Plan 01-02 (five-tab shell + status strip persistence) executed and committed
+**Resume file:** .planning/phases/01-desktop-shell-persistent-status-bar/01-02-SUMMARY.md
+**Next step:** Execute Plan 01-03
 
 ## Notes
 
