@@ -33,12 +33,12 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 **Goal:** The real 5-tab desktop shell exists — Setup, Perturbations, Live Monitor, Safety, Results — with a persistent cross-tab status area, and everything is built against the abstract backend interface from the very first widget. Later phases fill this shell in; nothing here gets thrown away.
 **Mode:** mvp
 **Requirements:** UISH-01, UISH-02, UISH-03
-**Plans:** 4 plans (3 waves)
+**Plans:** 1/4 plans executed
 
 Plans:
 **Wave 1**
 
-- [ ] 01-01-PLAN.md — Walking skeleton: scaffold, backend interface + mock, launchable ExpMaster window with status strip and Setup tab
+- [x] 01-01-PLAN.md — Walking skeleton: scaffold, backend interface + mock, launchable ExpMaster window with status strip and Setup tab
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
