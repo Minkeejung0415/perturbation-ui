@@ -85,7 +85,7 @@ Lab instrument control palette — light surfaces, high scan contrast. Align wit
 | Dominant (60%) | `#f5f5f5` (approx. `palette(window)`) | Setup tab page background |
 | Secondary (30%) | `#ffffff` (approx. `palette(base)`) | `QGroupBox` interiors, path field, table background, summary strip |
 | Accent (10%) | `#2f6fed` | **Only** the primary affirmative action **Load & Validate** (and post-success **Reload / Validate Again** when it is the primary CTA). Not used for Browse, Replace, or status chips. |
-| Destructive | `#b23a3a` | Matches `StatusBanner` ABORT. Reserved for **Replace Library** emphasis border/text **only if** confirmation is shown; otherwise keep Replace as neutral secondary. Modal unexpected-error OK is standard dialog — not this red. |
+| Destructive | `#b23a3a` | Matches `StatusBanner` ABORT. Reserved for **Replace Library** emphasis border/text **only if** confirmation is shown; otherwise keep Replace as neutral secondary. Unexpected-error modal dismiss is standard dialog chrome — not this red. |
 | Neutral chip | `palette(alternate-base)` bg + `palette(mid)` border | Default Library Status chip shell (same recipe as status-strip value chips) |
 | Text primary | `#1a1a1a` / `palette(window-text)` | Body + labels |
 | Text muted | `#5c5c5c` / `palette(mid)` | Empty-state helper copy; optional Session ID hint |
@@ -134,8 +134,8 @@ Lab instrument control palette — light surfaces, high scan contrast. Align wit
 | Error state heading | `Library Invalid` |
 | Error state body | `{n} issues found:` then full bullet list (see format below) |
 | Error state next step | Trailing helper: `Fix the library files and click Load & Validate again. The app never repairs libraries automatically.` |
-| Destructive confirmation | **Replace Library:** title `Replace library?` · body `Clear the loaded library and choose a new folder? Session fields are kept.` · buttons `Replace` / `Cancel` |
-| Unexpected failure modal | title `Unexpected error` · body `{exception summary}` · `Check the path and try again. If the problem continues, report this error.` · button `OK` |
+| Destructive confirmation | **Replace Library:** title `Replace library?` · body `Clear the loaded library and choose a new folder? Session fields are kept.` · buttons `Replace Library` (primary/affirm) / `Keep Current Library` (dismiss — never use Cancel) |
+| Unexpected failure modal | title `Unexpected error` · body `{exception summary}` · `Check the path and try again. If the problem continues, report this error.` · button `Dismiss` (never use OK) |
 | Session ID validation hint | If Session ID empty on blur/submit-later: do **not** block Load (02-RESEARCH A5). Show muted hint under field: `Session ID is required before running an experiment (later).` |
 
 ### Violation line format (D-09)
@@ -163,6 +163,8 @@ Library Invalid
 ---
 
 ## Layout Contract (Setup tab)
+
+**Focal point:** Before a successful load (NOT LOADED / VALIDATING / empty path): the primary CTA **`Load & Validate`** is the visual focal point of the Setup tab. After a load attempt completes (VALID or INVALID): the **Library Status chip + result panel** (summary/table or violation list) becomes the focal point; `Load & Validate` / `Reload / Validate Again` remains secondary to that status outcome.
 
 Vertical scrollable column (`QScrollArea` → content `QWidget` + `QVBoxLayout`). Three stacked sections — **no connection-status duplicate** (D-15).
 
@@ -215,9 +217,9 @@ During **VALIDATING:** disable Browse, Load/Reload, Replace; set chip to VALIDAT
 | Browse Folder | Native folder dialog; on accept set path text; status stays NOT LOADED if never loaded (or prior result uncleared until next Load — prefer: Browse alone does **not** clear VALID/INVALID until Load or Replace). **Locked:** no auto-load (D-05). |
 | Load & Validate | Set VALIDATING → call `backend.load_library(path)` → VALID + summary/table **or** INVALID + full list. |
 | Reload / Validate Again | Same as Load on current path. |
-| Replace Library | Confirm → `backend.clear_library()` → clear path, hide results, status NOT LOADED, restore primary CTA label to `Load & Validate`. Session fields unchanged. |
-| Dialog cancel | No state change. |
-| Unexpected exception | `QMessageBox.critical` only (D-11); Library Status → INVALID or leave prior; do not pretend validation succeeded. |
+| Replace Library | Confirm dialog → primary `Replace Library` clears via `backend.clear_library()` → clear path, hide results, status NOT LOADED, restore primary CTA label to `Load & Validate`. Session fields unchanged. Dismiss with `Keep Current Library` → no state change. |
+| Keep Current Library | Closes Replace confirmation; no state change. |
+| Unexpected exception | `QMessageBox.critical` only (D-11); dismiss with `Dismiss`; Library Status → INVALID or leave prior; do not pretend validation succeeded. |
 
 **Flow (happy path):** Browse → see path → Load & Validate → VALID summary + table.
 
