@@ -7,7 +7,7 @@ built using the `_add_field` helper established by Plan 01-01.
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QWidget
 
 from perturbation_ui.backend.interface import BackendInterface
 
@@ -50,6 +50,23 @@ class StatusBanner(QWidget):
         self.abort_button.setObjectName("abortButton")
         self.abort_button.setEnabled(False)
         self.abort_button.setToolTip("ABORT is inactive until a backend is connected")
+        # Fixed size policy + minimum width so the enabled/disabled transition
+        # (Phase 5, STATE-06) can never reflow the strip (D-02). No press
+        # handler is wired here — the control stays inert until Phase 5.
+        self.abort_button.setMinimumWidth(120)
+        self.abort_button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        abort_font = self.abort_button.font()
+        abort_font.setBold(True)
+        self.abort_button.setFont(abort_font)
+        self.abort_button.setStyleSheet(
+            "QPushButton#abortButton {"
+            " background-color: #b23a3a; color: white; padding: 4px 12px;"
+            " border-radius: 3px;"
+            "}"
+            "QPushButton#abortButton:disabled {"
+            " background-color: #7a7a7a; color: #dddddd;"
+            "}"
+        )
         layout.addWidget(self.abort_button)
 
         self.refresh_from_backend()

@@ -81,3 +81,53 @@ def test_no_literal_state_strings_in_widget_source():
     forbidden = ["IDLE", "RUNNING", "N/A (mock)", "NOT RECORDING"]
     found = [token for token in forbidden if token in source]
     assert not found, f"status_banner.py must not hardcode backend state strings: {found}"
+
+
+def test_abort_button_contract(qtbot):
+    banner = StatusBanner(MockBackend())
+    qtbot.addWidget(banner)
+
+    assert banner.abort_button.objectName() == "abortButton"
+    assert banner.abort_button.text() == "ABORT"
+    assert banner.abort_button.isEnabled() is False
+    tooltip = banner.abort_button.toolTip()
+    assert tooltip
+    assert "inactive" in tooltip.lower()
+
+
+def test_abort_label_is_not_estop(qtbot):
+    banner = StatusBanner(MockBackend())
+    qtbot.addWidget(banner)
+
+    combined = f"{banner.abort_button.text()} {banner.abort_button.toolTip()}".lower()
+    assert "e-stop" not in combined
+    assert "estop" not in combined
+    assert "emergency" not in combined
+
+
+def test_abort_is_rightmost_and_prominent(qtbot):
+    banner = StatusBanner(MockBackend())
+    qtbot.addWidget(banner)
+
+    layout = banner.layout()
+    last_item = layout.itemAt(layout.count() - 1)
+    assert last_item.widget() is banner.abort_button
+    assert banner.abort_button.minimumWidth() >= 120
+
+
+def test_enabling_abort_does_not_move_layout(qtbot):
+    banner = StatusBanner(MockBackend())
+    qtbot.addWidget(banner)
+    banner.show()
+    qtbot.waitExposed(banner)
+
+    captured = {"abort": banner.abort_button.geometry()}
+    for key, label in banner._value_labels.items():
+        captured[key] = label.geometry()
+
+    banner.abort_button.setEnabled(True)
+    banner.layout().activate()
+
+    assert banner.abort_button.geometry() == captured["abort"]
+    for key, label in banner._value_labels.items():
+        assert label.geometry() == captured[key]
