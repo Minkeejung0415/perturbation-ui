@@ -6,7 +6,7 @@ never a child of it, so navigation can never hide the ABORT control.
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QMainWindow, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QMainWindow, QTabWidget, QVBoxLayout, QWidget
 
 from perturbation_ui.backend.interface import BackendInterface
 from perturbation_ui.widgets.status_banner import StatusBanner
@@ -47,8 +47,14 @@ class MainWindow(QMainWindow):
         self.status_banner = StatusBanner(backend)
         layout.addWidget(self.status_banner)
 
+        banner_separator = QFrame()
+        banner_separator.setObjectName("bannerSeparator")
+        banner_separator.setFrameShape(QFrame.Shape.HLine)
+        layout.addWidget(banner_separator)
+
         self.tabs = QTabWidget()
         self.tabs.setObjectName("mainTabs")
+        self.tabs.setDocumentMode(True)
         layout.addWidget(self.tabs, 1)
 
         self._build_tabs()
