@@ -65,4 +65,5 @@ class MainWindow(QMainWindow):
     def _build_tabs(self) -> None:
         """Populate `self.tabs` from the module-level `TAB_SPECS` registry."""
         for tab_class, label in TAB_SPECS:
-            self.tabs.addTab(tab_class(), label)
+            widget = SetupTab(self.backend) if tab_class is SetupTab else tab_class()
+            self.tabs.addTab(widget, label)

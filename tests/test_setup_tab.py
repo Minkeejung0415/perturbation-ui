@@ -222,7 +222,9 @@ def test_load_button_disabled_until_path_set(qtbot, stub_backend):
     tab = _make_tab(qtbot, stub_backend)
     button = _child(tab, QPushButton, "loadValidateButton")
 
-    assert button.text() == "Load & Validate"
+    # "&&" is Qt's escape for a literal, displayed "&" (a single "&" is a mnemonic).
+    assert button.text().replace("&&", "&") == "Load & Validate"
+    assert button.text().count("&&") == 1
     assert not button.isEnabled()
     assert _chip_text(tab) == "NOT LOADED"
 
