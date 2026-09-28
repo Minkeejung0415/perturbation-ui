@@ -14,7 +14,7 @@ Requirements for the initial milestone (mock-data-only researcher UI). Each maps
 - [ ] **LIB-03**: App validates data consistency — CSV row count matches `sample_rate_hz` × `duration_s`, every profile column listed in the manifest exists in its CSV, all profile columns have equal sample counts, variable names and profile IDs are unique, no duplicate CSV column names
 - [ ] **LIB-04**: App validates values — rejects non-numeric or non-finite waveform values (NaN, ±Infinity); requires `sample_rate_hz > 0` and `duration_s > 0`. CSVs contain only profile columns (no time column); the time axis is derived as `i / sample_rate_hz`
 - [ ] **LIB-05**: App validates variable-specific safety limits only when explicitly declared in the manifest (e.g. `min_value`/`max_value`) — never inferred from a variable's unit — and keeps this check separate from generic format validation
-- [ ] **LIB-06**: App rejects any library whose archive entries or manifest-referenced files resolve outside the library root (zip-slip: absolute paths, `..`, drive letters), and rejects archives exceeding declared size/entry-count limits
+- [x] **LIB-06**: App rejects any library whose archive entries or manifest-referenced files resolve outside the library root (zip-slip: absolute paths, `..`, drive letters), and rejects archives exceeding declared size/entry-count limits
 - [x] **LIB-07**: App dynamically discovers the variable set and profile set from the manifest at runtime — variable count and profile names are never hardcoded
 - [x] **LIB-08**: Invalid libraries are rejected outright and never silently repaired
 
@@ -104,7 +104,7 @@ Which phases cover which requirements.
 | LIB-03 | Phase 2 | Pending |
 | LIB-04 | Phase 2 | Pending |
 | LIB-05 | Phase 2 | Pending |
-| LIB-06 | Phase 2 | Pending |
+| LIB-06 | Phase 2 | Complete |
 | LIB-07 | Phase 2 | Complete |
 | LIB-08 | Phase 2 | Complete |
 | PERT-01 | Phase 3 | Pending |
