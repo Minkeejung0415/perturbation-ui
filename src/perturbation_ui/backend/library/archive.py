@@ -1,8 +1,8 @@
 """Stage A: open a library ZIP in memory, locate its manifest, read members.
 
 The archive is untrusted input (D-22). It is only ever read in memory with
-stdlib `zipfile` — never extracted, because `extract()`/`extractall()`
-silently rewrite unsafe names, which would be a repair rather than a
+stdlib `zipfile` — never extracted to disk, because ZipFile's extraction
+methods silently rewrite unsafe names, which would be a repair rather than a
 rejection (LIB-08). A non-ZIP or corrupt file is an inline issue, never an
 exception (D-23). Covers LIB-01, LIB-02 (zip level) and LIB-06 (names).
 """
