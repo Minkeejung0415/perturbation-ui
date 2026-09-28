@@ -5,7 +5,8 @@ status: approved
 shadcn_initialized: false
 preset: none
 created: 2026-09-25
-reviewed_at: 2026-09-25T11:23:00-07:00
+reviewed_at: 2026-09-28T11:12:00-07:00
+revised: 2026-09-28 — ZIP-only library input (Open Library ZIP…)
 ---
 
 # Phase 2 — UI Design Contract
@@ -85,8 +86,8 @@ Lab instrument control palette — light surfaces, high scan contrast. Align wit
 |------|-------|-------|
 | Dominant (60%) | `#f5f5f5` (approx. `palette(window)`) | Setup tab page background |
 | Secondary (30%) | `#ffffff` (approx. `palette(base)`) | `QGroupBox` interiors, path field, table background, summary strip |
-| Accent (10%) | `#2f6fed` | **Only** the primary affirmative action **Load & Validate** (and post-success **Reload / Validate Again** when it is the primary CTA). Not used for Browse, Replace, or status chips. |
-| Destructive | `#b23a3a` | Matches `StatusBanner` ABORT. Reserved for **Replace Library** emphasis border/text **only if** confirmation is shown; otherwise keep Replace as neutral secondary. Unexpected-error modal dismiss is standard dialog chrome — not this red. |
+| Accent (10%) | `#2f6fed` | **Only** the primary affirmative action **Load & Validate** (and post-success **Reload / Validate Again** when it is the primary CTA). Not used for Open Library ZIP…, Replace, or status chips. |
+| Destructive | `#b23a3a` | Matches `StatusBanner` ABORT. Not used in the Setup tab — Replace Library stays neutral secondary (see rule below). Unexpected-error modal dismiss is standard dialog chrome — not this red. |
 | Neutral chip | `palette(alternate-base)` bg + `palette(mid)` border | Default Library Status chip shell (same recipe as status-strip value chips) |
 | Text primary | `#1a1a1a` / `palette(window-text)` | Body + labels |
 | Text muted | `#5c5c5c` / `palette(mid)` | Empty-state helper copy; optional Session ID hint |
@@ -103,7 +104,7 @@ Lab instrument control palette — light surfaces, high scan contrast. Align wit
 
 **Accent reserved for:** `Load & Validate` / `Reload / Validate Again` primary button filled background (`#2f6fed`, white text) only.
 
-**Do not use accent for:** Browse Folder, Replace Library, Session fields, table selection, Library Status chips, or connection/status-strip elements.
+**Do not use accent for:** Open Library ZIP…, Replace Library, Session fields, table selection, Library Status chips, or connection/status-strip elements.
 
 **Destructive reserved for:** ABORT (Phase 1 strip — do not restyle here). Replace Library uses neutral secondary styling + confirmation dialog (see Copywriting); do not paint Replace with ABORT red fill.
 
@@ -117,26 +118,27 @@ Lab instrument control palette — light surfaces, high scan contrast. Align wit
 |---------|------|
 | Primary CTA | `Load & Validate` |
 | Primary CTA (after VALID, same path) | `Reload / Validate Again` *(same control, label swap — Claude's Discretion)* |
-| Secondary: browse | `Browse Folder` |
+| Secondary: open file | `Open Library ZIP…` |
 | Secondary: replace | `Replace Library` |
-| File dialog title | `Select perturbation library folder` |
+| File dialog title | `Open perturbation library (.zip)` |
+| File dialog filter | `Perturbation library (*.zip)` |
 | Session section title | `Session` |
 | Library section title | `Perturbation Library` |
 | Status section title | `Library Status` |
 | Field: Session ID | Label `Session ID` + placeholder `Required` |
 | Field: Researcher | Label `Researcher / operator` + placeholder `Optional` |
 | Field: Notes | Label `Notes` + placeholder `Optional` |
-| Path field empty | placeholder `No folder selected` |
+| Path field empty | placeholder `No library file selected` |
 | Empty state heading | `No library loaded` |
-| Empty state body | `Browse to a perturbation library folder, then click Load & Validate.` |
-| Validating helper | `Validating library…` |
+| Empty state body | `Open a perturbation library .zip, then click Load & Validate.` |
+| Validating helper | `Extracting and validating library…` |
 | Success summary lead | `Library: Valid` |
 | Success summary fields | `Variables: {n}` · `Profiles: {discovered set}` · `Sample rate: {hz} Hz` · `Duration: {s} s` · `Samples: {count}` |
 | Error state heading | `Library Invalid` |
 | Error state body | `{n} issues found:` then full bullet list (see format below) |
-| Error state next step | Trailing helper: `Fix the library files and click Load & Validate again. The app never repairs libraries automatically.` |
-| Destructive confirmation | **Replace Library:** title `Replace library?` · body `Clear the loaded library and choose a new folder? Session fields are kept.` · buttons `Replace Library` (primary/affirm) / `Keep Current Library` (dismiss) |
-| Unexpected failure modal | title `Unexpected error` · body `{exception summary}` · `Check the path and try again. If the problem continues, report this error.` · button `Dismiss` |
+| Error state next step | Trailing helper: `Fix the library ZIP and click Load & Validate again. The app never repairs libraries automatically.` |
+| Destructive confirmation | **Replace Library:** title `Replace library?` · body `Clear the loaded library and choose a different library ZIP? Session fields are kept.` · buttons `Replace Library` (primary/affirm) / `Keep Current Library` (dismiss) |
+| Unexpected failure modal | title `Unexpected error` · body `{exception summary}` · `Check the library file and try again. If the problem continues, report this error.` · button `Dismiss` |
 | Session ID validation hint | If Session ID empty on blur/submit-later: do **not** block Load (02-RESEARCH A5). Show muted hint under field: `Session ID is required before running an experiment (later).` |
 
 ### Violation line format (D-09)
@@ -147,6 +149,7 @@ Prefix each line with `✕ ` (U+2715). Prefer structured context when available:
 ✕ {file} / profile {id}: {reason}
 ✕ {file}: {reason}
 ✕ manifest.yaml: {reason}
+✕ {archive}.zip: {reason}
 ```
 
 Canonical examples (must match researcher-recognizable shape from CONTEXT):
@@ -156,7 +159,15 @@ Library Invalid
 3 issues found:
 ✕ force_y.csv / profile D: NaN found at sample 428
 ✕ torque_z.csv: expected 2000 samples, found 1998
-✕ manifest.yaml: references missing file position_x.csv
+✕ manifest.yaml: references position_x.csv, which is not in the archive
+```
+
+Archive-level examples (D-22/D-23):
+
+```
+✕ library.zip: not a readable ZIP archive
+✕ library.zip: entry ../evil.csv escapes the library root
+✕ library.zip: no manifest.yaml found
 ```
 
 **Never:** modal for normal INVALID; first-error-only list; “auto-fixed” / repair language.
@@ -177,7 +188,7 @@ Vertical scrollable column (`QScrollArea` → content `QWidget` + `QVBoxLayout`)
 │    Notes            [____________________________]        │
 │                                                           │
 │  [Perturbation Library]                                   │
-│    Path  [ read-only path ................ ] [Browse Folder]
+│    File  [ read-only .zip path ........ ] [Open Library ZIP…]
 │    [Load & Validate]     (disabled until path non-empty)  │
 │    After VALID: [Reload / Validate Again] [Replace Library]│
 │                                                           │
@@ -192,22 +203,22 @@ Vertical scrollable column (`QScrollArea` → content `QWidget` + `QVBoxLayout`)
 ### Section rules
 
 1. **Session** — `QFormLayout`; Session ID single-line; Researcher single-line; Notes multi-line (`QTextEdit`, min height ~72px / 3 lines).
-2. **Perturbation Library** — path `QLineEdit` read-only (`setReadOnly(True)`); Browse opens `QFileDialog.getExistingDirectory` only (no auto-load — D-05).
+2. **Perturbation Library** — path `QLineEdit` read-only (`setReadOnly(True)`); **Open Library ZIP…** opens `QFileDialog.getOpenFileName` with filter `Perturbation library (*.zip)` only (no folder dialog — D-17; no auto-load — D-05).
 3. **Library Status** — exclusive result regions: empty **or** INVALID panel **or** VALID summary+table (never show summary table while INVALID).
-4. **VALID table columns (D-14):** `Variable` | `Unit` | `Profiles` | `Samples` | `Source File`. Profiles = discovered metadata string (e.g. `A–F` or `a, b`) — **never hardcode A–F in UI code**.
+4. **VALID table columns (D-14):** `Variable` | `Unit` | `Profiles` | `Samples` | `Source File`. Profiles = discovered letter symbols from metadata, shown as a contiguous range (`A–F`) or a comma list when not contiguous (`A, C, D`) — **never hardcode A–F in UI code** (D-21). Source File = CSV name inside the ZIP.
 5. **Table:** `QTableWidget`, read-only, row-select, stretch last column, no edit triggers.
 
 ### Control enablement
 
 | Control | Enabled when |
 |---------|----------------|
-| Browse Folder | Always (except during VALIDATING) |
+| Open Library ZIP… | NOT LOADED or INVALID, and not VALIDATING (disabled while VALID — use Replace Library to switch, so the path field never disagrees with the displayed results) |
 | Load & Validate | Path non-empty AND not VALIDATING |
 | Reload / Validate Again | Library Status == VALID (or INVALID with path still set) AND not VALIDATING — prefer show whenever path set after at least one load attempt |
 | Replace Library | Library Status == VALID (confirmation required) |
 | Session fields | Always editable in Phase 2 |
 
-During **VALIDATING:** disable Browse, Load/Reload, Replace; set chip to VALIDATING; keep path visible.
+During **VALIDATING:** disable Open Library ZIP…, Load/Reload, Replace; set chip to VALIDATING; keep path visible.
 
 ---
 
@@ -215,16 +226,16 @@ During **VALIDATING:** disable Browse, Load/Reload, Replace; set chip to VALIDAT
 
 | Action | Behavior |
 |--------|----------|
-| Browse Folder | Native folder dialog; on accept set path text; status stays NOT LOADED if never loaded (or prior result uncleared until next Load — prefer: Browse alone does **not** clear VALID/INVALID until Load or Replace). **Locked:** no auto-load (D-05). |
+| Open Library ZIP… | Native open-file dialog filtered to `*.zip`; on accept set path text; status stays NOT LOADED if never loaded (choosing a file alone does **not** clear VALID/INVALID until Load or Replace). **Locked:** no auto-load (D-05). |
 | Load & Validate | Set VALIDATING → call `backend.load_library(path)` → VALID + summary/table **or** INVALID + full list. |
 | Reload / Validate Again | Same as Load on current path. |
-| Replace Library | Confirm dialog → primary `Replace Library` clears via `backend.clear_library()` → clear path, hide results, status NOT LOADED, restore primary CTA label to `Load & Validate`. Session fields unchanged. Dismiss with `Keep Current Library` → no state change. |
+| Replace Library | Confirm dialog → primary `Replace Library` clears via `backend.clear_library()` → clear path, hide results, status NOT LOADED, restore primary CTA label to `Load & Validate`, then immediately open the `*.zip` file dialog (D-07). Cancelling that file dialog leaves the tab in NOT LOADED with an empty path. Session fields unchanged. Dismiss with `Keep Current Library` → no state change. |
 | Keep Current Library | Closes Replace confirmation; no state change. |
 | Unexpected exception | `QMessageBox.critical` only (D-11); dismiss with `Dismiss`; Library Status → INVALID or leave prior; do not pretend validation succeeded. |
 
-**Flow (happy path):** Browse → see path → Load & Validate → VALID summary + table.
+**Flow (happy path):** Open Library ZIP… → see path → Load & Validate → VALID summary + table.
 
-**Flow (failure):** Browse → Load & Validate → INVALID chip + full inline list (no modal).
+**Flow (failure):** Open Library ZIP… → Load & Validate → INVALID chip + full inline list (no modal), including archive-level problems such as a corrupt ZIP (D-23).
 
 ---
 
@@ -239,7 +250,7 @@ During **VALIDATING:** disable Browse, Load/Reload, Replace; set chip to VALIDAT
 | Notes | `QTextEdit` | `notesEdit` | Optional |
 | Library group | `QGroupBox` | `libraryGroup` | |
 | Path field | `QLineEdit` | `libraryPathEdit` | Read-only |
-| Browse | `QPushButton` | `browseFolderButton` | |
+| Open ZIP | `QPushButton` | `openLibraryButton` | Opens `*.zip` file dialog |
 | Load / Reload | `QPushButton` | `loadValidateButton` | Accent primary |
 | Replace | `QPushButton` | `replaceLibraryButton` | Neutral; confirm |
 | Status group | `QGroupBox` | `libraryStatusGroup` | |
@@ -291,8 +302,9 @@ During **VALIDATING:** disable Browse, Load/Reload, Replace; set chip to VALIDAT
 
 | Item | Source |
 |------|--------|
-| Session fields, Browse/Load flow, inline INVALID, success table, Library Status states, no connection duplicate | 02-CONTEXT D-01..D-16 |
+| Session fields, Open ZIP/Load flow, inline INVALID, success table, Library Status states, no connection duplicate | 02-CONTEXT D-01..D-16 |
+| ZIP-only input, archive-level inline errors, lettered profile display | 02-CONTEXT D-17..D-23 (revised 2026-09-28) |
 | Qt patterns, enablement recommendation (Session ID does not block Load) | 02-RESEARCH |
 | ABORT red, chip border recipe | `status_banner.py` |
 | Spacing scale, accent blue, section layout, Reload label-swap, monospace path/violations | Claude's Discretion (locked in this contract) |
-| Deferred: remember path, Participant ID, zip, selection/preview/state machine | 02-CONTEXT Deferred — ignored |
+| Deferred: remember path, Participant ID, loading an extracted library folder, selection/preview/state machine | 02-CONTEXT Deferred — ignored |
