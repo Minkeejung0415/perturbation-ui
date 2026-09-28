@@ -25,7 +25,7 @@ ever applied to hardware.
 
 ### Active
 
-- [ ] Researcher can load a perturbation library package (manifest.yaml + one CSV per variable) from disk
+- [ ] Researcher can load a perturbation library package (a `.zip` containing manifest.yaml + one CSV per variable) from disk
 - [ ] Library is validated at load time against explicit structural, consistency, and value rules; invalid libraries are rejected with specific per-variable/profile/file errors — never silently repaired
 - [ ] Application dynamically discovers variables and available profiles from the manifest (no hardcoded variable count or profile count)
 - [ ] Researcher can independently select a perturbation profile (A-F or None) for each variable
@@ -52,22 +52,22 @@ ever applied to hardware.
 - **Current workaround**: the lab uses LabVIEW today. Pain points: clumsy to configure perturbations independently per variable, no easy waveform preview before a trial, poor experiment/session tracking. The core ask is to apply perturbations "very specifically and easily" to get better research data.
 - **Users**: a lab group of multiple researchers, each running the app on lab workstations. Not a solo tool, not a networked/remote service.
 - **Perturbation data model**: a perturbation is uniquely identified by `(variable, profile_id)`. Profile C for `force_x` is an independent waveform from profile C for `force_y`. Architecture must not hardcode a fixed number of variables or a fixed set of profile letters.
-- **Mock library format (Phase 1, decided)**: a directory package:
+- **Library format (revised 2026-09-28)**: a single `.zip` package:
   ```
-  perturbation_library/
+  perturbation_library.zip
   ├── manifest.yaml
   ├── force_x.csv
   ├── force_y.csv
   ├── torque_z.csv
   └── position_x.csv
   ```
-  Each CSV has a shared time column plus one column per profile (e.g. `time,a,b,c,d,e,f`); an entire column is one complete waveform. `manifest.yaml` declares `library_version`, `sample_rate_hz`, `duration_s`, per-variable `file`/`unit`, and the list of `profiles`. Variable and profile sets are discovered from the manifest at runtime, never hardcoded. The loader abstraction must generalize later to a single `.zip` package without changing the rest of the application.
+  Each CSV holds one variable and contains **only** profile columns, headed by letter symbols (e.g. `A,B,C,D,E,F`) — there is **no time column**. An entire column is one complete waveform, one row per sample; the time axis is derived as `i / sample_rate_hz`. `manifest.yaml` declares `library_version`, `sample_rate_hz`, `duration_s`, per-variable `file`/`unit` (and optional `min_value`/`max_value`), and the list of `profiles`. Variable and profile sets are discovered from the manifest at runtime, never hardcoded. The app extracts and parses the ZIP in the backend library service, never in the UI.
 - **Validation rules (decided, load-time, strict — reject don't repair)**:
-  - Structural: manifest well-formed, required fields present, referenced CSV files exist
+  - Structural: file is a readable ZIP; manifest present and well-formed; required fields present; referenced CSV files exist in the archive
   - Consistency: CSV row count matches `sample_rate_hz` × `duration_s`; every profile column listed in the manifest exists in the CSV; all profile columns have equal sample counts; no duplicate CSV column names; variable names and profile IDs are unique
-  - Values: reject non-finite values (NaN, ±Infinity); `sample_rate_hz > 0`; `duration_s > 0`; time values numeric, finite, strictly increasing; CSV time spacing consistent with declared sample rate within a small floating-point tolerance
+  - Values: reject non-numeric or non-finite values (NaN, ±Infinity); `sample_rate_hz > 0`; `duration_s > 0` (no time-column checks — CSVs have no time column)
   - Safety limits: only validated if a variable declares explicit `min_value`/`max_value` (or similar) in the manifest — never inferred from unit; kept as a separate check from generic format validation
-  - Path safety: referenced files must stay inside the library directory
+  - Path safety: archive entries and referenced files must stay inside the library root (reject zip-slip: absolute paths, `..`, drive letters); archives exceeding size/entry-count limits are rejected
   - Errors must identify the specific variable, profile, file, and reason whenever possible
 - **Long-term target architecture** (post-Phase-1): UI → Experiment Manager → Perturbation Library/Selection/Validation → prepared perturbation buffer → [real-time boundary] → ros2_control controller (C++) → hardware. See project `CLAUDE.md` for the full architecture and real-time rules.
 - **Orchestration**: this project uses GSD (get-shit-done) — roadmap and phase boundaries are defined before implementation starts.
@@ -86,7 +86,7 @@ ever applied to hardware.
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| Mock library = directory package (manifest.yaml + one CSV per variable, columns = profiles) | User specified this exact schema; loader must generalize to a `.zip` package later without rearchitecting | — Pending |
+| Library = `.zip` package (manifest.yaml + one CSV per variable, columns = lettered profiles, no time column) | Revised 2026-09-28: the lab distributes libraries as ZIPs; the time axis is derived from `sample_rate_hz` | — Pending |
 | Users are a lab group on shared lab workstations, not solo or networked | Shapes session/config needs; rules out auth/multi-tenant networked design | — Pending |
 | Validation only checks declared limits, never infers "plausible" ranges from unit | User explicitly rejected unit-based inference — safety limits must be explicit in the manifest | — Pending |
 | First implementation milestone = load → discover → select → extract → preview only | User explicit: no ROS 2/hardware work until this core loop is proven | — Pending |

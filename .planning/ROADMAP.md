@@ -60,7 +60,7 @@ Plans:
 
 ### Phase 2: Setup Tab — Library Loading & Validation
 
-**Goal:** Inside the real Setup tab from Phase 1, a researcher configures a session, points at a mock perturbation library directory, and loads/strictly validates it through the abstract backend — with variables and profiles dynamically discovered, never hardcoded.
+**Goal:** Inside the real Setup tab from Phase 1, a researcher configures a session, opens a perturbation library `.zip` (manifest + one CSV per variable), and the app extracts, parses, and strictly validates it through the abstract backend — listing the variables to perturb and the lettered perturbation profiles available for each, all discovered dynamically, never hardcoded.
 **Mode:** mvp
 **Requirements:** SETUP-01, SETUP-02, LIB-01, LIB-02, LIB-03, LIB-04, LIB-05, LIB-06, LIB-07, LIB-08
 **Plans:** 6 plans
@@ -75,11 +75,11 @@ Plans:
 
 **Success Criteria**:
 
-1. Setup tab lets the researcher configure a session and choose a mock library directory; it shows current (mock) backend connection status.
-2. Given a valid library, the Setup tab loads it and lists exactly the discovered variables and profiles — nothing hardcoded.
-3. Given a structural or consistency problem (malformed manifest, missing file, row-count mismatch, missing/duplicate columns, non-unique names), the app rejects it with an error naming the specific variable/profile/file/reason.
-4. Given a value problem (NaN/Infinity, non-positive rate/duration, non-monotonic time, spacing outside tolerance) or a declared safety-limit violation, the app rejects it citing the specific violation; a variable with no declared limits gets no range check.
-5. Given a library referencing files outside its own directory, the app rejects it; invalid libraries are never silently repaired.
+1. Setup tab lets the researcher configure a session and choose a library `.zip` file; the persistent status strip keeps showing current (mock) backend connection status.
+2. Given a valid library ZIP, the Setup tab extracts and loads it and lists exactly the discovered variables and their lettered profiles (e.g. A–F) — nothing hardcoded.
+3. Given a structural or consistency problem (not a readable ZIP, missing/malformed manifest, CSV missing from the archive, row-count mismatch, missing/duplicate profile columns, non-unique names), the app rejects it with an error naming the specific variable/profile/file/reason.
+4. Given a value problem (NaN/Infinity or non-numeric sample, non-positive rate/duration) or a declared safety-limit violation, the app rejects it citing the specific violation; a variable with no declared limits gets no range check. CSVs carry no time column — the time axis is derived from `sample_rate_hz`.
+5. Given an archive with entries that escape the library root (zip-slip) or that exceed archive size/entry limits, the app rejects it; invalid libraries are never silently repaired.
 
 ---
 

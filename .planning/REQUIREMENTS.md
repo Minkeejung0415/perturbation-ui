@@ -9,12 +9,12 @@ Requirements for the initial milestone (mock-data-only researcher UI). Each maps
 
 ### Library
 
-- [ ] **LIB-01**: Researcher can load a perturbation library package (a directory containing `manifest.yaml` + one CSV per variable) from disk
-- [ ] **LIB-02**: App validates library structure at load time — manifest is well-formed, required fields present, referenced CSV files exist — and rejects invalid libraries with a specific, actionable error
+- [ ] **LIB-01**: Researcher can load a perturbation library package (a `.zip` file containing `manifest.yaml` + one CSV per variable) from disk; the app extracts and parses it
+- [ ] **LIB-02**: App validates library structure at load time — file is a readable ZIP, manifest is present and well-formed, required fields present, referenced CSV files exist in the archive — and rejects invalid libraries with a specific, actionable error
 - [ ] **LIB-03**: App validates data consistency — CSV row count matches `sample_rate_hz` × `duration_s`, every profile column listed in the manifest exists in its CSV, all profile columns have equal sample counts, variable names and profile IDs are unique, no duplicate CSV column names
-- [ ] **LIB-04**: App validates values — rejects non-finite waveform values (NaN, ±Infinity); requires `sample_rate_hz > 0`, `duration_s > 0`, time values numeric/finite/strictly increasing, and CSV time spacing consistent with the declared sample rate within a small floating-point tolerance
+- [ ] **LIB-04**: App validates values — rejects non-numeric or non-finite waveform values (NaN, ±Infinity); requires `sample_rate_hz > 0` and `duration_s > 0`. CSVs contain only profile columns (no time column); the time axis is derived as `i / sample_rate_hz`
 - [ ] **LIB-05**: App validates variable-specific safety limits only when explicitly declared in the manifest (e.g. `min_value`/`max_value`) — never inferred from a variable's unit — and keeps this check separate from generic format validation
-- [ ] **LIB-06**: App rejects any library where referenced files resolve outside the library directory
+- [ ] **LIB-06**: App rejects any library whose archive entries or manifest-referenced files resolve outside the library root (zip-slip: absolute paths, `..`, drive letters), and rejects archives exceeding declared size/entry-count limits
 - [ ] **LIB-07**: App dynamically discovers the variable set and profile set from the manifest at runtime — variable count and profile names are never hardcoded
 - [ ] **LIB-08**: Invalid libraries are rejected outright and never silently repaired
 

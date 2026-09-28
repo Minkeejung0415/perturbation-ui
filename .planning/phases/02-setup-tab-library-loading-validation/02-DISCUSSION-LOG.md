@@ -74,6 +74,21 @@
 
 ---
 
+## Revision 2026-09-28 — Library package format
+
+Researcher request: "the zip is going to contain a number of CSV files, a CSV for each variable, each file includes a set of perturbations like a library; the software takes the zip, extracts it, parses, and displays the variables to perturb and the perturbations available as alphabet symbols."
+
+| Question | Options | Selected |
+|----------|---------|----------|
+| Manifest in ZIP? | Only CSVs (infer everything) / CSVs + manifest.yaml / manifest optional | ✓ CSVs + manifest.yaml (required) |
+| CSV layout | time + letter columns / letter columns only / share a sample | ✓ letter columns only (no time column) |
+| Setup input | ZIP only / ZIP + extracted folder | ✓ ZIP only |
+| Apply how | Update CONTEXT + UI-SPEC, replan from scratch / replan only | ✓ update docs + replan from scratch |
+
+**Consequences:** D-04/D-05/D-07 revised (Open Library ZIP… replaces Browse Folder); D-17..D-23 added; time axis derived from `sample_rate_hz`; LIB-01/02/04/06 wording updated in REQUIREMENTS.md; ZIP removed from Deferred; the six 2026-09-25 plans superseded.
+
+---
+
 ## Claude's Discretion
 
 - Exact Setup tab layout/spacing
