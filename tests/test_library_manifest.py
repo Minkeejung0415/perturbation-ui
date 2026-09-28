@@ -146,6 +146,22 @@ def test_structural_unhashable_key_is_an_issue_not_an_exception():
 
 
 @pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (b"when: 2020-13-45\n", "contains an invalid YAML value"),
+        (b"a: " + b"[" * 5000 + b"]" * 5000 + b"\n", "is nested too deeply to parse"),
+        (b"&a {x: *a}\n", "(line 1)"),
+    ],
+)
+def test_structural_hostile_yaml_is_an_issue_not_an_exception(raw, expected):
+    spec, lines = parse(raw)
+    assert spec is None
+    assert len(lines) == 1
+    assert lines[0].startswith(f"{M}: ")
+    assert expected in lines[0]
+
+
+@pytest.mark.parametrize(
     "value", ["!!python/name:builtins.print", "!!python/object/apply:os.getcwd []"]
 )
 def test_structural_unsafe_yaml_tag_rejected(value):
