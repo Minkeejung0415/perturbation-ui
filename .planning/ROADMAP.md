@@ -19,7 +19,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 | # | Phase | Goal | Requirements | Success Criteria |
 |---|-------|------|--------------|-------------------|
 | 1 | Desktop Shell & Persistent Status Bar | 3/4 | Complete    | 2026-09-25 |
-| 2 | Setup Tab — Library Loading & Validation | Inside the real Setup tab, load and strictly validate a mock library, discover variables/profiles dynamically | SETUP-01, SETUP-02, LIB-01..08 | 5 |
+| 2 | Setup Tab — Library Loading & Validation | 1/7 | In Progress|  |
 | 3 | Perturbation Selection, Extraction & Preview | Inside the real Perturbations tab, independently select A-F/None per variable and preview correct waveforms | PERT-01..05 | 5 |
 | 4 | Perturbation Buffer Preparation | Assemble selections into an immutable experiment snapshot | PERT-06 | 3 |
 | 5 | Experiment State Machine & Software Safety Gating | Functionally exercise IDLE→READY→ARMED→RUNNING→COMPLETE (+ ABORTED/ERROR) against a mock runner, with safety gates | STATE-01..06 | 5 |
@@ -63,12 +63,12 @@ Plans:
 **Goal:** Inside the real Setup tab from Phase 1, a researcher configures a session, opens a perturbation library `.zip` (manifest + one CSV per variable), and the app extracts, parses, and strictly validates it through the abstract backend — listing the variables to perturb and the lettered perturbation profiles available for each, all discovered dynamically, never hardcoded.
 **Mode:** mvp
 **Requirements:** SETUP-01, SETUP-02, LIB-01, LIB-02, LIB-03, LIB-04, LIB-05, LIB-06, LIB-07, LIB-08
-**Plans:** 7 plans
+**Plans:** 1/7 plans executed
 
 Plans:
 **Wave 1**
 
-- [ ] 02-01-PLAN.md — Walking slice: Qt-free library service loads a valid ZIP in memory into discovered metadata + read-only arrays; freezes module contracts; PyYAML/numpy; `make_library_zip` fixture
+- [x] 02-01-PLAN.md — Walking slice: Qt-free library service loads a valid ZIP in memory into discovered metadata + read-only arrays; freezes module contracts; PyYAML/numpy; `make_library_zip` fixture
 
 **Wave 2** *(blocked on Wave 1 completion; plans run in parallel — no shared files)*
 

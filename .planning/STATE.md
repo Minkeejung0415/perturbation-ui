@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: planning
-stopped_at: Phase 2 replanned for ZIP library format (7 plans, plan-check passed)
-last_updated: "2026-09-28T18:35:49.589Z"
-last_activity: 2026-09-25
+status: executing
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-09-28T18:42:58.481Z"
+last_activity: 2026-09-28
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 11
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-24)
 
 **Core value:** A researcher can independently select, preview, and trust the exact perturbation waveform assigned to every experimental variable, before it is ever applied to hardware.
-**Current focus:** Phase 2 — setup tab — library loading & validation
+**Current focus:** Phase 02 — setup-tab-library-loading-validation
 
 ## Current Position
 
-Phase: 2
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-09-25
+Phase: 02 (setup-tab-library-loading-validation) — EXECUTING
+Plan: 2 of 7
+Status: Ready to execute
+Last activity: 2026-09-28
 
 ## Roadmap Status
 
@@ -47,6 +47,7 @@ Last activity: 2026-09-25
 | Phase 01 P01 | 35min | 3 tasks | 17 files |
 | Phase 01 P02 | 20min | 2 tasks | 7 files |
 | Phase 01 P03 | 20min | 3 tasks | 3 files |
+| Phase 02 P01 | 3min | 3 tasks | 11 files |
 
 ## Decisions
 
@@ -57,11 +58,13 @@ Last activity: 2026-09-25
 - [Phase 01]: Added bannerSeparator QFrame (HLine) between the status banner and tab workspace, and enabled QTabWidget.setDocumentMode(True), so the safety strip visually reads as a distinct strip
 - [Phase 01]: StatusBanner Task 1/Task 2 commits kept separate so each task's own test file passes standalone at the exact count the plan's acceptance criteria specify (6 then 10).
 - [Phase 01]: Added a permanent AST-based architecture guard (tests/test_architecture.py) that fails the build on any ROS2 or concrete-backend import into UI code, enforcing UISH-03 mechanically for all future phases.
+- [Phase 02-01]: Walking-slice library parsers turn every malformed input into inline ValidationIssues (no exceptions); precise rule messages deferred to 02-03/02-04/02-05 placeholder sections
+- [Phase 02-01]: LoadedLibrary.waveforms is a MappingProxyType of read-only float64 arrays; LibraryLoadResult carries only ok/issues/metadata
 
 ## Session
 
-**Stopped at:** Phase 2 replanned for ZIP library format (7 plans, plan-check passed)
-**Resume file:** .planning/phases/02-setup-tab-library-loading-validation/02-01-PLAN.md
+**Stopped at:** Completed 02-01-PLAN.md
+**Resume file:** None
 **Next step:** Execute Plan 01-04
 
 ## Notes
