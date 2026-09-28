@@ -4,7 +4,9 @@ The archive is untrusted input (D-22). It is only ever read in memory with
 stdlib `zipfile` — never extracted to disk, because ZipFile's extraction
 methods silently rewrite unsafe names, which would be a repair rather than a
 rejection (LIB-08). A non-ZIP or corrupt file is an inline issue, never an
-exception (D-23). Covers LIB-01, LIB-02 (zip level) and LIB-06 (names).
+exception (D-23). Hostile entries (unsafe names, symlinks, encryption,
+duplicates, zip-bomb sizes) reject the whole archive before any member byte
+is read. Covers LIB-01, LIB-02 (zip level) and LIB-06.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from __future__ import annotations
 import os
 import posixpath
 import re
+import stat
 import zipfile
 import zlib
 from collections.abc import Sequence
@@ -65,19 +68,76 @@ def is_ignored_metadata(name: str) -> bool:
     return parts[-1] in limits.IGNORED_METADATA_FILES
 
 
+def _content_names(names: Sequence[str]) -> list[str]:
+    return [n for n in names if not n.endswith("/") and not is_ignored_metadata(n)]
+
+
+def _candidate_dir(content: Sequence[str]) -> str:
+    """The single top-level folder "F/" holding all content, else the root ""."""
+    top_levels = {n.split("/", 1)[0] if "/" in n else None for n in content}
+    if len(top_levels) == 1 and None not in top_levels:
+        (folder,) = top_levels
+        return f"{folder}/"
+    return ""
+
+
 def _locate_manifest(names: Sequence[str]) -> str | None:
     """Return the manifest directory ("" or "F/"), or None if not locatable."""
-    content = {n for n in names if not n.endswith("/") and not is_ignored_metadata(n)}
+    content = _content_names(names)
     if limits.MANIFEST_FILENAME in content:
         return ""
-    top_levels = {n.split("/", 1)[0] if "/" in n else None for n in content}
-    if len(top_levels) != 1 or None in top_levels:
-        return None
-    (folder,) = top_levels
-    manifest_dir = f"{folder}/"
-    if posixpath.join(manifest_dir, limits.MANIFEST_FILENAME) in content:
+    manifest_dir = _candidate_dir(content)
+    if manifest_dir and posixpath.join(manifest_dir, limits.MANIFEST_FILENAME) in content:
         return manifest_dir
     return None
+
+
+def _misnamed_manifest(names: Sequence[str]) -> str | None:
+    """A near-miss manifest name (wrong case or .yml) at the candidate location."""
+    content = _content_names(names)
+    candidate = _candidate_dir(content)
+    near_misses = {limits.MANIFEST_FILENAME, "manifest.yml"}
+    for name in content:
+        directory, _, base = name.rpartition("/")
+        if (directory + "/" if directory else "") == candidate and base.lower() in near_misses:
+            return name
+    return None
+
+
+def _shown(name: str) -> str:
+    return name.replace("\x00", "\\x00")
+
+
+def _entry_issues(infos: Sequence[zipfile.ZipInfo], source_name: str) -> list[ValidationIssue]:
+    """Per-entry safety checks applied to every entry, referenced or not."""
+    issues: list[ValidationIssue] = []
+    seen: set[str] = set()
+    repeated: dict[str, None] = {}
+    for info in infos:
+        name = info.filename
+        problem = entry_name_problem(name)
+        if problem is not None:
+            issues.append(ValidationIssue(f"entry {_shown(name)} {problem}", file=source_name))
+        if info.flag_bits & 0x1:
+            issues.append(
+                ValidationIssue(
+                    f"entry {_shown(name)} is encrypted "
+                    "(password-protected entries are not supported)",
+                    file=source_name,
+                )
+            )
+        if stat.S_ISLNK(info.external_attr >> 16):
+            issues.append(
+                ValidationIssue(f"entry {_shown(name)} is a symbolic link", file=source_name)
+            )
+        if name in seen:
+            repeated[name] = None
+        seen.add(name)
+    for name in repeated:
+        issues.append(
+            ValidationIssue(f"entry {_shown(name)} appears more than once", file=source_name)
+        )
+    return issues
 
 
 def inspect_archive(
@@ -96,26 +156,57 @@ def inspect_archive(
     except (zipfile.BadZipFile, OSError, EOFError):
         return None, [ValidationIssue("not a readable ZIP archive", file=source_name)]
 
+    # Everything below uses central-directory metadata only; no member is read.
+    # The count cap comes first so a huge archive cannot flood the issue list.
+    if len(infos) > limits.MAX_ARCHIVE_ENTRIES:
+        return None, [
+            ValidationIssue(
+                f"contains {len(infos)} entries; the limit is {limits.MAX_ARCHIVE_ENTRIES}",
+                file=source_name,
+            )
+        ]
     names = tuple(info.filename for info in infos)
 
-    issues: list[ValidationIssue] = []
-    # --- Per-entry safety and zip-bomb cap checks (plan 02-03) --------------
-    # --- end per-entry checks ------------------------------------------------
+    issues = _entry_issues(infos, source_name)
+    # Declared sizes are trustworthy: zipfile raises a CRC error rather than
+    # returning more bytes than an entry declares.
+    total = sum(info.file_size for info in infos)
+    if total > limits.MAX_TOTAL_UNCOMPRESSED_BYTES:
+        issues.append(
+            ValidationIssue(
+                f"declares {total} bytes uncompressed; "
+                f"the limit is {limits.MAX_TOTAL_UNCOMPRESSED_BYTES} bytes",
+                file=source_name,
+            )
+        )
     if issues:
         return None, issues
 
     manifest_dir = _locate_manifest(names)
     if manifest_dir is None:
+        message = "no manifest.yaml found at the archive root or in a single top-level folder"
+        misnamed = _misnamed_manifest(names)
+        if misnamed is not None:
+            message += (
+                f" (found {_shown(misnamed)} — the file must be named "
+                f"{limits.MANIFEST_FILENAME})"
+            )
+        return None, [ValidationIssue(message, file=source_name)]
+
+    manifest_name = posixpath.join(manifest_dir, limits.MANIFEST_FILENAME)
+    manifest_size = next(info.file_size for info in infos if info.filename == manifest_name)
+    if manifest_size > limits.MAX_MANIFEST_BYTES:
         return None, [
             ValidationIssue(
-                "no manifest.yaml found at the archive root or in a single top-level folder",
+                f"{limits.MANIFEST_FILENAME} is {manifest_size} bytes; "
+                f"the limit is {limits.MAX_MANIFEST_BYTES} bytes",
                 file=source_name,
             )
         ]
     listing = ArchiveListing(
         source_name=source_name,
         names=names,
-        manifest_name=posixpath.join(manifest_dir, limits.MANIFEST_FILENAME),
+        manifest_name=manifest_name,
         manifest_dir=manifest_dir,
     )
     return listing, []
