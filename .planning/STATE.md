@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 02-03-PLAN.md
-last_updated: "2026-09-28T18:51:44.635Z"
+stopped_at: Completed 02-04-PLAN.md
+last_updated: "2026-09-28T18:57:06.245Z"
 last_activity: 2026-09-28
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 11
-  completed_plans: 6
+  completed_plans: 7
   percent: 0
 ---
 
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-09-24)
 ## Current Position
 
 Phase: 02 (setup-tab-library-loading-validation) — EXECUTING
-Plan: 4 of 7
+Plan: 5 of 7
 Status: Ready to execute
 Last activity: 2026-09-28
 
@@ -50,6 +50,7 @@ Last activity: 2026-09-28
 | Phase 02 P01 | 3min | 3 tasks | 11 files |
 | Phase 02 P02 | 5min | 3 tasks | 8 files |
 | Phase 02 P03 | 6min | 2 tasks | 2 files |
+| Phase 02 P04 | 12min | 2 tasks | 2 files |
 
 ## Decisions
 
@@ -66,10 +67,11 @@ Last activity: 2026-09-28
 - [Phase 02]: 02-02: MockBackend drops any retained library on an INVALID load (LIB-08); unexpected exceptions show the D-11 modal with chip INVALID
 - [Phase 02]: Misnamed-manifest hint matches manifest.yaml and manifest.yml case-insensitively, only among direct children of the candidate location
 - [Phase 02]: Symlink check applies S_ISLNK(external_attr >> 16) regardless of create_system
+- [Phase 02]: 02-04: variables in a duplicate name/file pair are all excluded from spec.variables; case-mismatched file refs count their near-miss member as declared (no duplicate unreferenced-CSV issue)
 
 ## Session
 
-**Stopped at:** Completed 02-03-PLAN.md
+**Stopped at:** Completed 02-04-PLAN.md
 **Resume file:** None
 **Next step:** Execute Plan 01-04
 
