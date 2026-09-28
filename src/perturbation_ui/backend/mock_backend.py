@@ -3,9 +3,19 @@
 Values are deliberately plain, honest, enum-style stub text (D-03) — never
 invented friendly copy — so a researcher can never mistake mock output for
 live hardware or experiment state.
+
+Library loading is real: it delegates to the Qt-free library service, so the
+mock validates perturbation libraries exactly as a production backend would.
 """
 
 from __future__ import annotations
+
+from perturbation_ui.backend.library.loader import load_library_zip
+from perturbation_ui.backend.library.models import (
+    LibraryLoadResult,
+    LibraryMetadata,
+    LoadedLibrary,
+)
 
 
 class MockBackend:
@@ -13,6 +23,9 @@ class MockBackend:
 
     Only `perturbation_ui.main` (the composition root) may import this class.
     """
+
+    def __init__(self) -> None:
+        self._library: LoadedLibrary | None = None
 
     def get_hardware_state(self) -> str:
         return "N/A (mock)"
@@ -31,3 +44,15 @@ class MockBackend:
 
     def is_connected(self) -> bool:
         return False
+
+    def load_library(self, path: str) -> LibraryLoadResult:
+        result, library = load_library_zip(path)
+        # LIB-08: an INVALID load must never leave a previous library current.
+        self._library = library if result.ok else None
+        return result
+
+    def get_library_metadata(self) -> LibraryMetadata | None:
+        return self._library.metadata if self._library is not None else None
+
+    def clear_library(self) -> None:
+        self._library = None

@@ -15,9 +15,15 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pytest
+
+from perturbation_ui.backend.library.models import (
+    LibraryLoadResult,
+    LibraryMetadata,
+    ValidationIssue,
+)
 
 # Minimal valid library (D-18/D-19/D-20): uppercase profile letters, profile-only
 # CSV columns (no time column), fs=1000 Hz x 0.004 s -> N=4 samples per column.
@@ -71,6 +77,10 @@ class StubBackend:
     Tests can change a field and call refresh_from_backend() on a widget to
     verify the widget re-reads live backend state rather than caching a
     literal at construction time.
+
+    Library loading is configurable: `load_result` is returned (a default
+    INVALID result when None), `load_exception` is raised if set, and every
+    call is recorded in `load_calls` / `clear_calls`.
     """
 
     hardware_state: str
@@ -79,6 +89,11 @@ class StubBackend:
     experiment_state: str
     trial_number: int | None
     connected: bool
+    load_result: LibraryLoadResult | None = None
+    load_exception: Exception | None = None
+    load_calls: list[str] = field(default_factory=list)
+    clear_calls: int = 0
+    metadata: LibraryMetadata | None = None
 
     def get_hardware_state(self) -> str:
         return self.hardware_state
@@ -97,6 +112,27 @@ class StubBackend:
 
     def is_connected(self) -> bool:
         return self.connected
+
+    def load_library(self, path: str) -> LibraryLoadResult:
+        self.load_calls.append(path)
+        if self.load_exception is not None:
+            raise self.load_exception
+        result = self.load_result
+        if result is None:
+            result = LibraryLoadResult(
+                ok=False,
+                issues=(ValidationIssue("stub backend has no load result configured"),),
+                metadata=None,
+            )
+        self.metadata = result.metadata if result.ok else None
+        return result
+
+    def get_library_metadata(self) -> LibraryMetadata | None:
+        return self.metadata
+
+    def clear_library(self) -> None:
+        self.clear_calls += 1
+        self.metadata = None
 
 
 @pytest.fixture

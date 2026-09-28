@@ -14,11 +14,18 @@ to UI code (see CLAUDE.md's architecture boundary).
 `str`-based `Enum` (e.g. `ExperimentState`), which stays display-compatible
 with the status strip since `str`-based enums render identically to plain
 strings — no UI change required when that happens.
+
+Phase 2 puts perturbation-library loading behind this Protocol too: the UI
+passes a ZIP path to `load_library` and renders the returned
+`LibraryLoadResult` / `LibraryMetadata` DTOs; it never opens or parses the
+file itself. Waveform arrays are deliberately not exposed until Phase 3.
 """
 
 from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
+
+from perturbation_ui.backend.library.models import LibraryLoadResult, LibraryMetadata
 
 
 @runtime_checkable
@@ -47,4 +54,16 @@ class BackendInterface(Protocol):
 
     def is_connected(self) -> bool:
         """Return whether a live backend connection is established."""
+        ...
+
+    def load_library(self, path: str) -> LibraryLoadResult:
+        """Load and strictly validate the library ZIP at `path`."""
+        ...
+
+    def get_library_metadata(self) -> LibraryMetadata | None:
+        """Return the currently loaded VALID library's metadata, or None."""
+        ...
+
+    def clear_library(self) -> None:
+        """Drop any currently loaded library."""
         ...
