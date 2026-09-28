@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 02-01-PLAN.md
-last_updated: "2026-09-28T18:42:58.481Z"
+stopped_at: Completed 02-02-PLAN.md
+last_updated: "2026-09-28T18:48:16.529Z"
 last_activity: 2026-09-28
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 11
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-09-24)
 ## Current Position
 
 Phase: 02 (setup-tab-library-loading-validation) — EXECUTING
-Plan: 2 of 7
+Plan: 3 of 7
 Status: Ready to execute
 Last activity: 2026-09-28
 
@@ -48,6 +48,7 @@ Last activity: 2026-09-28
 | Phase 01 P02 | 20min | 2 tasks | 7 files |
 | Phase 01 P03 | 20min | 3 tasks | 3 files |
 | Phase 02 P01 | 3min | 3 tasks | 11 files |
+| Phase 02 P02 | 5min | 3 tasks | 8 files |
 
 ## Decisions
 
@@ -60,10 +61,12 @@ Last activity: 2026-09-28
 - [Phase 01]: Added a permanent AST-based architecture guard (tests/test_architecture.py) that fails the build on any ROS2 or concrete-backend import into UI code, enforcing UISH-03 mechanically for all future phases.
 - [Phase 02-01]: Walking-slice library parsers turn every malformed input into inline ValidationIssues (no exceptions); precise rule messages deferred to 02-03/02-04/02-05 placeholder sections
 - [Phase 02-01]: LoadedLibrary.waveforms is a MappingProxyType of read-only float64 arrays; LibraryLoadResult carries only ok/issues/metadata
+- [Phase 02]: 02-02: SetupTab subclasses QScrollArea; Load button text escaped as 'Load && Validate' so Qt shows a literal '&'
+- [Phase 02]: 02-02: MockBackend drops any retained library on an INVALID load (LIB-08); unexpected exceptions show the D-11 modal with chip INVALID
 
 ## Session
 
-**Stopped at:** Completed 02-01-PLAN.md
+**Stopped at:** Completed 02-02-PLAN.md
 **Resume file:** None
 **Next step:** Execute Plan 01-04
 

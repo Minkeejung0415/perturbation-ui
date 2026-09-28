@@ -16,7 +16,7 @@ Requirements for the initial milestone (mock-data-only researcher UI). Each maps
 - [ ] **LIB-05**: App validates variable-specific safety limits only when explicitly declared in the manifest (e.g. `min_value`/`max_value`) — never inferred from a variable's unit — and keeps this check separate from generic format validation
 - [ ] **LIB-06**: App rejects any library whose archive entries or manifest-referenced files resolve outside the library root (zip-slip: absolute paths, `..`, drive letters), and rejects archives exceeding declared size/entry-count limits
 - [x] **LIB-07**: App dynamically discovers the variable set and profile set from the manifest at runtime — variable count and profile names are never hardcoded
-- [ ] **LIB-08**: Invalid libraries are rejected outright and never silently repaired
+- [x] **LIB-08**: Invalid libraries are rejected outright and never silently repaired
 
 ### Perturbation Selection
 
@@ -44,8 +44,8 @@ Requirements for the initial milestone (mock-data-only researcher UI). Each maps
 
 ### Setup
 
-- [ ] **SETUP-01**: Setup tab lets the researcher configure an experiment/session
-- [ ] **SETUP-02**: Setup tab shows current backend connection status
+- [x] **SETUP-01**: Setup tab lets the researcher configure an experiment/session
+- [x] **SETUP-02**: Setup tab shows current backend connection status
 
 ## v2 Requirements
 
@@ -97,8 +97,8 @@ Which phases cover which requirements.
 | UISH-01 | Phase 1 | Complete |
 | UISH-02 | Phase 1 | Complete |
 | UISH-03 | Phase 1 | Complete |
-| SETUP-01 | Phase 2 | Pending |
-| SETUP-02 | Phase 2 | Pending |
+| SETUP-01 | Phase 2 | Complete |
+| SETUP-02 | Phase 2 | Complete |
 | LIB-01 | Phase 2 | Complete |
 | LIB-02 | Phase 2 | Complete |
 | LIB-03 | Phase 2 | Pending |
@@ -106,7 +106,7 @@ Which phases cover which requirements.
 | LIB-05 | Phase 2 | Pending |
 | LIB-06 | Phase 2 | Pending |
 | LIB-07 | Phase 2 | Complete |
-| LIB-08 | Phase 2 | Pending |
+| LIB-08 | Phase 2 | Complete |
 | PERT-01 | Phase 3 | Pending |
 | PERT-02 | Phase 3 | Pending |
 | PERT-03 | Phase 3 | Pending |
