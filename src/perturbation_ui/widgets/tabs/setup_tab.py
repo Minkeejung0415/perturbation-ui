@@ -55,7 +55,11 @@ FILE_CAPTION = "File"
 PATH_PLACEHOLDER = "No library file selected"
 OPEN_LABEL = "Open Library ZIP\u2026"
 LOAD_LABEL = "Load & Validate"
+RELOAD_LABEL = "Reload / Validate Again"
 REPLACE_LABEL = "Replace Library"
+REPLACE_CONFIRM_TITLE = "Replace library?"
+REPLACE_CONFIRM_BODY = "Clear the loaded library and choose a different library ZIP? Session fields are kept."
+KEEP_LIBRARY_LABEL = "Keep Current Library"
 DIALOG_TITLE = "Open perturbation library (.zip)"
 DIALOG_FILTER = "Perturbation library (*.zip)"
 EMPTY_TEXT = "No library loaded\nOpen a perturbation library .zip, then click Load & Validate."
@@ -139,6 +143,26 @@ def show_unexpected_error(parent: QWidget, exc: BaseException) -> None:
     """Show the D-11 modal for a genuinely unexpected load failure."""
     box, _ = build_unexpected_error_box(parent, exc)
     box.exec()
+
+
+def build_replace_confirmation(parent: QWidget) -> tuple[QMessageBox, QPushButton, QPushButton]:
+    """Construct (without exec) the Replace Library confirmation; dismiss is the safe default."""
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setWindowTitle(REPLACE_CONFIRM_TITLE)
+    box.setText(REPLACE_CONFIRM_BODY)
+    affirm = box.addButton(REPLACE_LABEL, QMessageBox.ButtonRole.AcceptRole)
+    dismiss = box.addButton(KEEP_LIBRARY_LABEL, QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(dismiss)
+    box.setEscapeButton(dismiss)
+    return box, affirm, dismiss
+
+
+def confirm_replace_library(parent: QWidget) -> bool:
+    """Ask before discarding the loaded library; True only if Replace Library was clicked."""
+    box, affirm, _ = build_replace_confirmation(parent)
+    box.exec()
+    return box.clickedButton() is affirm
 
 
 def _caption(text: str) -> QLabel:
@@ -262,6 +286,7 @@ class SetupTab(QScrollArea):
 
         self._open_button.clicked.connect(self._on_open_clicked)
         self._load_button.clicked.connect(self._on_load_clicked)
+        self._replace_button.clicked.connect(self._on_replace_clicked)
         return group
 
     def _build_status_group(self) -> QGroupBox:
@@ -341,6 +366,7 @@ class SetupTab(QScrollArea):
     # --- state rendering ---------------------------------------------------------
 
     def _set_status(self, status: str) -> None:
+        self._status = status
         background, text = _CHIP_COLORS[status]
         self._status_chip.setText(status)
         self._status_chip.setStyleSheet(
@@ -361,8 +387,15 @@ class SetupTab(QScrollArea):
         self._variable_table.setVisible(show_valid)
 
     def _update_controls(self) -> None:
-        self._open_button.setEnabled(not self._validating)
-        self._load_button.setEnabled(bool(self._path_edit.text()) and not self._validating)
+        # Open stays disabled while VALID so the path field can never disagree
+        # with the displayed results; switching libraries goes through Replace.
+        valid = self._status == STATUS_VALID
+        idle = not self._validating
+        self._open_button.setEnabled(idle and not valid)
+        self._load_button.setText((RELOAD_LABEL if valid else LOAD_LABEL).replace("&", "&&"))
+        self._load_button.setEnabled(bool(self._path_edit.text()) and idle)
+        self._replace_button.setVisible(valid)
+        self._replace_button.setEnabled(valid and idle)
 
     def _render_valid(self, metadata: LibraryMetadata) -> None:
         self._summary_strip.setText(
@@ -420,18 +453,33 @@ class SetupTab(QScrollArea):
         try:
             result = self.backend.load_library(path)
         except Exception as exc:
-            self._finish_validating()
             self._variable_table.setRowCount(0)
             self._set_status(STATUS_INVALID)
             self._show_region(None)
+            self._finish_validating()
             show_unexpected_error(self, exc)
             return
 
-        self._finish_validating()
         if result.ok and result.metadata is not None:
             self._render_valid(result.metadata)
         else:
             self._render_invalid(result)
+        self._finish_validating()
+
+    def _on_replace_clicked(self) -> None:
+        if self._validating or self._status != STATUS_VALID:
+            return
+        if not confirm_replace_library(self):
+            return
+
+        self.backend.clear_library()
+        self._path_edit.clear()
+        self._variable_table.setRowCount(0)
+        self._summary_strip.clear()
+        self._set_status(STATUS_NOT_LOADED)
+        self._show_region(self._empty_label)
+        self._update_controls()
+        self._on_open_clicked()
 
     def _finish_validating(self) -> None:
         self._validating = False
