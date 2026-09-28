@@ -231,7 +231,7 @@ During **VALIDATING:** disable Open Library ZIP…, Load/Reload, Replace; set ch
 | Reload / Validate Again | Same as Load on current path. |
 | Replace Library | Confirm dialog → primary `Replace Library` clears via `backend.clear_library()` → clear path, hide results, status NOT LOADED, restore primary CTA label to `Load & Validate`, then immediately open the `*.zip` file dialog (D-07). Cancelling that file dialog leaves the tab in NOT LOADED with an empty path. Session fields unchanged. Dismiss with `Keep Current Library` → no state change. |
 | Keep Current Library | Closes Replace confirmation; no state change. |
-| Unexpected exception | `QMessageBox.critical` only (D-11); dismiss with `Dismiss`; Library Status → INVALID or leave prior; do not pretend validation succeeded. |
+| Unexpected exception | Critical-icon `QMessageBox` with a single custom `Dismiss` button only (D-11; the static `QMessageBox.critical` cannot relabel its OK button); Library Status → INVALID or leave prior; do not pretend validation succeeded. |
 
 **Flow (happy path):** Open Library ZIP… → see path → Load & Validate → VALID summary + table.
 

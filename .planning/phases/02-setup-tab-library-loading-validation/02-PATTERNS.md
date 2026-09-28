@@ -339,7 +339,7 @@ if file_name:
 # no load here (D-05)
 ```
 
-**Load flow:** set VALIDATING chip + disable Open/Load/Replace → `QApplication.processEvents()` once → `result = self.backend.load_library(path)` inside `try` → VALID: summary strip + `QTableWidget` (Variable | Unit | Profiles | Samples | Source File, read-only, row-select, stretch last column) / INVALID: `libraryInvalidPanel` with `{n} issues found:` and `✕ ` + `issue.format_line()` per issue. `except Exception` → `QMessageBox.critical(...)` titled `Unexpected error` (D-11 only). A corrupt/non-ZIP file arrives as a normal INVALID result (D-23) — never a modal.
+**Load flow:** set VALIDATING chip + disable Open/Load/Replace → `QApplication.processEvents()` once → `result = self.backend.load_library(path)` inside `try` → VALID: summary strip + `QTableWidget` (Variable | Unit | Profiles | Samples | Source File, read-only, row-select, stretch last column) / INVALID: `libraryInvalidPanel` with `{n} issues found:` and `✕ ` + `issue.format_line()` per issue. `except Exception` → module-level `show_unexpected_error(self, exc)` (critical `QMessageBox` titled `Unexpected error` with a single `Dismiss` button; D-11 only). A corrupt/non-ZIP file arrives as a normal INVALID result (D-23) — never a modal.
 
 **objectNames (UI-SPEC Component Inventory):** `setupTab`, `setupContent`, `sessionGroup`, `sessionIdEdit`, `researcherEdit`, `notesEdit`, `libraryGroup`, `libraryPathEdit`, `openLibraryButton`, `loadValidateButton`, `replaceLibraryButton`, `libraryStatusGroup`, `libraryStatusChip`, `libraryEmptyLabel`, `libraryInvalidPanel`, `violationList`, `librarySummaryStrip`, `variableTable`.
 
