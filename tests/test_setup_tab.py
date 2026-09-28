@@ -442,6 +442,205 @@ def test_discover_non_contiguous_profiles_in_table(qtbot, stub_backend, monkeypa
     assert table.item(1, 2).text() == "A, C, D"
 
 
+REPLACE_BODY = "Clear the loaded library and choose a different library ZIP? Session fields are kept."
+
+
+def _button_label(button) -> str:
+    return button.text().replace("&&", "&")
+
+
+def _valid_tab(qtbot, stub_backend, monkeypatch, zip_path):
+    stub_backend.load_result = _valid_result()
+    tab = _make_tab(qtbot, stub_backend)
+    _choose_file(monkeypatch, tab, zip_path)
+    _load(tab)
+    assert _chip_text(tab) == "VALID"
+    return tab
+
+
+def _patch_confirm(monkeypatch, answer: bool):
+    calls: list[tuple] = []
+
+    def fake(*args):
+        calls.append(args)
+        return answer
+
+    monkeypatch.setattr(setup_tab_module, "confirm_replace_library", fake)
+    return calls
+
+
+def _fill_session(tab):
+    _child(tab, QLineEdit, "sessionIdEdit").setText("S-042")
+    _child(tab, QLineEdit, "researcherEdit").setText("Dr. Rivera")
+    _child(tab, QTextEdit, "notesEdit").setPlainText("pilot run")
+
+
+def _session_texts(tab) -> tuple[str, str, str]:
+    return (
+        _child(tab, QLineEdit, "sessionIdEdit").text(),
+        _child(tab, QLineEdit, "researcherEdit").text(),
+        _child(tab, QTextEdit, "notesEdit").toPlainText(),
+    )
+
+
+# --- reload (D-07, LIB-01) ------------------------------------------------------------
+
+
+def test_reload_label_after_valid_and_revalidates_same_path(qtbot, stub_backend, monkeypatch, tmp_path):
+    zip_path = tmp_path / "library.zip"
+    tab = _valid_tab(qtbot, stub_backend, monkeypatch, zip_path)
+    button = _child(tab, QPushButton, "loadValidateButton")
+
+    assert _button_label(button) == "Reload / Validate Again"
+    assert button.isEnabled()
+
+    button.click()
+
+    assert stub_backend.load_calls == [str(zip_path), str(zip_path)]
+    assert _chip_text(tab) == "VALID"
+    assert _button_label(button) == "Reload / Validate Again"
+
+
+def test_reload_label_reverts_after_invalid(qtbot, stub_backend, monkeypatch, tmp_path):
+    tab = _valid_tab(qtbot, stub_backend, monkeypatch, tmp_path / "library.zip")
+
+    stub_backend.load_result = LibraryLoadResult(ok=False, issues=THREE_ISSUES, metadata=None)
+    _load(tab)
+
+    assert _chip_text(tab) == "INVALID"
+    assert _button_label(_child(tab, QPushButton, "loadValidateButton")) == "Load & Validate"
+
+
+def test_reload_open_disabled_while_valid_enabled_when_invalid(qtbot, stub_backend, monkeypatch, tmp_path):
+    tab = _valid_tab(qtbot, stub_backend, monkeypatch, tmp_path / "library.zip")
+    open_button = _child(tab, QPushButton, "openLibraryButton")
+
+    assert not open_button.isEnabled()
+
+    stub_backend.load_result = LibraryLoadResult(ok=False, issues=THREE_ISSUES, metadata=None)
+    _load(tab)
+
+    assert open_button.isEnabled()
+
+
+def test_reload_all_library_actions_disabled_while_validating(qtbot, stub_backend, monkeypatch, tmp_path):
+    tab = _valid_tab(qtbot, stub_backend, monkeypatch, tmp_path / "library.zip")
+    seen: dict[str, bool] = {}
+
+    def recording_load(path):
+        seen["open"] = _child(tab, QPushButton, "openLibraryButton").isEnabled()
+        seen["load"] = _child(tab, QPushButton, "loadValidateButton").isEnabled()
+        seen["replace"] = _child(tab, QPushButton, "replaceLibraryButton").isEnabled()
+        return _valid_result()
+
+    monkeypatch.setattr(stub_backend, "load_library", recording_load)
+    _load(tab)
+
+    assert seen == {"open": False, "load": False, "replace": False}
+    assert _child(tab, QPushButton, "replaceLibraryButton").isEnabled()
+
+
+# --- replace (D-07, UI-SPEC destructive confirmation) ---------------------------------
+
+
+def test_replace_visibility_by_status(qtbot, stub_backend, monkeypatch, tmp_path):
+    stub_backend.load_result = LibraryLoadResult(ok=False, issues=THREE_ISSUES, metadata=None)
+    tab = _make_tab(qtbot, stub_backend)
+    replace = _child(tab, QPushButton, "replaceLibraryButton")
+    _choose_file(monkeypatch, tab, tmp_path / "library.zip")
+
+    assert not replace.isVisibleTo(tab) and not replace.isEnabled()
+
+    _load(tab)
+    assert _chip_text(tab) == "INVALID"
+    assert not replace.isVisibleTo(tab) and not replace.isEnabled()
+
+    stub_backend.load_result = _valid_result()
+    _load(tab)
+    assert _chip_text(tab) == "VALID"
+    assert replace.isVisibleTo(tab) and replace.isEnabled()
+    for color in ("#2f6fed", "#b23a3a"):
+        assert color not in replace.styleSheet().lower()
+
+
+def test_replace_confirmation_box_contract(qtbot, stub_backend):
+    tab = _make_tab(qtbot, stub_backend)
+
+    box, affirm, dismiss = setup_tab_module.build_replace_confirmation(tab)
+
+    assert box.windowTitle() == "Replace library?"
+    assert box.text() == REPLACE_BODY
+    assert affirm.text() == "Replace Library"
+    assert dismiss.text() == "Keep Current Library"
+    assert box.buttonRole(affirm) == QMessageBox.ButtonRole.AcceptRole
+    assert box.buttonRole(dismiss) == QMessageBox.ButtonRole.RejectRole
+    assert box.defaultButton() is dismiss
+    assert box.escapeButton() is dismiss
+
+
+def test_replace_confirmed_then_cancel_dialog_clears_to_not_loaded(qtbot, stub_backend, monkeypatch, tmp_path):
+    tab = _valid_tab(qtbot, stub_backend, monkeypatch, tmp_path / "library.zip")
+    _fill_session(tab)
+    before_session = _session_texts(tab)
+    confirms = _patch_confirm(monkeypatch, True)
+    clears_at_dialog: list[int] = []
+
+    def fake_dialog(*args, **kwargs):
+        clears_at_dialog.append(stub_backend.clear_calls)
+        return ("", "")
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", fake_dialog)
+    _child(tab, QPushButton, "replaceLibraryButton").click()
+
+    assert len(confirms) == 1
+    assert stub_backend.clear_calls == 1
+    assert clears_at_dialog == [1]
+    assert _child(tab, QLineEdit, "libraryPathEdit").text() == ""
+    assert _chip_text(tab) == "NOT LOADED"
+    assert not _child(tab, QTableWidget, "variableTable").isVisibleTo(tab)
+    assert not _child(tab, QLabel, "librarySummaryStrip").isVisibleTo(tab)
+    assert _child(tab, QLabel, "libraryEmptyLabel").isVisibleTo(tab)
+    assert _button_label(_child(tab, QPushButton, "loadValidateButton")) == "Load & Validate"
+    assert not _child(tab, QPushButton, "loadValidateButton").isEnabled()
+    assert _child(tab, QPushButton, "openLibraryButton").isEnabled()
+    assert not _child(tab, QPushButton, "replaceLibraryButton").isVisibleTo(tab)
+    assert _session_texts(tab) == before_session
+
+
+def test_replace_confirmed_with_new_path_does_not_auto_load(qtbot, stub_backend, monkeypatch, tmp_path):
+    tab = _valid_tab(qtbot, stub_backend, monkeypatch, tmp_path / "library.zip")
+    _patch_confirm(monkeypatch, True)
+    new_path = tmp_path / "other.zip"
+    dialog_calls = _patch_dialog(monkeypatch, (str(new_path), DIALOG_FILTER))
+
+    _child(tab, QPushButton, "replaceLibraryButton").click()
+
+    assert len(dialog_calls) == 1
+    assert _child(tab, QLineEdit, "libraryPathEdit").text() == str(new_path)
+    assert _chip_text(tab) == "NOT LOADED"
+    assert len(stub_backend.load_calls) == 1
+    assert _child(tab, QPushButton, "loadValidateButton").isEnabled()
+
+
+def test_replace_dismissed_keeps_current_library(qtbot, stub_backend, monkeypatch, tmp_path):
+    zip_path = tmp_path / "library.zip"
+    tab = _valid_tab(qtbot, stub_backend, monkeypatch, zip_path)
+    summary_before = _child(tab, QLabel, "librarySummaryStrip").text()
+    _patch_confirm(monkeypatch, False)
+    dialog_calls = _patch_dialog(monkeypatch, ("", ""))
+
+    _child(tab, QPushButton, "replaceLibraryButton").click()
+
+    assert stub_backend.clear_calls == 0
+    assert dialog_calls == []
+    assert _child(tab, QLineEdit, "libraryPathEdit").text() == str(zip_path)
+    assert _chip_text(tab) == "VALID"
+    assert _child(tab, QLabel, "librarySummaryStrip").text() == summary_before
+    assert _child(tab, QLabel, "librarySummaryStrip").isVisibleTo(tab)
+    assert _child(tab, QTableWidget, "variableTable").rowCount() == 2
+    assert _child(tab, QTableWidget, "variableTable").isVisibleTo(tab)
+
+
 def test_discover_source_has_no_hardcoded_profiles_or_file_parsing():
     source = SOURCE_PATH.read_text(encoding="utf-8")
 
