@@ -1,0 +1,46 @@
+# Sample perturbation library manifest.
+#
+# To load it: zip this folder (or the files inside it) and open the .zip in the
+# Setup tab. Both layouts are accepted: files at the ZIP root, or inside one
+# top-level folder.
+#
+# CSVs contain profile columns only - there is no time column. Sample i is at
+# t[i] = i / sample_rate_hz, and every column in every CSV must contain exactly
+# sample_rate_hz * duration_s rows (here 100 * 2.0 = 200).
+
+# Library version, quoted so it stays text (e.g. '1.0', not the number 1.0).
+library_version: '1.0'
+
+# Samples per second for every waveform in the library (number > 0).
+sample_rate_hz: 100
+
+# Length of every waveform in seconds (number > 0).
+duration_s: 2.0
+
+# Default profile IDs for every variable: single uppercase letters, in order.
+profiles: [A, B, C, D, E, F]
+
+# One entry per experimental variable.
+#   name       variable name shown in the UI
+#   file       CSV file in this library; its header lists that variable's profile IDs
+#   unit       display unit only - limits are never inferred from it
+#   min_value  optional declared lower limit; every sample must be >= it
+#   max_value  optional declared upper limit; every sample must be <= it
+#   profiles   optional per-variable subset overriding the top-level list
+variables:
+  - name: force_x
+    file: force_x.csv
+    unit: N
+    min_value: -20.0
+    max_value: 20.0
+
+  - name: force_y
+    file: force_y.csv
+    unit: N
+
+  - name: elbow_torque
+    file: elbow_torque.csv
+    unit: Nm
+    profiles: [A, C, D]
+    min_value: -15.0
+    max_value: 15.0
