@@ -63,15 +63,27 @@ Plans:
 **Goal:** Inside the real Setup tab from Phase 1, a researcher configures a session, opens a perturbation library `.zip` (manifest + one CSV per variable), and the app extracts, parses, and strictly validates it through the abstract backend — listing the variables to perturb and the lettered perturbation profiles available for each, all discovered dynamically, never hardcoded.
 **Mode:** mvp
 **Requirements:** SETUP-01, SETUP-02, LIB-01, LIB-02, LIB-03, LIB-04, LIB-05, LIB-06, LIB-07, LIB-08
-**Plans:** 6 plans
+**Plans:** 7 plans
 
 Plans:
-- [ ] 02-01-PLAN.md — Wave 0: PyYAML, golden fixtures, RED test stubs for LIB/SETUP
-- [ ] 02-02-PLAN.md — TDD: strict multi-issue validate (LIB-02..06, LIB-08)
-- [ ] 02-03-PLAN.md — TDD: directory loader + dynamic discovery (LIB-01, LIB-07)
-- [ ] 02-04-PLAN.md — BackendInterface + MockBackend/StubBackend library methods
-- [ ] 02-05-PLAN.md — SetupTab vertical UI: session, Browse→Load, VALID/INVALID panels
-- [ ] 02-06-PLAN.md — Replace/Reload + human verification of Setup UX
+**Wave 1**
+
+- [ ] 02-01-PLAN.md — Walking slice: Qt-free library service loads a valid ZIP in memory into discovered metadata + read-only arrays; freezes module contracts; PyYAML/numpy; `make_library_zip` fixture
+
+**Wave 2** *(blocked on Wave 1 completion; plans run in parallel — no shared files)*
+
+- [ ] 02-02-PLAN.md — First user-visible slice: BackendInterface/MockBackend/StubBackend library methods + real Setup tab (session, Open Library ZIP… → Load & Validate, VALID summary/table, INVALID inline list)
+- [ ] 02-03-PLAN.md — TDD: archive Stage A safety gate (zip-slip, symlink, duplicate, encrypted, entry/size/manifest caps, unreadable members)
+- [ ] 02-04-PLAN.md — TDD: strict manifest schema (typed fields, integral N, ^[A-Z]$ profiles, uniqueness, safe/present file refs, unreferenced CSVs)
+- [ ] 02-05-PLAN.md — TDD: CSV structure/value validation (header set, row count N, NaN/Inf/non-numeric aggregation) + separate declared-limits pass
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 02-06-PLAN.md — Replace Library / Reload / Open-disabled-while-VALID + LIB-08 end-to-end no-repair guards and permanent AST guard
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 02-07-PLAN.md — Sample library (text files) proven VALID in both ZIP layouts + human verification with Explorer-made ZIPs
 
 **Success Criteria**:
 
@@ -138,4 +150,4 @@ Plans:
 
 ---
 *Roadmap created: 2026-09-24*
-*Last updated: 2026-09-25 after Phase 2 planning — 6 plans across 6 waves*
+*Last updated: 2026-09-28 after Phase 2 replan for the ZIP library format — 7 plans across 4 waves*
