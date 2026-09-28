@@ -3,7 +3,7 @@
 **Mapped:** 2026-09-25
 **Revised:** 2026-09-28 — library is a `.zip` (`manifest.yaml` + one profile-only CSV per variable, no time column), read in memory with zip-slip / zip-bomb guards; UI uses **Open Library ZIP…** (`QFileDialog.getOpenFileName`). Removed: folder input, `getExistingDirectory`, `browseFolderButton`, `tests/fixtures/libraries/**` directory trees, `copy_library_fixture`, `Path.resolve()` containment, time-column / `TIME_SPACING_ABS_TOL` checks, lowercase `a,b` fixture profiles, single `validate.py`.
 **Files analyzed:** 21
-**Analogs found:** 15 / 21 (6 new domain modules have no in-repo analog — use RESEARCH patterns)
+**Analogs found:** 17 / 21 (the 4 new library service modules have no in-repo analog — use RESEARCH patterns)
 
 ## File Classification
 
