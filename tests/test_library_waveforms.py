@@ -344,7 +344,7 @@ def test_no_repair_header_is_never_stripped():
 
 
 def test_no_repair_accepted_values_are_exact():
-    rows = ("-4.999999,4.999999", "1e-300,-0.0", "123.456789012345,5.0", "-5.0,0.1")
+    rows = ("-4.999999,4.999999", "1e-300,-0.0", "3.456789012345,5.0", "-5.0,0.1")
     arrays, issues = parse(csv_bytes("A,B", *rows), force_y(min_value=-5.0, max_value=5.0))
     assert issues == []
     np.testing.assert_array_equal(arrays["A"], [float(r.split(",")[0]) for r in rows])
