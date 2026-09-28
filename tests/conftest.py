@@ -3,6 +3,9 @@
 Sets Qt to run headless (offscreen) before any PySide6 import happens anywhere
 in the suite, and provides a StubBackend implementing BackendInterface with
 distinctive, non-mock values for round-trip assertions.
+
+Library tests build perturbation-library ZIPs programmatically in `tmp_path`
+via `make_library_zip`; no binary .zip fixtures are committed (LIB-01, D-17).
 """
 
 from __future__ import annotations
@@ -11,9 +14,54 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import zipfile
 from dataclasses import dataclass
 
 import pytest
+
+# Minimal valid library (D-18/D-19/D-20): uppercase profile letters, profile-only
+# CSV columns (no time column), fs=1000 Hz x 0.004 s -> N=4 samples per column.
+VALID_MANIFEST = (
+    "library_version: '1.0'\n"
+    "sample_rate_hz: 1000\n"
+    "duration_s: 0.004\n"
+    "profiles: [A, B]\n"
+    "variables:\n"
+    "  - {name: force_x, file: force_x.csv, unit: N}\n"
+    "  - {name: force_y, file: force_y.csv, unit: N, min_value: -5.0, max_value: 5.0}\n"
+)
+VALID_FILES: dict[str, str | bytes] = {
+    "manifest.yaml": VALID_MANIFEST,
+    "force_x.csv": "A,B\n0.0,1.0\n0.1,1.1\n0.2,1.2\n0.3,1.3\n",
+    "force_y.csv": "A,B\n0.0,-1.0\n0.5,-1.5\n1.0,-2.0\n1.5,-2.5\n",
+}
+
+
+@pytest.fixture
+def valid_library_files() -> dict[str, str | bytes]:
+    """A fresh, mutable copy of VALID_FILES for per-test edits."""
+    return dict(VALID_FILES)
+
+
+@pytest.fixture
+def make_library_zip(tmp_path):
+    """Factory writing a library ZIP into tmp_path and returning its Path.
+
+    `files` maps archive names to str/bytes content (defaults to VALID_FILES),
+    each written under `prefix`. `raw_entries` is a sequence of pre-built
+    `(ZipInfo, content)` pairs for names the plain API cannot express.
+    """
+
+    def _make(files=None, *, name="library.zip", prefix="", raw_entries=()):
+        path = tmp_path / name
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+            for arcname, content in (VALID_FILES if files is None else files).items():
+                zf.writestr(prefix + arcname, content)
+            for info, content in raw_entries:
+                zf.writestr(info, content)
+        return path
+
+    return _make
 
 
 @dataclass
