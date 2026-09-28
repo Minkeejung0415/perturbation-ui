@@ -9,10 +9,17 @@ sets and per-variable overrides), per D-17..D-21 and D-23. Qt-free.
 
 from __future__ import annotations
 
+import hashlib
+import os
+import tempfile
+import zipfile
+
 import numpy as np
+import pytest
 
 from perturbation_ui.backend.library.loader import load_library_zip
 from perturbation_ui.backend.library.models import LibraryLoadResult
+from perturbation_ui.backend.mock_backend import MockBackend
 
 
 def test_load_valid_root_library(make_library_zip) -> None:
@@ -153,3 +160,137 @@ def test_load_malformed_yaml_fails_inline(make_library_zip, valid_library_files)
     yaml_issue = result.issues[0]
     assert yaml_issue.file == "manifest.yaml"
     assert "line" in yaml_issue.message
+
+
+# --- no_repair (LIB-08, D-22): loading never alters, extracts, or holds the archive ---
+
+
+def _valid_archive(make_library_zip, valid_library_files, tmp_path):
+    return make_library_zip()
+
+
+def _corrupt_archive(make_library_zip, valid_library_files, tmp_path):
+    path = tmp_path / "library.zip"
+    path.write_bytes(b"not a zip")
+    return path
+
+
+def _zip_slip_archive(make_library_zip, valid_library_files, tmp_path):
+    return make_library_zip(raw_entries=[(zipfile.ZipInfo("../evil.csv"), "A,B\n0,1\n")])
+
+
+def _duplicate_key_archive(make_library_zip, valid_library_files, tmp_path):
+    valid_library_files["manifest.yaml"] += "sample_rate_hz: 2000\n"
+    return make_library_zip(valid_library_files)
+
+
+def _nan_archive(make_library_zip, valid_library_files, tmp_path):
+    valid_library_files["force_y.csv"] = "A,B\n0.0,-1.0\n0.5,-1.5\n1.0,nan\n1.5,-2.5\n"
+    return make_library_zip(valid_library_files)
+
+
+NO_REPAIR_CASES = [
+    pytest.param(_valid_archive, True, id="valid"),
+    pytest.param(_corrupt_archive, False, id="corrupt"),
+    pytest.param(_zip_slip_archive, False, id="zip_slip"),
+    pytest.param(_duplicate_key_archive, False, id="duplicate_yaml_key"),
+    pytest.param(_nan_archive, False, id="csv_nan"),
+]
+
+_FORBIDDEN_WRITERS = [
+    (tempfile, "mkdtemp"),
+    (tempfile, "TemporaryDirectory"),
+    (tempfile, "NamedTemporaryFile"),
+    (zipfile.ZipFile, "extract"),
+    (zipfile.ZipFile, "extractall"),
+]
+
+
+def _sha256(path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _tree(root) -> set[str]:
+    return {p.relative_to(root).as_posix() for p in root.rglob("*")}
+
+
+def _forbid_writers(monkeypatch) -> list[str]:
+    called: list[str] = []
+    for owner, name in _FORBIDDEN_WRITERS:
+
+        def forbidden(*args, _name=name, **kwargs):
+            called.append(_name)
+            raise AssertionError(f"library loading must never call {_name}")
+
+        monkeypatch.setattr(owner, name, forbidden)
+    return called
+
+
+@pytest.mark.parametrize(("build", "expect_ok"), NO_REPAIR_CASES)
+def test_no_repair_archive_bytes_and_directory_unchanged(
+    build, expect_ok, make_library_zip, valid_library_files, tmp_path
+) -> None:
+    zip_path = build(make_library_zip, valid_library_files, tmp_path)
+    digest_before = _sha256(zip_path)
+    tree_before = _tree(tmp_path)
+
+    result, _loaded = load_library_zip(zip_path)
+
+    assert result.ok is expect_ok, [i.format_line() for i in result.issues]
+    assert _sha256(zip_path) == digest_before
+    assert _tree(tmp_path) == tree_before
+
+
+@pytest.mark.parametrize(("build", "expect_ok"), NO_REPAIR_CASES)
+def test_no_repair_never_extracts_or_creates_temp_files(
+    build, expect_ok, make_library_zip, valid_library_files, tmp_path, monkeypatch
+) -> None:
+    zip_path = build(make_library_zip, valid_library_files, tmp_path)
+    called = _forbid_writers(monkeypatch)
+
+    result, _loaded = load_library_zip(zip_path)
+
+    assert called == []
+    assert result.ok is expect_ok
+
+
+@pytest.mark.parametrize(("build", "expect_ok"), NO_REPAIR_CASES)
+def test_no_repair_archive_deletable_immediately_after_load(
+    build, expect_ok, make_library_zip, valid_library_files, tmp_path
+) -> None:
+    zip_path = build(make_library_zip, valid_library_files, tmp_path)
+
+    load_library_zip(zip_path)
+    os.remove(zip_path)
+
+    assert not zip_path.exists()
+
+
+@pytest.mark.parametrize(
+    "build", [case.values[0] for case in NO_REPAIR_CASES if not case.values[1]],
+    ids=[case.id for case in NO_REPAIR_CASES if not case.values[1]],
+)
+def test_no_repair_invalid_yields_no_metadata_or_library(
+    build, make_library_zip, valid_library_files, tmp_path
+) -> None:
+    zip_path = build(make_library_zip, valid_library_files, tmp_path)
+
+    result, loaded = load_library_zip(zip_path)
+
+    assert result.ok is False
+    assert result.issues
+    assert result.metadata is None
+    assert loaded is None
+
+
+def test_no_repair_invalid_load_replaces_previous_valid_library(
+    make_library_zip, valid_library_files, tmp_path
+) -> None:
+    backend = MockBackend()
+    assert backend.load_library(str(make_library_zip())).ok is True
+    assert backend.get_library_metadata() is not None
+
+    invalid = _nan_archive(make_library_zip, valid_library_files, tmp_path)
+    assert backend.load_library(str(invalid)).ok is False
+
+    assert backend.get_library_metadata() is None

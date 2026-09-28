@@ -146,6 +146,50 @@ def test_backend_package_is_qt_free():
     assert not offenders, "backend/ package must stay Qt-free:\n" + "\n".join(offenders)
 
 
+_LIBRARY_BANNED_NAMES = {
+    "extract",
+    "extractall",
+    "TemporaryDirectory",
+    "mkdtemp",
+    "NamedTemporaryFile",
+    "safe_load",
+    "full_load",
+    "unsafe_load",
+    "safe_load_all",
+    "load_all",
+}
+
+
+def test_library_service_never_extracts_or_loads_unsafe_yaml():
+    library_files = _iter_python_files(PACKAGE_ROOT / "backend" / "library")
+    assert len(library_files) >= 6, (
+        f"library guard only discovered {len(library_files)} modules — the glob may be silently matching nothing"
+    )
+
+    offenders: list[str] = []
+    for file_path in library_files:
+        tree = ast.parse(file_path.read_text(encoding="utf-8"), filename=str(file_path))
+        rel = file_path.relative_to(SRC_ROOT.parent).as_posix()
+        for node in ast.walk(tree):
+            name = node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else None
+            if name in _LIBRARY_BANNED_NAMES:
+                offenders.append(f"{rel}:{node.lineno} uses '{name}'")
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "load"
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "yaml"
+                and not any(kw.arg == "Loader" for kw in node.keywords)
+            ):
+                offenders.append(f"{rel}:{node.lineno} calls yaml.load without Loader=")
+
+    assert not offenders, (
+        "library service must never extract archives, create temp files, or use a non-strict YAML loader:\n"
+        + "\n".join(offenders)
+    )
+
+
 def test_guard_covers_every_ui_module():
     discovered = _iter_python_files(PACKAGE_ROOT)
     assert len(discovered) >= 6, (
