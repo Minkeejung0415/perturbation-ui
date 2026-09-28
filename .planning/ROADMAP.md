@@ -19,7 +19,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 | # | Phase | Goal | Requirements | Success Criteria |
 |---|-------|------|--------------|-------------------|
 | 1 | Desktop Shell & Persistent Status Bar | 3/4 | Complete    | 2026-09-25 |
-| 2 | Setup Tab — Library Loading & Validation | 4/7 | In Progress|  |
+| 2 | Setup Tab — Library Loading & Validation | 5/7 | In Progress|  |
 | 3 | Perturbation Selection, Extraction & Preview | Inside the real Perturbations tab, independently select A-F/None per variable and preview correct waveforms | PERT-01..05 | 5 |
 | 4 | Perturbation Buffer Preparation | Assemble selections into an immutable experiment snapshot | PERT-06 | 3 |
 | 5 | Experiment State Machine & Software Safety Gating | Functionally exercise IDLE→READY→ARMED→RUNNING→COMPLETE (+ ABORTED/ERROR) against a mock runner, with safety gates | STATE-01..06 | 5 |
@@ -63,7 +63,7 @@ Plans:
 **Goal:** Inside the real Setup tab from Phase 1, a researcher configures a session, opens a perturbation library `.zip` (manifest + one CSV per variable), and the app extracts, parses, and strictly validates it through the abstract backend — listing the variables to perturb and the lettered perturbation profiles available for each, all discovered dynamically, never hardcoded.
 **Mode:** mvp
 **Requirements:** SETUP-01, SETUP-02, LIB-01, LIB-02, LIB-03, LIB-04, LIB-05, LIB-06, LIB-07, LIB-08
-**Plans:** 4/7 plans executed
+**Plans:** 5/7 plans executed
 
 Plans:
 **Wave 1**
@@ -75,7 +75,7 @@ Plans:
 - [x] 02-02-PLAN.md — First user-visible slice: BackendInterface/MockBackend/StubBackend library methods + real Setup tab (session, Open Library ZIP… → Load & Validate, VALID summary/table, INVALID inline list)
 - [x] 02-03-PLAN.md — TDD: archive Stage A safety gate (zip-slip, symlink, duplicate, encrypted, entry/size/manifest caps, unreadable members)
 - [x] 02-04-PLAN.md — TDD: strict manifest schema (typed fields, integral N, ^[A-Z]$ profiles, uniqueness, safe/present file refs, unreferenced CSVs)
-- [ ] 02-05-PLAN.md — TDD: CSV structure/value validation (header set, row count N, NaN/Inf/non-numeric aggregation) + separate declared-limits pass
+- [x] 02-05-PLAN.md — TDD: CSV structure/value validation (header set, row count N, NaN/Inf/non-numeric aggregation) + separate declared-limits pass
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
