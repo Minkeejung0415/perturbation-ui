@@ -427,3 +427,17 @@ def test_no_repair_slip_entry_never_renamed_and_archive_unchanged(make_library_z
     assert not any("entry evil.csv" in line for line in lines)
     assert any("entry ../evil.csv" in line for line in lines)
     assert path.read_bytes() == before
+
+
+def test_containment_per_entry_size_cap(make_library_zip, monkeypatch) -> None:
+    # WR-04: one oversized entry is rejected even when the total cap is not hit.
+    path = make_library_zip()
+    with zipfile.ZipFile(path) as zf:
+        biggest = max(info.file_size for info in zf.infolist())
+    assert biggest > 50
+    monkeypatch.setattr(limits, "MAX_ENTRY_UNCOMPRESSED_BYTES", 50)
+    listing, issues = inspect_archive(path)
+    assert listing is None
+    lines = issue_lines(issues)
+    assert lines
+    assert all("per-entry limit is 50 bytes" in line for line in lines)

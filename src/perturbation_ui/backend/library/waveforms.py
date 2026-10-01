@@ -24,6 +24,7 @@ from collections.abc import Mapping
 
 import numpy as np
 
+from perturbation_ui.backend.library import limits
 from perturbation_ui.backend.library.manifest import VariableSpec
 from perturbation_ui.backend.library.models import ValidationIssue
 
@@ -122,9 +123,25 @@ def parse_variable_csv(
 
     reader = csv.reader(io.StringIO(text, newline=""))
     rows: list[tuple[int, list[str]]] = []
+    # Stop collecting once the file clearly has too many rows: header + N samples
+    # + 1 is enough to report "more than N samples" without materializing the
+    # whole file (WR-04).
+    nonblank = blanks = 0
+    blank_limit = max(sample_count, limits.MIN_BLANK_LINE_ALLOWANCE) + 1
+    too_many: str | None = None
     try:
         for row in reader:
             rows.append((reader.line_num, row))
+            if row:
+                nonblank += 1
+            else:
+                blanks += 1
+            if nonblank > sample_count + 1:
+                too_many = f"has more than {sample_count} samples"
+                break
+            if blanks > blank_limit:
+                too_many = f"has more than {blank_limit - 1} blank lines"
+                break
     except csv.Error as exc:
         return None, [issue(f"is not valid CSV (CSV line {reader.line_num}: {exc})")]
 
@@ -190,7 +207,9 @@ def parse_variable_csv(
                 + _more(len(ragged) - 1, "rows")
             )
         )
-    if len(sample_rows) != sample_count:
+    if too_many is not None:
+        issues.append(issue(too_many))
+    elif len(sample_rows) != sample_count:
         issues.append(issue(f"expected {sample_count} samples, found {len(sample_rows)}"))
 
     # --- Values: every cell of every declared column numeric and finite ---------

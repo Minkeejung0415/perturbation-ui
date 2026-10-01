@@ -170,6 +170,16 @@ def inspect_archive(
     issues = _entry_issues(infos, source_name)
     # Declared sizes are trustworthy: zipfile raises a CRC error rather than
     # returning more bytes than an entry declares.
+    for info in infos:
+        if info.file_size > limits.MAX_ENTRY_UNCOMPRESSED_BYTES:
+            issues.append(
+                ValidationIssue(
+                    f"entry {_shown(info.filename)} declares {info.file_size} bytes "
+                    f"uncompressed; the per-entry limit is "
+                    f"{limits.MAX_ENTRY_UNCOMPRESSED_BYTES} bytes",
+                    file=source_name,
+                )
+            )
     total = sum(info.file_size for info in infos)
     if total > limits.MAX_TOTAL_UNCOMPRESSED_BYTES:
         issues.append(

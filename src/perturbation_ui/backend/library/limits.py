@@ -15,8 +15,17 @@ MAX_ARCHIVE_ENTRIES = 1_000
 # 12 variables x 1 kHz x 60 s x 6 profiles is roughly 52 MB of CSV text.
 MAX_TOTAL_UNCOMPRESSED_BYTES = 256 * 1024 * 1024
 
+# Zip-bomb guard (D-22, WR-04): cap on any single entry's declared uncompressed
+# size. A realistic CSV is a few MB; 64 MiB is generous yet bounds the Python
+# lists built from one file.
+MAX_ENTRY_UNCOMPRESSED_BYTES = 64 * 1024 * 1024
+
 # Zip-bomb / YAML-alias guard (D-22): cap on the declared manifest size.
 MAX_MANIFEST_BYTES = 1 * 1024 * 1024
+
+# CSV blank lines tolerated (beyond the sample count) before parsing stops, so
+# a file of millions of empty lines cannot be materialized (WR-04).
+MIN_BLANK_LINE_ALLOWANCE = 1_000
 
 # Profile IDs are single uppercase ASCII letters (D-21), matched
 # case-sensitively against CSV headers; this also excludes "None".

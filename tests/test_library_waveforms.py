@@ -167,7 +167,7 @@ def test_consistency_too_few_rows():
 def test_consistency_too_many_rows():
     arrays, issues = parse(csv_bytes("A,B", *VALID_ROWS, "0.4,1.4"))
     assert arrays is None
-    assert lines_of(issues) == ["force_x.csv: expected 4 samples, found 5"]
+    assert lines_of(issues) == ["force_x.csv: has more than 4 samples"]
 
 
 # --- values: encoding / empty ----------------------------------------------------
@@ -373,7 +373,7 @@ def test_load_trailing_all_empty_cell_row_is_rejected_not_dropped():
     arrays, issues = parse(csv_bytes("A,B", *VALID_ROWS, ","))
     assert arrays is None
     out = lines_of(issues)
-    assert "force_x.csv: expected 4 samples, found 5" in out
+    assert "force_x.csv: has more than 4 samples" in out
     assert any("non-numeric value ''" in line and "sample 4" in line for line in out)
 
 
@@ -383,3 +383,20 @@ def test_load_whitespace_padded_cell_is_rejected(cell):
     arrays, issues = parse(with_cell(2, cell))
     assert arrays is None
     assert any("non-numeric value" in line and "sample 2" in line for line in lines_of(issues))
+
+
+def test_load_stops_collecting_rows_after_sample_count_plus_one():
+    # WR-04: a huge CSV is not fully materialized; the issue says "more than N".
+    n = 4
+    raw = csv_bytes("A,B", *(["0.0,1.0"] * 100_000))
+    arrays, issues = parse(raw, spec(), n)
+    assert arrays is None
+    assert "force_x.csv: has more than 4 samples" in lines_of(issues)
+    assert not any("expected 4 samples, found" in line for line in lines_of(issues))
+
+
+def test_load_many_blank_lines_are_capped():
+    raw = csv_bytes("A,B", *VALID_ROWS) + b"\n" * 5_000
+    arrays, issues = parse(raw)
+    assert arrays is None
+    assert any("has more than 1000 blank lines" in line for line in lines_of(issues))
