@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: planning
-stopped_at: Phase 3 context gathered
-last_updated: "2026-10-01T20:29:28.179Z"
+stopped_at: Phase 3 UI-SPEC approved
+last_updated: "2026-10-01T20:39:01.571Z"
 last_activity: 2026-10-01
 progress:
   total_phases: 5
@@ -76,8 +76,8 @@ Last activity: 2026-10-01
 
 ## Session
 
-**Stopped at:** Phase 3 context gathered
-**Resume file:** .planning/phases/03-perturbation-selection-extraction-preview/03-CONTEXT.md
+**Stopped at:** Phase 3 UI-SPEC approved
+**Resume file:** .planning/phases/03-perturbation-selection-extraction-preview/03-UI-SPEC.md
 **Next step:** Execute Plan 02-07
 
 ## Notes
