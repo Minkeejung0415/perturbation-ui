@@ -20,7 +20,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 |---|-------|------|--------------|-------------------|
 | 1 | Desktop Shell & Persistent Status Bar | 3/4 | Complete    | 2026-09-25 |
 | 2 | Setup Tab — Library Loading & Validation | 7/7 | Complete   | 2026-10-01 |
-| 3 | Perturbation Selection, Extraction & Preview | Inside the real Perturbations tab, independently select A-F/None per variable and preview correct waveforms | PERT-01..05 | 5 |
+| 3 | Perturbation Selection, Extraction & Preview | 3/7 | In Progress|  |
 | 4 | Perturbation Buffer Preparation | Assemble selections into an immutable experiment snapshot | PERT-06 | 3 |
 | 5 | Experiment State Machine & Software Safety Gating | Functionally exercise IDLE→READY→ARMED→RUNNING→COMPLETE (+ ABORTED/ERROR) against a mock runner, with safety gates | STATE-01..06 | 5 |
 
@@ -100,14 +100,14 @@ Plans:
 **Goal:** Inside the real Perturbations tab, a researcher independently chooses a profile (A–F or None) for every variable discovered in Phase 2 and sees the exact corresponding waveform previewed, small per-row and in a larger detail view, with metadata.
 **Mode:** mvp
 **Requirements:** PERT-01, PERT-02, PERT-03, PERT-04, PERT-05
-**Plans:** 7 plans
+**Plans:** 3/7 plans executed
 
 Plans:
 **Wave 1** *(plans run in parallel — no shared files)*
 
-- [ ] 03-01-PLAN.md — TDD walking slice (Qt-free): `BackendInterface.get_waveform` (exact read-only (variable, profile) arrays) + `SelectionModel`; shared Phase 3 fixtures
-- [ ] 03-02-PLAN.md — TDD: pure preview helpers (explicit y-range incl. declared limits, flat ±1, time axis, header/stats/limit copy)
-- [ ] 03-03-PLAN.md — TDD: `SetupTab.library_changed(str)` emitted after every load / reload / exception / replace
+- [x] 03-01-PLAN.md — TDD walking slice (Qt-free): `BackendInterface.get_waveform` (exact read-only (variable, profile) arrays) + `SelectionModel`; shared Phase 3 fixtures
+- [x] 03-02-PLAN.md — TDD: pure preview helpers (explicit y-range incl. declared limits, flat ±1, time axis, header/stats/limit copy)
+- [x] 03-03-PLAN.md — TDD: `SetupTab.library_changed(str)` emitted after every load / reload / exception / replace
 
 **Wave 2** *(blocked on Wave 1 completion; plans run in parallel — no shared files)*
 
