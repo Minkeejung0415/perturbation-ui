@@ -655,3 +655,106 @@ def test_discover_source_has_no_hardcoded_profiles_or_file_parsing():
         "load_library_zip",
     ):
         assert banned not in source, f"setup_tab.py must not contain {banned!r}"
+
+
+# --- library_changed notification (Plan 03-03, D-09 / D-11) ---------------------
+
+
+def _record_library_changes(tab) -> list[str]:
+    emissions: list[str] = []
+    tab.library_changed.connect(lambda status: emissions.append(status))
+    return emissions
+
+
+def _loaded_valid_tab(qtbot, monkeypatch, make_library_zip):
+    tab = _make_tab(qtbot, MockBackend())
+    _choose_file(monkeypatch, tab, make_library_zip())
+    emissions = _record_library_changes(tab)
+    _load(tab)
+    return tab, emissions
+
+
+def test_library_changed_valid_load_emits_valid_once(qtbot, monkeypatch, make_library_zip):
+    _tab, emissions = _loaded_valid_tab(qtbot, monkeypatch, make_library_zip)
+
+    assert emissions == ["VALID"]
+
+
+def test_library_changed_reload_emits_valid_again(qtbot, monkeypatch, make_library_zip):
+    tab, emissions = _loaded_valid_tab(qtbot, monkeypatch, make_library_zip)
+
+    _load(tab)
+
+    assert emissions == ["VALID", "VALID"]
+
+
+def test_library_changed_invalid_load_emits_invalid(
+    qtbot, monkeypatch, make_library_zip, valid_library_files
+):
+    valid_library_files["force_x.csv"] = "A,B\nnan,1.0\n0.1,1.1\n0.2,1.2\n0.3,1.3\n"
+    tab = _make_tab(qtbot, MockBackend())
+    _choose_file(monkeypatch, tab, make_library_zip(valid_library_files))
+    emissions = _record_library_changes(tab)
+
+    _load(tab)
+
+    assert emissions == ["INVALID"]
+
+
+def test_library_changed_exception_emits_invalid_before_modal(qtbot, stub_backend, monkeypatch, tmp_path):
+    stub_backend.load_exception = RuntimeError("boom")
+    tab = _make_tab(qtbot, stub_backend)
+    _choose_file(monkeypatch, tab, tmp_path / "library.zip")
+    emissions = _record_library_changes(tab)
+    seen_at_modal: list[int] = []
+    monkeypatch.setattr(
+        setup_tab_module, "show_unexpected_error", lambda *args: seen_at_modal.append(len(emissions))
+    )
+
+    _load(tab)
+
+    assert emissions == ["INVALID"]
+    assert seen_at_modal == [1]
+
+
+def test_library_changed_replace_emits_not_loaded_before_dialog(qtbot, monkeypatch, make_library_zip):
+    tab, emissions = _loaded_valid_tab(qtbot, monkeypatch, make_library_zip)
+    monkeypatch.setattr(setup_tab_module, "confirm_replace_library", lambda *_: True)
+    seen_at_dialog: list[list[str]] = []
+
+    def fake_dialog(*_args, **_kwargs):
+        seen_at_dialog.append(list(emissions))
+        return ("", "")
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", fake_dialog)
+
+    _child(tab, QPushButton, "replaceLibraryButton").click()
+
+    assert emissions == ["VALID", "NOT LOADED"]
+    assert seen_at_dialog == [["VALID", "NOT LOADED"]]
+
+
+def test_library_changed_replace_cancelled_emits_nothing(qtbot, monkeypatch, make_library_zip):
+    tab, emissions = _loaded_valid_tab(qtbot, monkeypatch, make_library_zip)
+    monkeypatch.setattr(setup_tab_module, "confirm_replace_library", lambda *_: False)
+
+    _child(tab, QPushButton, "replaceLibraryButton").click()
+
+    assert emissions == ["VALID"]
+
+
+def test_library_changed_no_path_emits_nothing(qtbot, stub_backend):
+    tab = _make_tab(qtbot, stub_backend)
+    emissions = _record_library_changes(tab)
+
+    tab._on_load_clicked()
+
+    assert emissions == []
+
+
+def test_library_changed_payload_never_validating(qtbot, monkeypatch, make_library_zip):
+    tab, emissions = _loaded_valid_tab(qtbot, monkeypatch, make_library_zip)
+    _load(tab)
+
+    assert emissions
+    assert set(emissions) <= {"VALID", "INVALID", "NOT LOADED"}
