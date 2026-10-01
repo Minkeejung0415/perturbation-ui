@@ -218,10 +218,13 @@ def test_values_non_numeric_rejected(cell):
     assert issues[0].sample_index == 3
 
 
-def test_values_surrounding_spaces_accepted():
+def test_values_surrounding_spaces_rejected():
+    # Reversed from "accepted" (WR-05): padded cells are never normalized.
     arrays, issues = parse(with_cell(3, " 1.5 "))
-    assert issues == []
-    assert arrays["B"][3] == 1.5
+    assert arrays is None
+    assert lines_of(issues) == [
+        "force_x.csv / profile B: non-numeric value ' 1.5 ' at sample 3 (CSV line 5)"
+    ]
 
 
 def test_values_all_nan_column_is_one_aggregated_issue():
@@ -372,3 +375,11 @@ def test_load_trailing_all_empty_cell_row_is_rejected_not_dropped():
     out = lines_of(issues)
     assert "force_x.csv: expected 4 samples, found 5" in out
     assert any("non-numeric value ''" in line and "sample 4" in line for line in out)
+
+
+@pytest.mark.parametrize("cell", [" 1.5", "1.5 ", " 1.5 ", "\t1.5"])
+def test_load_whitespace_padded_cell_is_rejected(cell):
+    # WR-05: float(" 1.5 ") succeeds, but padded cells must not be normalized.
+    arrays, issues = parse(with_cell(2, cell))
+    assert arrays is None
+    assert any("non-numeric value" in line and "sample 2" in line for line in lines_of(issues))

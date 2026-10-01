@@ -46,8 +46,9 @@ def _more(count: int, noun: str) -> str:
 
 def _parse_cell(cell: str) -> tuple[float, str | None]:
     """Return (value, problem); `problem` is None only for a finite number."""
-    # float() silently accepts underscores ("1_000") and non-ASCII digits.
-    if "_" in cell or not cell.isascii():
+    # float() silently accepts underscores ("1_000"), non-ASCII digits, and
+    # surrounding whitespace (" 1.5 "); none may be normalized (WR-05).
+    if "_" in cell or not cell.isascii() or cell != cell.strip():
         return math.nan, _NON_NUMERIC
     try:
         value = float(cell)
