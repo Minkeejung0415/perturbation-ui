@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -179,6 +179,11 @@ def _group(title: str, object_name: str) -> QGroupBox:
 
 class SetupTab(QScrollArea):
     """Setup — session configuration and perturbation library loading."""
+
+    # D-09/D-11: emitted once at the end of every load/clear attempt so dependent
+    # tabs reset selections and show the empty state. Payload is a STATUS_* value
+    # (VALID / INVALID / NOT LOADED), never VALIDATING.
+    library_changed = Signal(str)
 
     def __init__(self, backend: BackendInterface, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -457,6 +462,7 @@ class SetupTab(QScrollArea):
             self._set_status(STATUS_INVALID)
             self._show_region(None)
             self._finish_validating()
+            self.library_changed.emit(self._status)
             show_unexpected_error(self, exc)
             return
 
@@ -465,6 +471,7 @@ class SetupTab(QScrollArea):
         else:
             self._render_invalid(result)
         self._finish_validating()
+        self.library_changed.emit(self._status)
 
     def _on_replace_clicked(self) -> None:
         if self._validating or self._status != STATUS_VALID:
@@ -479,6 +486,7 @@ class SetupTab(QScrollArea):
         self._set_status(STATUS_NOT_LOADED)
         self._show_region(self._empty_label)
         self._update_controls()
+        self.library_changed.emit(self._status)
         self._on_open_clicked()
 
     def _finish_validating(self) -> None:
