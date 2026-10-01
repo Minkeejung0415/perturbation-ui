@@ -21,22 +21,21 @@ ever applied to hardware.
 
 ### Validated
 
-(None yet — ship to validate)
+- [x] Researcher can load a perturbation library package (a `.zip` containing manifest.yaml + one CSV per variable) from disk — Validated in Phase 2: Setup Tab — Library Loading & Validation
+- [x] Library is validated at load time against explicit structural, consistency, and value rules; invalid libraries are rejected with specific per-variable/profile/file errors — never silently repaired — Validated in Phase 2: Setup Tab — Library Loading & Validation
+- [x] Application dynamically discovers variables and available profiles from the manifest (no hardcoded variable count or profile count) — Validated in Phase 2: Setup Tab — Library Loading & Validation
+- [x] Setup tab supports experiment/session configuration and shows connection status — Validated in Phase 2: Setup Tab — Library Loading & Validation
+- [x] Desktop UI shell has top-level tabs: Setup, Perturbations, Live Monitor, Safety, Results — Validated in Phase 1: Desktop Shell & Persistent Status Bar
+- [x] Persistent status area is visible across all tabs (hardware state, controller state, recording state, experiment state, trial number, ABORT) — stubbed until backend is connected — Validated in Phase 1: Desktop Shell & Persistent Status Bar
+- [x] UI is built against an abstract backend interface so the mock backend can later be swapped for a ROS 2/rclpy backend without rewriting the UI — Validated in Phase 1: Desktop Shell & Persistent Status Bar
 
 ### Active
 
-- [ ] Researcher can load a perturbation library package (a `.zip` containing manifest.yaml + one CSV per variable) from disk
-- [ ] Library is validated at load time against explicit structural, consistency, and value rules; invalid libraries are rejected with specific per-variable/profile/file errors — never silently repaired
-- [ ] Application dynamically discovers variables and available profiles from the manifest (no hardcoded variable count or profile count)
 - [ ] Researcher can independently select a perturbation profile (A-F or None) for each variable
 - [ ] Application extracts the correct full time-series waveform for each (variable, profile) selection
 - [ ] Researcher can preview a selected waveform (small per-row preview + larger detail view) with metadata (unit, sample rate, duration)
 - [ ] Selected waveforms are prepared into a buffer ready for later real-time execution (no execution yet)
-- [ ] Desktop UI shell has top-level tabs: Setup, Perturbations, Live Monitor, Safety, Results
-- [ ] Persistent status area is visible across all tabs (hardware state, controller state, recording state, experiment state, trial number, ABORT) — stubbed until backend is connected
-- [ ] UI is built against an abstract backend interface so the mock backend can later be swapped for a ROS 2/rclpy backend without rewriting the UI
 - [ ] Experiment state machine exists (IDLE, READY, ARMED, RUNNING, COMPLETE, ABORTED, ERROR); Phase 1 only needs IDLE/READY to reflect library-load status
-- [ ] Setup tab supports experiment/session configuration and shows connection status
 
 ### Out of Scope
 
@@ -109,4 +108,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-09-24 after initialization*
+*Last updated: 2026-10-01 after Phase 2 completion*
