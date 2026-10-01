@@ -363,3 +363,12 @@ def test_no_repair_no_arrays_for_any_issue(raw):
     arrays, issues = parse(raw)
     assert issues
     assert arrays is None
+
+
+def test_load_trailing_all_empty_cell_row_is_rejected_not_dropped():
+    # WR-03: ",," is a sample row with empty cells, not blank padding.
+    arrays, issues = parse(csv_bytes("A,B", *VALID_ROWS, ","))
+    assert arrays is None
+    out = lines_of(issues)
+    assert "force_x.csv: expected 4 samples, found 5" in out
+    assert any("non-numeric value ''" in line and "sample 4" in line for line in out)

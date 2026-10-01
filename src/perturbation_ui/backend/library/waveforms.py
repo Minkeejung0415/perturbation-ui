@@ -127,7 +127,9 @@ def parse_variable_csv(
     except csv.Error as exc:
         return None, [issue(f"is not valid CSV (CSV line {reader.line_num}: {exc})")]
 
-    while rows and all(cell == "" for cell in rows[-1][1]):
+    # Only genuinely blank lines (no fields) are trailing padding. A row like
+    # ",," is a sample with empty cells and must reach the numeric check (WR-03).
+    while rows and not rows[-1][1]:
         rows.pop()
     if not rows:
         return None, [issue("is empty (no header row)")]
