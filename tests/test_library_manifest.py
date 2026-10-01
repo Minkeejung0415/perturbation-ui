@@ -497,3 +497,50 @@ def test_limits_only_max_value_accepted():
     spec, lines = parse(manifest_doc(var={1: {"min_value": DROP}}))
     assert lines == []
     assert (spec.variables[1].min_value, spec.variables[1].max_value) == (None, 5.0)
+
+
+# --- CR-01: YAML alias expansion must not hang the loader -------------------------
+
+
+def _alias_bomb(levels: int = 12, fan_out: int = 9) -> str:
+    lines = ["l0: &l0 [lol, lol, lol, lol, lol, lol, lol, lol, lol]"]
+    for i in range(1, levels):
+        refs = ", ".join([f"*l{i - 1}"] * fan_out)
+        lines.append(f"l{i}: &l{i} [{refs}]")
+    return "\n".join(lines) + "\n"
+
+
+@pytest.mark.parametrize("field", ["sample_rate_hz", "duration_s", "library_version"])
+def test_alias_bomb_in_scalar_field_is_rejected_quickly(field):
+    import time
+
+    top = {"library_version": "'1.0'", "sample_rate_hz": "1000", "duration_s": "0.004"}
+    top[field] = "*l11"
+    text = (
+        _alias_bomb()
+        + "".join(f"{k}: {v}\n" for k, v in top.items())
+        + "profiles: [A, B]\n"
+        + "variables:\n  - {name: force_x, file: force_x.csv, unit: N}\n"
+    )
+    start = time.monotonic()
+    spec, lines = parse(text)
+    assert time.monotonic() - start < 5
+    assert any(field in line for line in lines)
+    if field != "library_version":
+        assert any("a list" in line for line in lines)
+
+
+def test_alias_bomb_in_profiles_and_variable_fields_is_rejected_quickly():
+    import time
+
+    text = (
+        _alias_bomb()
+        + "library_version: '1.0'\nsample_rate_hz: 1000\nduration_s: 0.004\n"
+        + "profiles: *l11\n"
+        + "variables:\n  - {name: force_x, file: force_x.csv, unit: N, profiles: *l11,"
+        + " min_value: *l11}\n"
+    )
+    start = time.monotonic()
+    spec, lines = parse(text)
+    assert time.monotonic() - start < 5
+    assert lines

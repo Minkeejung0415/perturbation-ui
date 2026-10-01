@@ -96,7 +96,14 @@ def _is_finite_number(value: object) -> bool:
 
 
 def _shown(value: object) -> str:
-    """repr() of a manifest value, bounded so a hostile value cannot flood the UI."""
+    """repr() of a scalar manifest value, bounded so a hostile value cannot flood the UI.
+
+    Containers are never repr'd: YAML aliases share objects, so a tiny manifest
+    can describe an exponentially large nested list (CR-01). They are described
+    by type instead.
+    """
+    if not (isinstance(value, (str, int, float, bool)) or value is None):
+        return f"a {type(value).__name__}"
     text = repr(value)
     if len(text) > _MAX_SHOWN_CHARS:
         text = text[: _MAX_SHOWN_CHARS - 3] + "..."
