@@ -10,12 +10,17 @@ mock validates perturbation libraries exactly as a production backend would.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from perturbation_ui.backend.library.loader import load_library_zip
 from perturbation_ui.backend.library.models import (
     LibraryLoadResult,
     LibraryMetadata,
     LoadedLibrary,
 )
+
+if TYPE_CHECKING:
+    import numpy as np
 
 
 class MockBackend:
@@ -58,3 +63,8 @@ class MockBackend:
 
     def clear_library(self) -> None:
         self._library = None
+
+    def get_waveform(self, variable: str, profile: str) -> np.ndarray:
+        if self._library is None:
+            raise KeyError((variable, profile))
+        return self._library.waveforms[(variable, profile)]
