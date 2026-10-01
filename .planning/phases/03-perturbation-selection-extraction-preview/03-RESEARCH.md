@@ -341,14 +341,17 @@ Or drive `tab.on_library_changed(STATUS_VALID)` directly with a `StubBackend` wh
 | A2 | `QPlotWidget` child presses are swallowed by the graphics scene so a subclass override is needed for row focus | Pattern 4/Pitfall 4 | Extra code unnecessary; test with `qtbot.mouseClick` decides |
 | A3 | `getData()` may return downsampled data when shown | Pitfall 6 | Tests would use raw `yData` anyway; low risk |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Status payload for the empty heading**
    - Known: UI-SPEC wants `No library loaded` for NOT LOADED and `Library Invalid` for INVALID.
    - Unclear: backend exposes only metadata-or-None.
    - Recommendation: `library_changed = Signal(str)` carrying the `STATUS_*` string (decided above); default (no status) = NOT LOADED.
+   - RESOLVED: adopted by plan 03-03 (`SetupTab.library_changed = Signal(str)` carrying `STATUS_*`).
 2. **Amber `#b26a00` contrast (4.2:1 at 12px)** — locked by U-02; leave unless the user changes it.
+   - RESOLVED: U-02 (user-confirmed 2026-10-01) keeps `#b26a00`; the contrast note is recorded in 03-UI-SPEC.md.
 3. **Where `compute_y_range`/format helpers live** — recommended `backend/library/preview.py`? Better outside `library/` (its guard tests scan it): use `backend/preview.py` to avoid the `>= 6 modules` and banned-name checks being affected.
+   - RESOLVED: plans 03-02 and 03-06 use `backend/preview.py`.
 
 ## Environment Availability
 
