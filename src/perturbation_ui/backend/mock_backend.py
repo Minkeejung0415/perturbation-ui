@@ -46,8 +46,10 @@ class MockBackend:
         return False
 
     def load_library(self, path: str) -> LibraryLoadResult:
+        # LIB-08: an INVALID load must never leave a previous library current,
+        # including when the loader raises an unexpected exception (WR-02).
+        self._library = None
         result, library = load_library_zip(path)
-        # LIB-08: an INVALID load must never leave a previous library current.
         self._library = library if result.ok else None
         return result
 

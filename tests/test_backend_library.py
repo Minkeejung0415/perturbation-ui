@@ -129,3 +129,20 @@ def test_clear_stub_records_call(stub_backend):
 
     assert stub_backend.clear_calls == 1
     assert stub_backend.get_library_metadata() is None
+
+
+def test_mock_load_raising_loader_clears_previous_library(make_library_zip, monkeypatch):
+    # WR-02: an unexpected loader exception must not leave the old library current.
+    from perturbation_ui.backend import mock_backend
+
+    backend = MockBackend()
+    assert backend.load_library(str(make_library_zip())).ok
+    assert backend.get_library_metadata() is not None
+
+    def boom(path):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(mock_backend, "load_library_zip", boom)
+    with pytest.raises(RuntimeError, match="boom"):
+        backend.load_library("whatever.zip")
+    assert backend.get_library_metadata() is None
