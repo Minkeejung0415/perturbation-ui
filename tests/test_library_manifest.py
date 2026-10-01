@@ -213,11 +213,13 @@ def test_structural_variable_entry_must_be_mapping():
     assert names_of(spec) == ("force_y",)
 
 
-def test_structural_unknown_keys_ignored():
+def test_structural_unknown_keys_rejected():
+    # Reversed from "ignored" (WR-01): an unknown key may be a typo'd safety bound.
     doc = manifest_doc(author="x", var={0: {"notes": "y"}})
     spec, lines = parse(doc)
-    assert lines == []
-    assert names_of(spec) == ("force_x", "force_y")
+    assert any("unknown top-level field 'author'" in line for line in lines)
+    assert any("variable #1" in line and "unknown variable field 'notes'" in line for line in lines)
+    assert names_of(spec) == ("force_y",)
 
 
 def test_structural_missing_file_reference_excludes_variable():
@@ -544,3 +546,35 @@ def test_alias_bomb_in_profiles_and_variable_fields_is_rejected_quickly():
     spec, lines = parse(text)
     assert time.monotonic() - start < 5
     assert lines
+
+
+# --- WR-01: unknown keys are rejected, never silently ignored ----------------------
+
+
+def test_unknown_variable_key_typo_is_rejected_with_hint():
+    spec, lines = parse(manifest_doc(var={0: {"min_vlaue": -50}}))
+    assert any(
+        "variable #1" in line and "'min_vlaue'" in line and "did you mean 'min_value'?" in line
+        for line in lines
+    )
+    assert spec is not None
+    assert names_of(spec) == ("force_y",)  # the typo'd variable never validates
+
+
+def test_unknown_top_level_key_is_rejected_with_hint():
+    spec, lines = parse(manifest_doc(sample_rate=1000))
+    assert any(
+        "top-level" in line and "'sample_rate'" in line and "did you mean 'sample_rate_hz'?" in line
+        for line in lines
+    )
+
+
+def test_each_unknown_key_gets_its_own_issue():
+    _, lines = parse(manifest_doc(zzz=1, qqq=2))
+    assert sum("unknown top-level field" in line for line in lines) == 2
+
+
+def test_unknown_key_without_close_match_has_no_hint():
+    _, lines = parse(manifest_doc(zzzzzz=1))
+    [line] = [x for x in lines if "unknown top-level field" in x]
+    assert "did you mean" not in line

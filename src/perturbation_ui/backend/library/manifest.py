@@ -14,6 +14,7 @@ own, so well-formed variables still get their CSV checks.
 
 from __future__ import annotations
 
+import difflib
 import math
 import posixpath
 import re
@@ -35,6 +36,8 @@ from perturbation_ui.backend.library.models import ValidationIssue
 
 _REQUIRED_TOP_LEVEL = ("library_version", "sample_rate_hz", "duration_s", "profiles", "variables")
 _REQUIRED_VARIABLE = ("name", "file", "unit")
+_ALLOWED_TOP_LEVEL = _REQUIRED_TOP_LEVEL
+_ALLOWED_VARIABLE = ("name", "file", "unit", "profiles", "min_value", "max_value")
 _EXPONENT_HINT = " — write 1000 or 1.0e+3"
 _MAX_SHOWN_CHARS = 60
 
@@ -119,6 +122,17 @@ def _looks_numeric(text: str) -> bool:
         return float(text) > 0 and math.isfinite(float(text))
     except ValueError:
         return False
+
+
+def _unknown_key_message(key: object, allowed: tuple[str, ...], where: str) -> str:
+    """One actionable message per unknown key; a typo must not drop a safety bound (WR-01)."""
+    shown = _shown(key)
+    message = f"unknown {where} field {shown}"
+    if isinstance(key, str):
+        close = difflib.get_close_matches(key, allowed, n=1)
+        if close:
+            message += f" (did you mean '{close[0]}'?)"
+    return message + f"; allowed fields are {', '.join(allowed)}"
 
 
 def _timing_problem(key: str, value: object) -> str:
@@ -218,6 +232,10 @@ def parse_manifest(
         if key not in root:
             add(f"missing required field '{key}'")
 
+    for key in root:
+        if key not in _ALLOWED_TOP_LEVEL:
+            add(_unknown_key_message(key, _ALLOWED_TOP_LEVEL, "top-level"))
+
     library_version = root.get("library_version")
     if "library_version" in root and not isinstance(library_version, str):
         add("library_version must be text — quote it, e.g. '1.10'")
@@ -294,6 +312,13 @@ def _parse_variables(
         for key in _REQUIRED_VARIABLE:
             if key not in entry:
                 own.append(f"variable #{number}: missing required field '{key}'")
+
+        for key in entry:
+            if key not in _ALLOWED_VARIABLE:
+                own.append(
+                    f"variable #{number}: "
+                    + _unknown_key_message(key, _ALLOWED_VARIABLE, "variable")
+                )
 
         name = entry.get("name")
         valid_name = isinstance(name, str) and name != ""
