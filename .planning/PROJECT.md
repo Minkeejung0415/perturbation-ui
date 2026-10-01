@@ -89,6 +89,12 @@ ever applied to hardware.
 | Users are a lab group on shared lab workstations, not solo or networked | Shapes session/config needs; rules out auth/multi-tenant networked design | — Pending |
 | Validation only checks declared limits, never infers "plausible" ranges from unit | User explicitly rejected unit-based inference — safety limits must be explicit in the manifest | — Pending |
 | First implementation milestone = load → discover → select → extract → preview only | User explicit: no ROS 2/hardware work until this core loop is proven | — Pending |
+| Phase 2 human checkpoint (02-07, 12 steps with Explorer-made ZIPs) approved as-is | User verified the running Setup tab on 2026-10-01 and replied "approved" | ✓ Recorded in 02-07-SUMMARY.md |
+| Fix code-review findings before closing Phase 2, rather than closing and tracking them as follow-up | 2026-10-01: verification had passed, but CR-01 (a nested-YAML-alias manifest hangs the loader) was a confirmed defect in the strict validator Phase 3 builds on. User chose "Fix first" | ✓ CR-01 + WR-01..05 fixed (02-REVIEW-FIX.md); re-verified 8/8; Phase 2 closed 2026-10-01 |
+| Unknown manifest keys are rejected, with a did-you-mean hint, not ignored | WR-01 fix: a misspelled `min_value`/`max_value` was silently dropping a declared safety limit. Follows "never silently repair". Reversed the earlier test `test_structural_unknown_keys_ignored` | ✓ Phase 2 (98e5b36) |
+| Whitespace-padded numeric CSV cells are rejected, not trimmed | WR-05 fix: trimming is normalization, which breaks strict validation. Reversed the earlier test `test_values_surrounding_spaces_accepted` | ✓ Phase 2 (40efdf1) |
+| Library loading stays on the GUI thread for now; moving it to a worker thread is deferred | WR-04: per-entry (64 MiB) and N+1-row caps bound the work; threading is out of scope for the fix pass | — Deferred |
+| Discuss Phase 3 (CONTEXT.md) before planning it, and write its UI-SPEC before planning | 2026-10-01: user chose "Run discuss-phase first" over planning without context; the same path Phase 2 took | ◆ In progress |
 
 ## Evolution
 
