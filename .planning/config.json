@@ -33,7 +33,7 @@
     "pattern_mapper": true,
     "ai_integration_phase": true,
     "ui_review": true,
-    "use_worktrees": false,
+    "use_worktrees": true,
     "_auto_chain_active": false
   },
   "ship": {

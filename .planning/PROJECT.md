@@ -97,6 +97,8 @@ ever applied to hardware.
 | Discuss Phase 3 (CONTEXT.md) before planning it, and write its UI-SPEC before planning | 2026-10-01: user chose "Run discuss-phase first" over planning without context; the same path Phase 2 took | ✓ 03-CONTEXT.md (bca2ad7) + 03-UI-SPEC.md committed |
 | Produce Phase 3's UI-SPEC by running the ui-phase workflow inline in Claude Code | 2026-10-01: `/gsd:ui-phase` isn't registered for Claude Code, and the gsd-ui-researcher/checker agents exist only under `.cursor/agents/`. User chose inline (general-purpose agents loaded with the Cursor role files) over running it in Cursor or planning with `--skip-ui`. Phase 2's UI-SPEC tokens are carried forward as locked | ✓ 03-UI-SPEC.md approved by checker (6/6) and committed |
 | Research Phase 3 before planning it | 2026-10-01: user chose "Research first" (pyqtgraph embedding, the waveform accessor, library-change notification; also enables the Nyquist VALIDATION.md) over planning from CONTEXT + UI-SPEC alone. The user briefly stopped the researcher, then resumed it | ✓ 03-RESEARCH.md (7b25ec3), 03-VALIDATION.md (f9a898f) |
+| Fix plan-checker issues for Phase 3 with orchestrator edits, not a full Opus replan | 2026-10-01: checker round 1 found 1 blocker (research Open Questions not marked resolved) + 3 warnings, all mechanical text fixes | ✓ 4eb2945; checker round 2 PASSED (0 blockers/0 warnings) |
+| Run same-wave plans in parallel git worktrees (`workflow.use_worktrees: true`) | 2026-10-01: user asked to run plans in parallel, then said "turn it on". Phase 3 plans depend on each other across waves, so the most that run at once is 3 in Wave 1, then 2 in Wave 2; Waves 3–4 run one plan each. Same-wave plans share no files | ✓ config.json updated |
 
 ## Evolution
 
