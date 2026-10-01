@@ -71,8 +71,10 @@ def test_every_tab_has_descriptive_placeholder(qtbot):
 
     # Setup is the first interactive tab (Phase 2) and has no placeholder.
     assert window.tabs.widget(0).findChild(QLabel, "placeholderMessage") is None
+    # The Perturbations tab is real since Phase 3 and has no placeholder either.
+    assert window.tabs.widget(1).findChild(QLabel, "placeholderMessage") is None
 
-    for i in range(1, window.tabs.count()):
+    for i in range(2, window.tabs.count()):
         expected_label = EXPECTED_LABELS[i]
         tab_widget = window.tabs.widget(i)
         label = tab_widget.findChild(QLabel, "placeholderMessage")
@@ -85,7 +87,7 @@ def test_placeholder_copy_has_no_roadmap_references(qtbot):
     window = MainWindow(MockBackend())
     qtbot.addWidget(window)
 
-    for i in range(1, window.tabs.count()):
+    for i in range(2, window.tabs.count()):
         tab_widget = window.tabs.widget(i)
         label = tab_widget.findChild(QLabel, "placeholderMessage")
         lowered = label.text().lower()
