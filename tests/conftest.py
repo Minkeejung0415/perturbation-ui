@@ -17,12 +17,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import zipfile
 from dataclasses import dataclass, field
 
+import numpy as np
 import pytest
 
 from perturbation_ui.backend.library.models import (
     LibraryLoadResult,
     LibraryMetadata,
     ValidationIssue,
+    VariableInfo,
 )
 
 # Minimal valid library (D-18/D-19/D-20): uppercase profile letters, profile-only
@@ -94,6 +96,7 @@ class StubBackend:
     load_calls: list[str] = field(default_factory=list)
     clear_calls: int = 0
     metadata: LibraryMetadata | None = None
+    waveforms: dict = field(default_factory=dict)
 
     def get_hardware_state(self) -> str:
         return self.hardware_state
@@ -133,6 +136,10 @@ class StubBackend:
     def clear_library(self) -> None:
         self.clear_calls += 1
         self.metadata = None
+        self.waveforms = {}
+
+    def get_waveform(self, variable: str, profile: str) -> np.ndarray:
+        return self.waveforms[(variable, profile)]
 
 
 @pytest.fixture
@@ -145,3 +152,50 @@ def stub_backend() -> StubBackend:
         trial_number=7,
         connected=True,
     )
+
+
+@pytest.fixture
+def sample_metadata() -> LibraryMetadata:
+    """Three-variable library metadata with per-variable profile sets."""
+    return LibraryMetadata(
+        source_name="sample.zip",
+        library_version="1.0",
+        sample_rate_hz=100.0,
+        duration_s=2.0,
+        sample_count=200,
+        profiles=("A", "B", "C", "D"),
+        variables=(
+            VariableInfo("force_x", "N", "force_x.csv", ("A", "B", "C"), 200, -20.0, 20.0),
+            VariableInfo("force_y", "N", "force_y.csv", ("A", "B", "C"), 200, None, None),
+            VariableInfo(
+                "elbow_torque", "Nm", "elbow_torque.csv", ("A", "C", "D"), 200, -15.0, 15.0
+            ),
+        ),
+    )
+
+
+@pytest.fixture
+def sample_waveforms(sample_metadata) -> dict[tuple[str, str], np.ndarray]:
+    """Read-only float64 waveforms keyed by (variable, profile)."""
+    t = np.arange(200) / 100.0
+    shapes = {
+        "A": np.zeros(200),
+        "B": 5.0 * np.sin(2 * np.pi * t),
+        "C": 10.0 * np.sin(np.pi * t),
+        "D": np.where(t < 1, 0.0, 5.0),
+    }
+    out: dict[tuple[str, str], np.ndarray] = {}
+    for var in sample_metadata.variables:
+        scale = 0.5 if var.name == "force_y" else 1.0
+        for prof in var.profiles:
+            arr = np.ascontiguousarray(scale * shapes[prof], dtype=np.float64)
+            arr.flags.writeable = False
+            out[(var.name, prof)] = arr
+    return out
+
+
+@pytest.fixture
+def loaded_stub_backend(stub_backend, sample_metadata, sample_waveforms) -> StubBackend:
+    stub_backend.metadata = sample_metadata
+    stub_backend.waveforms = sample_waveforms
+    return stub_backend

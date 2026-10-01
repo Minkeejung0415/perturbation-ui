@@ -18,14 +18,18 @@ strings — no UI change required when that happens.
 Phase 2 puts perturbation-library loading behind this Protocol too: the UI
 passes a ZIP path to `load_library` and renders the returned
 `LibraryLoadResult` / `LibraryMetadata` DTOs; it never opens or parses the
-file itself. Waveform arrays are deliberately not exposed until Phase 3.
+file itself. Phase 3 exposes read-only waveform arrays through `get_waveform`,
+always identified by `(variable, profile)`.
 """
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from perturbation_ui.backend.library.models import LibraryLoadResult, LibraryMetadata
+
+if TYPE_CHECKING:
+    import numpy as np
 
 
 @runtime_checkable
@@ -66,4 +70,8 @@ class BackendInterface(Protocol):
 
     def clear_library(self) -> None:
         """Drop any currently loaded library."""
+        ...
+
+    def get_waveform(self, variable: str, profile: str) -> np.ndarray:
+        """Return the read-only float64 waveform for (variable, profile); raises KeyError if no VALID library is loaded or the pair does not exist."""
         ...
