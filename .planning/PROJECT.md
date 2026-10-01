@@ -96,6 +96,7 @@ ever applied to hardware.
 | Library loading stays on the GUI thread for now; moving it to a worker thread is deferred | WR-04: per-entry (64 MiB) and N+1-row caps bound the work; threading is out of scope for the fix pass | — Deferred |
 | Discuss Phase 3 (CONTEXT.md) before planning it, and write its UI-SPEC before planning | 2026-10-01: user chose "Run discuss-phase first" over planning without context; the same path Phase 2 took | ✓ 03-CONTEXT.md (bca2ad7) + 03-UI-SPEC.md committed |
 | Produce Phase 3's UI-SPEC by running the ui-phase workflow inline in Claude Code | 2026-10-01: `/gsd:ui-phase` isn't registered for Claude Code, and the gsd-ui-researcher/checker agents exist only under `.cursor/agents/`. User chose inline (general-purpose agents loaded with the Cursor role files) over running it in Cursor or planning with `--skip-ui`. Phase 2's UI-SPEC tokens are carried forward as locked | ✓ 03-UI-SPEC.md approved by checker (6/6) and committed |
+| Research Phase 3 before planning it | 2026-10-01: user chose "Research first" (pyqtgraph embedding, the waveform accessor, library-change notification; also enables the Nyquist VALIDATION.md) over planning from CONTEXT + UI-SPEC alone. The user briefly stopped the researcher, then resumed it | ✓ 03-RESEARCH.md (7b25ec3), 03-VALIDATION.md (f9a898f) |
 
 ## Evolution
 
