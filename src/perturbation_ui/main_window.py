@@ -63,7 +63,18 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
 
     def _build_tabs(self) -> None:
-        """Populate `self.tabs` from the module-level `TAB_SPECS` registry."""
+        """Populate `self.tabs` from the module-level `TAB_SPECS` registry.
+
+        Setup and Perturbations take the backend; Setup's `library_changed`
+        drives the Perturbations tab so every library change resets its
+        selections (D-09) and a non-VALID library shows the empty state (D-11).
+        """
+        built: dict[type[QWidget], QWidget] = {}
         for tab_class, label in TAB_SPECS:
-            widget = SetupTab(self.backend) if tab_class is SetupTab else tab_class()
+            if tab_class in (SetupTab, PerturbationsTab):
+                widget = tab_class(self.backend)
+            else:
+                widget = tab_class()
+            built[tab_class] = widget
             self.tabs.addTab(widget, label)
+        built[SetupTab].library_changed.connect(built[PerturbationsTab].on_library_changed)
