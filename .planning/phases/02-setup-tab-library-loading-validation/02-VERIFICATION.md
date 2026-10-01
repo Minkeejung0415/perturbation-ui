@@ -3,6 +3,8 @@ phase: 02-setup-tab-library-loading-validation
 verified: 2026-10-01T00:00:00Z
 status: passed
 score: 8/8 must-haves verified
+re_verification: true
+fix_commits: [642a00a, 98e5b36, 5d64ce7, efbfc2c, 40efdf1, c61bd8f]
 overrides_applied: 0
 ---
 
@@ -11,7 +13,7 @@ overrides_applied: 0
 **Phase Goal:** Inside the real Setup tab from Phase 1, a researcher configures a session, opens a perturbation library `.zip` (manifest + one CSV per variable), and the app extracts, parses, and strictly validates it through the abstract backend, listing the variables to perturb and the lettered perturbation profiles available for each, all discovered dynamically, never hardcoded. ("Extracts" means reads members in memory, per LIB-08 / 02-CONTEXT.)
 **Verified:** 2026-10-01
 **Status:** passed
-**Re-verification:** No, initial verification
+**Re-verification:** Yes. Re-verified against current code after six code-review fixes (CR-01, WR-01..WR-05; commits 642a00a, 98e5b36, 5d64ce7, efbfc2c, 40efdf1, c61bd8f). All 8 truths still hold; no regressions.
 
 ROADMAP.md lists no explicit Success Criteria for Phase 2, so must-haves were derived from the goal and merged with PLAN frontmatter truths (Option C).
 
@@ -40,7 +42,7 @@ ROADMAP.md lists no explicit Success Criteria for Phase 2, so must-haves were de
 | `backend/interface.py`, `backend/mock_backend.py` | Library methods on the Protocol and mock | VERIFIED | Present and used by the Setup tab. |
 | `widgets/tabs/setup_tab.py` | Real Setup tab (487 lines) | VERIFIED | Real handlers, not stubs. |
 | `examples/sample_library/` (manifest + 3 CSVs) | Documented sample library | VERIFIED | Loads ok=True via `MockBackend`. |
-| `tests/` (library, backend, setup tab, architecture, sample) | Automated coverage | VERIFIED | 285 tests pass. |
+| `tests/` (library, backend, setup tab, architecture, sample) | Automated coverage | VERIFIED | 302 tests pass (285 before the review fixes). |
 
 ### Key Link Verification
 
@@ -62,7 +64,7 @@ ROADMAP.md lists no explicit Success Criteria for Phase 2, so must-haves were de
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Full suite | `python -m pytest -q` | 285 passed | PASS |
+| Full suite (re-run after fixes) | `python -m pytest` | 302 passed | PASS |
 | Sample library loads and discovers variables/profiles | zip `examples/sample_library` and call `MockBackend.load_library` | ok=True; 3 variables, with elbow_torque profiles A, C, D | PASS |
 | Zip-slip rejected, no library retained | archive containing `../evil.txt` | ok=False, actionable issue, metadata None | PASS |
 
@@ -100,9 +102,25 @@ None outstanding. The blocking human-verify checkpoint (VALID/INVALID/Reload/Rep
 No gaps. Notes, none blocking:
 - "Configure a session" is currently a single Session ID field. This matches the phase's locked scope.
 - SETUP-02 is satisfied by the shared status strip rather than chips inside Setup, which is a deliberate decision (D-15).
-- The code-review agent's 02-REVIEW.md was not consulted and is separate from this verification.
+
+## Re-verification After Code-Review Fixes
+
+| Fix | Check | Result |
+|-----|-------|--------|
+| CR-01 (642a00a) nested YAML alias hang | `_shown()` repr's scalars only; containers are described generically. Regression tests `test_alias_bomb_*` (scalar, profiles and per-variable fields; 12 levels, fan-out 9, under 5 s) run: 4 passed in 0.21 s. | VERIFIED |
+| WR-01 (98e5b36) unknown manifest keys rejected | Sample `examples/sample_library/manifest.yaml` uses only known keys (library_version, sample_rate_hz, duration_s, profiles, variables with name/file/unit/min_value/max_value/profiles). Zipped and loaded via `MockBackend`: ok=True, force_x A-F, force_y A-F, elbow_torque A, C, D. Rejection with did-you-mean fits LIB-06/LIB-08 strictness: a misspelled limit such as `max_valu` would otherwise be silently ignored, which is a silent repair. | VERIFIED, consistent |
+| WR-02 (5d64ce7) stale library cleared before load | A failed or raising load leaves no library retained. Test covers it. | VERIFIED |
+| WR-03 (efbfc2c) trailing all-empty rows | `,,` rows now reach the numeric check instead of being dropped. | VERIFIED |
+| WR-05 (40efdf1) whitespace-padded numeric cells | `cell != cell.strip()` is reported as non-numeric (`waveforms.py` line 52). Consistent with strict validation: nothing is trimmed or normalized. Existing test reversed deliberately (`..._rejected`). | VERIFIED, consistent |
+| WR-04 (c61bd8f) per-entry cap and N+1 row stop | `MAX_ENTRY_UNCOMPRESSED_BYTES` (64 MiB) enforced in `inspect_archive`; CSV reading stops after N+1 samples with a "more than N samples" issue. Tests added. | VERIFIED |
+
+Re-verification Notes (non-blocking):
+- WR-04 worker thread is deferred: the load still runs on the GUI thread. This is a responsiveness concern, not a Phase 2 requirement gap, because the size caps bound the work.
+- CR-01 fix removes the exponential repr path; it does not add an alias/node-count cap in the loader. Parsing alias-heavy YAML is bounded by the manifest size cap. Not a gap.
+- The 02-07 human checkpoint (approved 2026-10-01) predates the fixes. The fixes only reject more invalid inputs and do not change the UI flow.
+- `git status` still shows only untracked `.claude/` and `.cursor/`, before this file was overwritten.
 
 ---
 
-_Verified: 2026-10-01_
+_Verified: 2026-10-01 (re-verification)_
 _Verifier: Claude (gsd-verifier)_
