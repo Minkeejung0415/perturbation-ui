@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Phase 3 UI-SPEC approved
-last_updated: "2026-10-01T21:07:23.345Z"
-last_activity: 2026-10-01 -- Phase 3 planning complete
+last_updated: "2026-10-01T21:09:07.846Z"
+last_activity: 2026-10-01 -- Phase 3 execution started
 progress:
   total_phases: 5
   completed_phases: 1
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-24)
 
 **Core value:** A researcher can independently select, preview, and trust the exact perturbation waveform assigned to every experimental variable, before it is ever applied to hardware.
-**Current focus:** Phase 03 — perturbation selection extraction preview
+**Current focus:** Phase 3 — perturbation-selection-extraction-preview
 
 ## Current Position
 
-Phase: 03
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-10-01 -- Phase 3 planning complete
+Phase: 3 (perturbation-selection-extraction-preview) — EXECUTING
+Plan: 1 of 7
+Status: Executing Phase 3
+Last activity: 2026-10-01 -- Phase 3 execution started
 
 ## Roadmap Status
 
