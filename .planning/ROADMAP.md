@@ -100,6 +100,28 @@ Plans:
 **Goal:** Inside the real Perturbations tab, a researcher independently chooses a profile (A–F or None) for every variable discovered in Phase 2 and sees the exact corresponding waveform previewed, small per-row and in a larger detail view, with metadata.
 **Mode:** mvp
 **Requirements:** PERT-01, PERT-02, PERT-03, PERT-04, PERT-05
+**Plans:** 7 plans
+
+Plans:
+**Wave 1** *(plans run in parallel — no shared files)*
+
+- [ ] 03-01-PLAN.md — TDD walking slice (Qt-free): `BackendInterface.get_waveform` (exact read-only (variable, profile) arrays) + `SelectionModel`; shared Phase 3 fixtures
+- [ ] 03-02-PLAN.md — TDD: pure preview helpers (explicit y-range incl. declared limits, flat ±1, time axis, header/stats/limit copy)
+- [ ] 03-03-PLAN.md — TDD: `SetupTab.library_changed(str)` emitted after every load / reload / exception / replace
+
+**Wave 2** *(blocked on Wave 1 completion; plans run in parallel — no shared files)*
+
+- [ ] 03-04-PLAN.md — VariableRow: name · unit · metadata-driven profile dropdown · static mini-plot / "No perturbation", click-to-focus
+- [ ] 03-05-PLAN.md — DetailPanel: header metadata, zoom/pan plot, dashed declared-limit lines, stats, Reset View, None state
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 03-06-PLAN.md — Real Perturbations tab wired into MainWindow: empty/content stack, rows + SelectionModel, focus-synced detail, reset on library change, responsive splitter (e2e first)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 03-07-PLAN.md — Sample-library end-to-end evidence + human verification against 03-UI-SPEC
+
 **Success Criteria**:
 
 1. Each variable has its own independent A–F/None selector; changing one variable's selection never changes another's.

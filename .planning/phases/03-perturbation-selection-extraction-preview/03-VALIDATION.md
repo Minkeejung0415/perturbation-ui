@@ -20,7 +20,7 @@ created: 2026-10-01
 |----------|-------|
 | **Framework** | pytest 9.1.1 + pytest-qt 4.5.0 (qt_api=pyside6) |
 | **Config file** | `pyproject.toml` `[tool.pytest.ini_options]` (testpaths=tests, pythonpath=src) |
-| **Quick run command** | `python -m pytest tests/test_selection_model.py tests/test_preview_helpers.py tests/test_backend_waveforms.py tests/test_perturbations_tab.py -x` |
+| **Quick run command** | `python -m pytest tests/test_selection_model.py tests/test_preview_helpers.py tests/test_backend_waveforms.py tests/test_variable_row.py tests/test_detail_panel.py tests/test_perturbations_tab.py -x` |
 | **Full suite command** | `python -m pytest` |
 | **Estimated runtime** | ~5 seconds (full suite was 302 tests in about 3.3 s at Phase 2 close) |
 
@@ -42,13 +42,15 @@ created: 2026-10-01
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| (filled by planner) | | | PERT-01 | | Combos list only that variable's metadata profiles + None; no hardcoded A–F | unit + widget | `python -m pytest tests/test_selection_model.py tests/test_perturbations_tab.py -k "independent or combo" -x` | ❌ W0 | ⬜ pending |
-| (filled by planner) | | | PERT-02 | | `get_waveform` returns the exact read-only array; KeyError for a missing pair | unit + widget | `python -m pytest tests/test_backend_waveforms.py tests/test_perturbations_tab.py -k exact -x` | ❌ W0 | ⬜ pending |
-| (filled by planner) | | | PERT-03 | | None shows "No perturbation" and no curve data | widget | `python -m pytest tests/test_perturbations_tab.py -k mini -x` | ❌ W0 | ⬜ pending |
-| (filled by planner) | | | PERT-04 | | Limit lines only when declared (never inferred) | widget + unit | `python -m pytest tests/test_perturbations_tab.py tests/test_preview_helpers.py -k "detail or range or limit" -x` | ❌ W0 | ⬜ pending |
-| (filled by planner) | | | PERT-05 | | Header rendered as plain text (archive-controlled names) | unit + widget | `python -m pytest tests/test_preview_helpers.py tests/test_perturbations_tab.py -k "header or stats" -x` | ❌ W0 | ⬜ pending |
-| (filled by planner) | | | D-09..D-11 | | Any library change resets to None; no stale data shown | widget | `python -m pytest tests/test_perturbations_tab.py -k "library_change or empty" -x` | ❌ W0 | ⬜ pending |
-| (filled by planner) | | | Guard | | Backend stays Qt-free; widgets don't import mock/ROS | existing | `python -m pytest tests/test_architecture.py` | ✅ | ⬜ pending |
+| 03-01-T1/T2 | 03-01 | 1 | PERT-01, PERT-02 | T-03-01..03 | `get_waveform` returns the exact read-only array; KeyError for a missing pair / after clear / after INVALID reload; selections independent, None default, per-variable profiles only | unit | `python -m pytest tests/test_backend_waveforms.py tests/test_selection_model.py -x` | ❌ W1 (created in T1) | ⬜ pending |
+| 03-02-T1/T2 | 03-02 | 1 | PERT-04, PERT-05 | T-03-04..06 | Range includes declared limits only when passed; flat → ±1; header/stats copy exact, U+2212, no "-0.00" | unit | `python -m pytest tests/test_preview_helpers.py -x` | ❌ W1 (created in T1) | ⬜ pending |
+| 03-03-T1/T2 | 03-03 | 1 | PERT-01, PERT-04 (D-09..D-11) | T-03-07..08 | `library_changed` emitted on every load/replace path, before modals; never during VALIDATING | widget | `python -m pytest tests/test_setup_tab.py -k library_changed -x` | ✅ (file exists; tests added in T1) | ⬜ pending |
+| 03-04-T1/T2 | 03-04 | 2 | PERT-01, PERT-03 | T-03-09..12 | Combos list only that variable's metadata profiles + None; mini shows exact array or "No perturbation"; labels plain text | widget | `python -m pytest tests/test_variable_row.py -x` | ❌ W2 (created in T1) | ⬜ pending |
+| 03-05-T1/T2 | 03-05 | 2 | PERT-04, PERT-05 | T-03-13..17 | Limit lines only when declared; range/Reset View include limits; header plain text; axis labels escaped; None never draws zero | widget | `python -m pytest tests/test_detail_panel.py -x` | ❌ W2 (created in T1) | ⬜ pending |
+| 03-06-T1..T3 | 03-06 | 3 | PERT-01..PERT-05 (D-02, D-05, D-09..D-11, U-03) | T-03-18..21 | Any library change resets to None; no stale data; detail mirrors focus; e2e exact waveform via MainWindow | widget + integration | `python -m pytest tests/test_perturbations_tab.py tests/test_tabs.py -x` | ❌ W3 (created in T1) | ⬜ pending |
+| 03-07-T1 | 03-07 | 4 | PERT-01..PERT-05 | T-03-22..23 | Every sample-library pair equals its CSV column; elbow_torque None/A/C/D; force_y no limits; A ≠ None | integration | `python -m pytest tests/test_perturbations_sample_library.py -x` | ❌ W4 (created in T1) | ⬜ pending |
+| 03-07-T2 | 03-07 | 4 | PERT-01..PERT-05 | T-03-24 | Manual visual check vs 03-UI-SPEC (checkpoint) | manual | `python -m pytest -q` (gate before asking) | n/a | ⬜ pending |
+| Guard | all | all | — | T-03-20 | Backend stays Qt-free; widgets don't import mock/ROS/LoadedLibrary | existing | `python -m pytest tests/test_architecture.py` | ✅ | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -56,9 +58,9 @@ created: 2026-10-01
 
 ## Wave 0 Requirements
 
-- [ ] `tests/test_selection_model.py`, `tests/test_preview_helpers.py`, `tests/test_backend_waveforms.py`, `tests/test_perturbations_tab.py`: stubs for PERT-01..05 and D-09..D-11
-- [ ] `tests/conftest.py`: `StubBackend.get_waveform` + `waveforms` field; `sample_metadata` / `sample_waveforms` fixture (3 variables, one with a profile subset, one without limits)
-- [ ] `tests/test_tabs.py`: placeholder loops updated to skip the Perturbations tab
+- [ ] `tests/test_selection_model.py`, `tests/test_backend_waveforms.py` (03-01 T1), `tests/test_preview_helpers.py` (03-02 T1), `tests/test_variable_row.py` (03-04 T1), `tests/test_detail_panel.py` (03-05 T1), `tests/test_perturbations_tab.py` (03-06 T1): each created by the RED task of its owning plan before any implementation
+- [ ] `tests/conftest.py` (03-01 T1): `StubBackend.get_waveform` + `waveforms` field; `sample_metadata` / `sample_waveforms` fixture (3 variables, one with a profile subset, one without limits)
+- [ ] `tests/test_tabs.py` (03-06 T1): placeholder loops updated to skip the Perturbations tab
 - [ ] No framework install required
 
 ---
