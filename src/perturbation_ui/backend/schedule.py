@@ -2,11 +2,14 @@
 
 Terminology (D-02): a Perturbation Library holds Perturbation Profiles per
 variable; a Perturbation Configuration is the profile (or None) chosen for each
-variable; a Schedule Step is a Perturbation Configuration with a duration; an
-Experiment Schedule is an ordered sequence of Schedule Steps.
+variable; a Schedule Step is a Perturbation Configuration with a duration; a
+Trial is an ordered list of Schedule Steps plus a rest time; an Experiment
+Schedule is an ordered list of Trials (D-21).
 
 The Experiment Schedule is the single execution mechanism (D-01): a short
-check is simply a schedule with few steps, never a separate type.
+check is simply a schedule of one trial with few steps, never a separate type.
+Phase 4 compiles each trial's ``steps`` tuple on its own and never compiles
+rest (D-25). The lock covers trial edits as well as step edits (D-24).
 
 Steps and schedules are immutable (SCHED-06, D-04). Every edit helper returns a
 new object and leaves its input untouched. A new step defaults every library
@@ -32,7 +35,7 @@ import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING
 
 from perturbation_ui.backend.library.limits import SAMPLE_COUNT_REL_TOL
 from perturbation_ui.backend.preview import format_duration, format_rate
@@ -53,16 +56,6 @@ class ScheduleStep:
 
 
 @dataclass(frozen=True)
-class ExperimentSchedule:
-    """An ordered tuple of Schedule Steps."""
-
-    steps: tuple[ScheduleStep, ...] = ()
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "steps", tuple(self.steps))
-
-
-@dataclass(frozen=True)
 class Trial:
     """An ordered tuple of Schedule Steps plus a rest time in seconds (D-21).
 
@@ -76,7 +69,14 @@ class Trial:
         object.__setattr__(self, "steps", tuple(self.steps))
 
 
-_Steps = TypeVar("_Steps", ExperimentSchedule, Trial)
+@dataclass(frozen=True)
+class ExperimentSchedule:
+    """An ordered tuple of Trials (D-21)."""
+
+    trials: tuple[Trial, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "trials", tuple(self.trials))
 
 
 def new_step(metadata: LibraryMetadata) -> ScheduleStep:
@@ -86,63 +86,95 @@ def new_step(metadata: LibraryMetadata) -> ScheduleStep:
     )
 
 
-def _check_index(schedule: ExperimentSchedule | Trial, index: int) -> None:
-    if index < 0 or index >= len(schedule.steps):
+def _check_index(trial: Trial, index: int) -> None:
+    if index < 0 or index >= len(trial.steps):
         raise IndexError(f"step index {index} is out of range")
 
 
-def add_step(schedule: _Steps, step: ScheduleStep) -> _Steps:
-    return replace(schedule, steps=schedule.steps + (step,))
+def add_step(trial: Trial, step: ScheduleStep) -> Trial:
+    return replace(trial, steps=trial.steps + (step,))
 
 
-def delete_step(schedule: _Steps, index: int) -> _Steps:
-    _check_index(schedule, index)
-    return replace(schedule, steps=schedule.steps[:index] + schedule.steps[index + 1 :])
+def delete_step(trial: Trial, index: int) -> Trial:
+    _check_index(trial, index)
+    return replace(trial, steps=trial.steps[:index] + trial.steps[index + 1 :])
 
 
-def duplicate_step(schedule: _Steps, index: int) -> _Steps:
-    _check_index(schedule, index)
-    steps = schedule.steps
-    return replace(schedule, steps=steps[: index + 1] + (steps[index],) + steps[index + 1 :])
+def duplicate_step(trial: Trial, index: int) -> Trial:
+    _check_index(trial, index)
+    steps = trial.steps
+    return replace(trial, steps=steps[: index + 1] + (steps[index],) + steps[index + 1 :])
 
 
-def move_step(schedule: _Steps, index: int, delta: int) -> _Steps:
+def move_step(trial: Trial, index: int, delta: int) -> Trial:
     if delta not in (-1, 1):
         raise ValueError("delta must be -1 or +1")
-    _check_index(schedule, index)
+    _check_index(trial, index)
     target = index + delta
-    _check_index(schedule, target)
-    steps = list(schedule.steps)
+    _check_index(trial, target)
+    steps = list(trial.steps)
     steps[index], steps[target] = steps[target], steps[index]
-    return replace(schedule, steps=tuple(steps))
+    return replace(trial, steps=tuple(steps))
 
 
-def set_duration(schedule: _Steps, index: int, duration_s: float) -> _Steps:
+def set_duration(trial: Trial, index: int, duration_s: float) -> Trial:
     """Store the duration exactly as given (D-12)."""
-    _check_index(schedule, index)
-    old = schedule.steps[index]
+    _check_index(trial, index)
+    old = trial.steps[index]
     new = ScheduleStep(duration_s, old.perturbations)
-    return replace(schedule, steps=schedule.steps[:index] + (new,) + schedule.steps[index + 1 :])
+    return replace(trial, steps=trial.steps[:index] + (new,) + trial.steps[index + 1 :])
 
 
-def set_profile(schedule: _Steps, index: int, variable: str, profile: str | None) -> _Steps:
+def set_profile(trial: Trial, index: int, variable: str, profile: str | None) -> Trial:
     """Change one variable's profile only; no library check (D-14)."""
-    _check_index(schedule, index)
-    old = schedule.steps[index]
+    _check_index(trial, index)
+    old = trial.steps[index]
     perturbations = dict(old.perturbations)
     perturbations[variable] = profile
     new = ScheduleStep(old.duration_s, perturbations)
-    return replace(schedule, steps=schedule.steps[:index] + (new,) + schedule.steps[index + 1 :])
+    return replace(trial, steps=trial.steps[:index] + (new,) + trial.steps[index + 1 :])
 
 
-def total_duration_s(schedule: ExperimentSchedule | Trial) -> float:
-    """Sum of durations that are finite real numbers (bool excluded)."""
+def _is_finite_real(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def total_duration_s(trial: Trial) -> float:
+    """Sum of step durations that are finite real numbers (bool excluded)."""
     total = 0.0
-    for step in schedule.steps:
-        d = step.duration_s
-        if isinstance(d, (int, float)) and not isinstance(d, bool) and math.isfinite(d):
-            total += d
+    for step in trial.steps:
+        if _is_finite_real(step.duration_s):
+            total += step.duration_s
     return total
+
+
+def add_trial(schedule: ExperimentSchedule, trial: Trial) -> ExperimentSchedule:
+    return replace(schedule, trials=schedule.trials + (trial,))
+
+
+def _check_trial_index(schedule: ExperimentSchedule, index: int) -> None:
+    if index < 0 or index >= len(schedule.trials):
+        raise IndexError(f"trial index {index} is out of range")
+
+
+def _replace_trial(schedule: ExperimentSchedule, index: int, trial: Trial) -> ExperimentSchedule:
+    _check_trial_index(schedule, index)
+    trials = schedule.trials
+    return replace(schedule, trials=trials[:index] + (trial,) + trials[index + 1 :])
+
+
+def schedule_total_duration_s(schedule: ExperimentSchedule) -> float:
+    """Finite step durations over all trials; rest is excluded."""
+    return sum((total_duration_s(trial) for trial in schedule.trials), 0.0)
+
+
+def schedule_total_rest_s(schedule: ExperimentSchedule) -> float:
+    """Finite real rest times over all trials (bool excluded)."""
+    return sum((t.rest_s for t in schedule.trials if _is_finite_real(t.rest_s)), 0.0)
+
+
+def schedule_step_count(schedule: ExperimentSchedule) -> int:
+    return sum(len(trial.steps) for trial in schedule.trials)
 
 
 class ScheduleLockedError(RuntimeError):
@@ -175,33 +207,47 @@ class ScheduleEditor:
             raise ScheduleLockedError()
         self._schedule = builder(self._schedule)
 
-    def add_step(self, metadata: LibraryMetadata) -> int:
+    def _edit_trial(self, trial: int, fn: Callable[[Trial], Trial]) -> None:
+        """Apply ``fn`` to one trial; the lock is checked before the index (D-15)."""
+
+        def build(schedule: ExperimentSchedule) -> ExperimentSchedule:
+            _check_trial_index(schedule, trial)
+            return _replace_trial(schedule, trial, fn(schedule.trials[trial]))
+
+        self._apply(build)
+
+    def add_trial(self) -> int:
+        self._apply(lambda s: add_trial(s, Trial()))
+        return len(self._schedule.trials) - 1
+
+    def add_step(self, trial: int, metadata: LibraryMetadata) -> int:
         if self._locked:
             raise ScheduleLockedError()
         if metadata is None:
             raise ValueError("a valid library is required to add a step")
-        self._apply(lambda s: add_step(s, new_step(metadata)))
-        return len(self._schedule.steps) - 1
+        self._edit_trial(trial, lambda t: add_step(t, new_step(metadata)))
+        return len(self._schedule.trials[trial].steps) - 1
 
-    def delete_step(self, index: int) -> None:
-        self._apply(lambda s: delete_step(s, index))
+    def delete_step(self, trial: int, index: int) -> None:
+        self._edit_trial(trial, lambda t: delete_step(t, index))
 
-    def duplicate_step(self, index: int) -> int:
-        self._apply(lambda s: duplicate_step(s, index))
+    def duplicate_step(self, trial: int, index: int) -> int:
+        self._edit_trial(trial, lambda t: duplicate_step(t, index))
         return index + 1
 
-    def move_step(self, index: int, delta: int) -> int:
-        self._apply(lambda s: move_step(s, index, delta))
+    def move_step(self, trial: int, index: int, delta: int) -> int:
+        self._edit_trial(trial, lambda t: move_step(t, index, delta))
         return index + delta
 
-    def set_duration(self, index: int, duration_s: float) -> None:
-        self._apply(lambda s: set_duration(s, index, duration_s))
+    def set_duration(self, trial: int, index: int, duration_s: float) -> None:
+        self._edit_trial(trial, lambda t: set_duration(t, index, duration_s))
 
-    def set_profile(self, index: int, variable: str, profile: str | None) -> None:
-        self._apply(lambda s: set_profile(s, index, variable, profile))
+    def set_profile(self, trial: int, index: int, variable: str, profile: str | None) -> None:
+        self._edit_trial(trial, lambda t: set_profile(t, index, variable, profile))
 
 
 ISSUE_NO_LIBRARY = "no_library"
+ISSUE_NO_TRIALS = "no_trials"
 ISSUE_NO_STEPS = "no_steps"
 ISSUE_BAD_DURATION = "bad_duration"
 ISSUE_NON_INTEGRAL_DURATION = "non_integral_duration"
@@ -327,9 +373,12 @@ def validate_schedule(
     """Collect every issue; never mutates or repairs the schedule."""
     if metadata is None:
         return (ScheduleIssue(ISSUE_NO_LIBRARY, "no valid library is loaded"),)
-    if not schedule.steps:
-        return (ScheduleIssue(ISSUE_NO_STEPS, "add at least one step"),)
-    return tuple(_step_issues(schedule.steps, metadata, None))
+    if not schedule.trials:
+        return (ScheduleIssue(ISSUE_NO_TRIALS, "add at least one trial"),)
+    issues: list[ScheduleIssue] = []
+    for number, trial in enumerate(schedule.trials, start=1):
+        issues.extend(validate_trial(trial, metadata, number))
+    return tuple(issues)
 
 
 def validate_trial(

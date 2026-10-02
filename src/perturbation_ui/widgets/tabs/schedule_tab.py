@@ -9,6 +9,14 @@ same editor and never resets it, deliberately unlike the Perturbations tab
 model enforces the lock and the tab presents it. Widgets never import the
 concrete mock backend or the Perturbations selection model; data comes only
 through ``BackendInterface.get_library_metadata``.
+
+SCHED-08 (D-21..D-24, D-26): the schedule is an ordered list of trials. The tab
+renders it as an accordion of trial headers (``ScheduleTrialList``); ONE shared
+step section (toolbar + table, ``scheduleTrialBody``) is re-parented under the
+expanded trial and the table model is re-targeted to that trial (T-01/T-02).
+The schedule starts with zero trials and nothing is ever auto-created (T-05).
+Rest editing, Duplicate/Delete/Move Trial, trial-level lock presentation, tab
+order and scrolling arrive in later plans (03.1-11..13).
 """
 
 from __future__ import annotations
@@ -24,7 +32,13 @@ from PySide6.QtWidgets import (
 )
 
 from perturbation_ui.backend.interface import BackendInterface
-from perturbation_ui.backend.schedule import ScheduleEditor, total_duration_s
+from perturbation_ui.backend.schedule import (
+    ScheduleEditor,
+    schedule_step_count,
+    schedule_total_duration_s,
+    schedule_total_rest_s,
+    total_duration_s,
+)
 from perturbation_ui.widgets.tabs.schedule_feedback import (
     FEEDBACK_STYLESHEET,
     SEMANTICS_NOTE,
@@ -32,7 +46,7 @@ from perturbation_ui.widgets.tabs.schedule_feedback import (
     ScheduleIssuePanel,
     ScheduleLockedChip,
     ScheduleValidationChip,
-    format_kept_steps,
+    format_kept_trials,
     format_timing_note,
 )
 from perturbation_ui.widgets.tabs.schedule_table import (
@@ -41,6 +55,12 @@ from perturbation_ui.widgets.tabs.schedule_table import (
     TABLE_STYLESHEET,
     ScheduleTableModel,
     ScheduleTableView,
+    format_duration_text,
+)
+from perturbation_ui.widgets.tabs.schedule_trials import (
+    TRIAL_STYLESHEET,
+    ScheduleTrialList,
+    TrialView,
 )
 from perturbation_ui.widgets.tabs.setup_tab import STATUS_INVALID, STATUS_VALID
 
@@ -49,33 +69,41 @@ EMPTY_HEADING_INVALID = "Library Invalid"
 EMPTY_BODY = "Load a valid perturbation library in the Setup tab to build a schedule."
 NO_STEPS_HEADING = "No steps yet"
 NO_STEPS_BODY = (
-    "Click Add Step to build the schedule. "
+    "Click Add Step to build this trial. "
     "Each step sets a duration and a perturbation profile for every variable."
+)
+NO_TRIALS_HEADING = "No trials yet"
+NO_TRIALS_BODY = (
+    "Click Add Trial to start the schedule. "
+    "Each trial is a list of steps with a rest time before it starts."
 )
 LOCKED_NOTE = "The schedule is locked while an experiment is running and cannot be edited."
 
+ADD_TRIAL_TEXT = "Add Trial"
+ADD_TRIAL_TOOLTIP = "Add an empty trial at the end of the schedule"
 ADD_TEXT = "Add Step"
 DUPLICATE_TEXT = "Duplicate Step"
 DELETE_TEXT = "Delete Step"
 MOVE_UP_TEXT = "Move Step Up"
 MOVE_DOWN_TEXT = "Move Step Down"
 ADD_TOOLTIP = (
-    "Add a step at the end of the schedule. New steps start with every variable set to None."
+    "Add a step at the end of this trial. New steps start with every variable set to None."
 )
 DUPLICATE_TOOLTIP = "Insert a copy of the selected step right after it"
-DELETE_TOOLTIP = "Remove the selected step from the schedule"
-MOVE_UP_TOOLTIP = "Move the selected step earlier in the schedule"
-MOVE_DOWN_TOOLTIP = "Move the selected step later in the schedule"
+DELETE_TOOLTIP = "Remove the selected step from this trial"
+MOVE_UP_TOOLTIP = "Move the selected step earlier in this trial"
+MOVE_DOWN_TOOLTIP = "Move the selected step later in this trial"
 
 _TOOLBAR_STYLESHEET = """
 QPushButton#addStepButton { background: #2f6fed; color: #ffffff; border: 1px solid #2f6fed; border-radius: 3px; }
 QPushButton#addStepButton:disabled { background: #e8e8e8; color: #8a8a8a; border: 1px solid #c8c8c8; }
 QPushButton#duplicateStepButton, QPushButton#deleteStepButton, QPushButton#moveStepUpButton, QPushButton#moveStepDownButton, QPushButton#addStepButton { min-height: 32px; padding: 4px 12px; font-size: 12px; font-weight: 600; }
+QPushButton#addTrialButton, QPushButton#duplicateTrialButton, QPushButton#deleteTrialButton, QPushButton#moveTrialUpButton, QPushButton#moveTrialDownButton { min-height: 32px; padding: 4px 12px; font-size: 12px; font-weight: 600; }
 QLabel#scheduleLockedNote { background: #e8e8e8; border: 1px solid #c8c8c8; border-radius: 3px; padding: 8px 16px; color: #1a1a1a; }
-QLabel#scheduleSemanticsNote, QLabel#scheduleEmptyBody, QLabel#scheduleEmptyKeptSteps, QLabel#scheduleNoStepsBody { color: #5c5c5c; }
-QLabel#scheduleEmptyHeading, QLabel#scheduleNoStepsHeading { font-size: 14px; font-weight: 600; }
+QLabel#scheduleSemanticsNote, QLabel#scheduleEmptyBody, QLabel#scheduleEmptyKeptSteps, QLabel#scheduleNoStepsBody, QLabel#scheduleNoTrialsBody { color: #5c5c5c; }
+QLabel#scheduleEmptyHeading, QLabel#scheduleNoStepsHeading, QLabel#scheduleNoTrialsHeading { font-size: 14px; font-weight: 600; }
 """
-_TAB_STYLESHEET = _TOOLBAR_STYLESHEET + TABLE_STYLESHEET + FEEDBACK_STYLESHEET
+_TAB_STYLESHEET = _TOOLBAR_STYLESHEET + TABLE_STYLESHEET + FEEDBACK_STYLESHEET + TRIAL_STYLESHEET
 
 
 def _plain_label(text: str, name: str, *, wrap: bool = False) -> QLabel:
@@ -113,7 +141,7 @@ def _message_page(name: str, heading: QLabel, *bodies: QLabel) -> QWidget:
 
 
 class ScheduleTab(QWidget):
-    """Schedule: toolbar, step table, validation feedback and footer."""
+    """Schedule: trial toolbar, trial accordion with one shared step section, feedback."""
 
     locked_changed = Signal(bool)
 
@@ -157,6 +185,33 @@ class ScheduleTab(QWidget):
         content.setContentsMargins(0, 0, 0, 0)
         content.setSpacing(16)
 
+        trial_toolbar = QWidget()
+        trial_toolbar.setObjectName("scheduleTrialToolbar")
+        trial_bar = QHBoxLayout(trial_toolbar)
+        trial_bar.setContentsMargins(0, 0, 0, 0)
+        trial_bar.setSpacing(8)
+        self._add_trial_button = self._make_button(
+            trial_bar, "addTrialButton", ADD_TRIAL_TEXT, ADD_TRIAL_TOOLTIP
+        )
+        trial_bar.addStretch(1)
+        trial_bar.addSpacing(16)
+        self._locked_chip = ScheduleLockedChip()
+        self._chip = ScheduleValidationChip()
+        trial_bar.addWidget(self._locked_chip)
+        trial_bar.addWidget(self._chip)
+        content.addWidget(trial_toolbar)
+
+        self._locked_note = _plain_label(LOCKED_NOTE, "scheduleLockedNote", wrap=True)
+        self._locked_note.setVisible(False)
+        content.addWidget(self._locked_note)
+
+        # The one shared step section, hosted under the expanded trial (T-02).
+        self._body = QWidget()
+        self._body.setObjectName("scheduleTrialBody")
+        body_layout = QVBoxLayout(self._body)
+        body_layout.setContentsMargins(16, 8, 0, 8)
+        body_layout.setSpacing(8)
+
         toolbar = QWidget()
         toolbar.setObjectName("scheduleToolbar")
         bar = QHBoxLayout(toolbar)
@@ -176,6 +231,7 @@ class ScheduleTab(QWidget):
             bar, "moveStepDownButton", MOVE_DOWN_TEXT, MOVE_DOWN_TOOLTIP
         )
         self._button_tooltips = (
+            (self._add_trial_button, ADD_TRIAL_TOOLTIP),
             (self._add_button, ADD_TOOLTIP),
             (self._duplicate_button, DUPLICATE_TOOLTIP),
             (self._delete_button, DELETE_TOOLTIP),
@@ -183,21 +239,7 @@ class ScheduleTab(QWidget):
             (self._move_down_button, MOVE_DOWN_TOOLTIP),
         )
         bar.addStretch(1)
-        bar.addSpacing(16)
-        self._locked_chip = ScheduleLockedChip()
-        self._chip = ScheduleValidationChip()
-        bar.addWidget(self._locked_chip)
-        bar.addWidget(self._chip)
-        content.addWidget(toolbar)
-
-        self._locked_note = _plain_label(LOCKED_NOTE, "scheduleLockedNote", wrap=True)
-        self._locked_note.setVisible(False)
-        content.addWidget(self._locked_note)
-
-        table_group = QVBoxLayout()
-        table_group.setSpacing(8)
-        self._semantics_note = _plain_label(SEMANTICS_NOTE, "scheduleSemanticsNote", wrap=True)
-        table_group.addWidget(self._semantics_note)
+        body_layout.addWidget(toolbar)
 
         self._view = ScheduleTableView()
         self._view.setModel(self._model)
@@ -206,6 +248,7 @@ class ScheduleTab(QWidget):
             _plain_label(NO_STEPS_HEADING, "scheduleNoStepsHeading"),
             _plain_label(NO_STEPS_BODY, "scheduleNoStepsBody", wrap=True),
         )
+        self._no_steps_page.setFixedHeight(160)
         table_container = QWidget()
         table_container.setObjectName("scheduleTableStackContainer")
         self._table_stack = QStackedLayout(table_container)
@@ -213,8 +256,29 @@ class ScheduleTab(QWidget):
         self._table_stack.setContentsMargins(0, 0, 0, 0)
         self._table_stack.addWidget(self._view)
         self._table_stack.addWidget(self._no_steps_page)
-        table_group.addWidget(table_container, 1)
-        content.addLayout(table_group, 1)
+        body_layout.addWidget(table_container)
+
+        trial_group = QVBoxLayout()
+        trial_group.setSpacing(8)
+        self._semantics_note = _plain_label(SEMANTICS_NOTE, "scheduleSemanticsNote", wrap=True)
+        trial_group.addWidget(self._semantics_note)
+
+        self._no_trials_page = _message_page(
+            "scheduleNoTrialsPage",
+            _plain_label(NO_TRIALS_HEADING, "scheduleNoTrialsHeading"),
+            _plain_label(NO_TRIALS_BODY, "scheduleNoTrialsBody", wrap=True),
+        )
+        self._trial_list = ScheduleTrialList()
+        self._trial_list.set_body(self._body)
+        trial_container = QWidget()
+        trial_container.setObjectName("scheduleTrialStackContainer")
+        self._trial_stack = QStackedLayout(trial_container)
+        self._trial_stack.setObjectName("scheduleTrialStack")
+        self._trial_stack.setContentsMargins(0, 0, 0, 0)
+        self._trial_stack.addWidget(self._no_trials_page)
+        self._trial_stack.addWidget(self._trial_list)
+        trial_group.addWidget(trial_container, 1)
+        content.addLayout(trial_group, 1)
 
         self._issue_panel = ScheduleIssuePanel()
         self._footer = ScheduleFooter()
@@ -224,6 +288,8 @@ class ScheduleTab(QWidget):
         self._stack.addWidget(self._empty_page)
         self._stack.addWidget(self._content)
 
+        self._add_trial_button.clicked.connect(self._on_add_trial)
+        self._trial_list.toggle_requested.connect(self._on_toggle)
         self._add_button.clicked.connect(self._on_add)
         self._duplicate_button.clicked.connect(self._on_duplicate)
         self._delete_button.clicked.connect(self._on_delete)
@@ -252,6 +318,14 @@ class ScheduleTab(QWidget):
     def table_view(self) -> ScheduleTableView:
         return self._view
 
+    @property
+    def trial_list(self) -> ScheduleTrialList:
+        return self._trial_list
+
+    def expanded_trial(self) -> int | None:
+        """0-based index of the expanded trial, or None when all are collapsed."""
+        return self._model.trial_index
+
     def is_valid(self) -> bool:
         return self._model.issues == ()
 
@@ -267,8 +341,8 @@ class ScheduleTab(QWidget):
             self._empty_heading.setText(
                 EMPTY_HEADING_INVALID if status == STATUS_INVALID else EMPTY_HEADING_NOT_LOADED
             )
-            count = len(self._editor.schedule.steps)
-            self._kept_steps.setText(format_kept_steps(count) if count else "")
+            count = len(self._editor.schedule.trials)
+            self._kept_steps.setText(format_kept_trials(count) if count else "")
             self._kept_steps.setVisible(count > 0)
             self._stack.setCurrentWidget(self._empty_page)
         else:
@@ -300,8 +374,27 @@ class ScheduleTab(QWidget):
         bar.addWidget(button)
         return button
 
-    def _on_add(self) -> None:
+    def _on_add_trial(self) -> None:
         if self._model.metadata is None or self._editor.locked:
+            return
+        self._model.add_trial()
+        self._add_button.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def _on_toggle(self, index: int) -> None:
+        """Expand a trial, or collapse all when it is already expanded (viewing only)."""
+        if index == self._model.trial_index:
+            self._model.set_trial(None)
+            return
+        self._model.set_trial(index)
+        if self._model.rowCount():
+            self._view.select_row(0)
+
+    def _on_add(self) -> None:
+        if (
+            self._model.metadata is None
+            or self._editor.locked
+            or self._model.trial_index is None
+        ):
             return
         row = self._model.add_step()
         self._view.select_row(row)
@@ -329,17 +422,37 @@ class ScheduleTab(QWidget):
         self._chip.set_valid(not issues)
         self._issue_panel.set_issues(issues)
         schedule = self._editor.schedule
-        self._footer.set_summary(len(schedule.steps), total_duration_s(schedule))
+        self._footer.set_summary(
+            len(schedule.trials),
+            schedule_step_count(schedule),
+            schedule_total_duration_s(schedule),
+            schedule_total_rest_s(schedule),
+        )
+        self._trial_stack.setCurrentWidget(
+            self._trial_list if schedule.trials else self._no_trials_page
+        )
+        views = [
+            TrialView(
+                len(trial.steps),
+                total_duration_s(trial),
+                format_duration_text(trial.rest_s),
+                not self._model.trial_issues(i),
+            )
+            for i, trial in enumerate(schedule.trials)
+        ]
+        self._trial_list.set_trials(views, self._model.trial_index)
         self._table_stack.setCurrentWidget(
-            self._view if schedule.steps else self._no_steps_page
+            self._view if self._model.rowCount() else self._no_steps_page
         )
         self._update_actions()
 
     def _update_actions(self) -> None:
         editable = self._model.metadata is not None and not self._editor.locked
+        trial_open = self._model.trial_index is not None
         row = self._view.selected_row()
-        selected = editable and row is not None
-        self._add_button.setEnabled(editable)
+        selected = editable and trial_open and row is not None
+        self._add_trial_button.setEnabled(editable)
+        self._add_button.setEnabled(editable and trial_open)
         self._duplicate_button.setEnabled(selected)
         self._delete_button.setEnabled(selected)
         self._move_up_button.setEnabled(selected and row > 0)
@@ -348,6 +461,8 @@ class ScheduleTab(QWidget):
 
 __all__ = [
     "ADD_TOOLTIP",
+    "ADD_TRIAL_TEXT",
+    "ADD_TRIAL_TOOLTIP",
     "DELETE_TOOLTIP",
     "DUPLICATE_TOOLTIP",
     "EMPTY_BODY",
@@ -359,5 +474,7 @@ __all__ = [
     "MOVE_UP_TOOLTIP",
     "NO_STEPS_BODY",
     "NO_STEPS_HEADING",
+    "NO_TRIALS_BODY",
+    "NO_TRIALS_HEADING",
     "ScheduleTab",
 ]

@@ -2,7 +2,9 @@
 
 D-13: the issue panel lists every validation issue, specific and in order.
 D-16: SEMANTICS_NOTE states how a step plays profiles shorter/longer than it.
-D-14: format_kept_steps is the empty-state copy for a kept schedule.
+D-14: format_kept_trials is the empty-state copy for a kept schedule.
+D-24 / SCHED-08: the footer reports trials, steps, step time and rest time
+separately; REST_HINT is the rest-time entry hint.
 D-15: ScheduleLockedChip marks the locked presentation.
 Archive-controlled names can appear in issue text, so every label uses
 Qt.TextFormat.PlainText (no rich-text auto-detection).
@@ -28,7 +30,7 @@ from perturbation_ui.backend.schedule import ScheduleIssue
 
 ISSUE_PREFIX = "✕ "
 ISSUE_HEADING = "Schedule Invalid"
-ISSUE_NEXT = "Fix the marked steps. The app never changes a schedule automatically."
+ISSUE_NEXT = "Fix the marked trials and steps. The app never changes a schedule automatically."
 CHIP_VALID = "VALID"
 CHIP_INVALID = "INVALID"
 CHIP_LOCKED = "LOCKED"
@@ -38,6 +40,7 @@ SEMANTICS_NOTE = (
     "A variable set to None stays at zero."
 )
 DURATION_HINT = "Enter the duration as a number of seconds, for example 2.0."
+REST_HINT = "Enter the rest time as a number of seconds, for example 2.0."
 
 FEEDBACK_STYLESHEET = """
 QLabel#scheduleValidationChip { min-height: 24px; padding: 4px 8px; border-radius: 3px; font-size: 14px; font-weight: 600; }
@@ -59,22 +62,27 @@ def format_issue_lines(issues: Sequence[ScheduleIssue]) -> str:
     return "\n".join(ISSUE_PREFIX + i.format_line() for i in issues)
 
 
-def format_summary(step_count: int, total_s: float) -> str:
-    noun = "step" if step_count == 1 else "steps"
-    return f"{step_count} {noun} · Total duration {format_duration(total_s)}"
+def format_summary(trial_count: int, step_count: int, total_s: float, rest_s: float) -> str:
+    trials = "trial" if trial_count == 1 else "trials"
+    steps = "step" if step_count == 1 else "steps"
+    return (
+        f"{trial_count} {trials} · {step_count} {steps} · "
+        f"Total duration {format_duration(total_s)} · Total rest {format_duration(rest_s)}"
+    )
 
 
-def format_kept_steps(n: int) -> str:
+def format_kept_trials(n: int) -> str:
     if n == 1:
-        return "Your 1 step is kept and will be checked against the next library you load."
-    return f"Your {n} steps are kept and will be checked against the next library you load."
+        return "Your 1 trial is kept and will be checked against the next library you load."
+    return f"Your {n} trials are kept and will be checked against the next library you load."
 
 
 def format_timing_note(metadata: LibraryMetadata) -> str:
     rate = metadata.sample_rate_hz
     return (
         f"Waveforms in this library are {format_duration(metadata.duration_s)} long "
-        f"at {format_rate(rate)}. Step durations must be a multiple of {1 / rate:g} s."
+        f"at {format_rate(rate)}. Step durations and rest times must be a multiple "
+        f"of {1 / rate:g} s."
     )
 
 
@@ -160,14 +168,17 @@ class ScheduleFooter(QWidget):
         self._hint = _plain_label(DURATION_HINT, "scheduleHint")
         self._hint.setWordWrap(True)
         self._hint.setVisible(False)
-        self._summary = _plain_label(format_summary(0, 0.0), "scheduleSummary")
+        self._summary = _plain_label(format_summary(0, 0, 0.0, 0.0), "scheduleSummary")
         layout.addWidget(self._hint, 1)
         layout.addWidget(self._summary)
 
-    def set_summary(self, step_count: int, total_s: float) -> None:
-        self._summary.setText(format_summary(step_count, total_s))
+    def set_summary(
+        self, trial_count: int, step_count: int, total_s: float, rest_s: float
+    ) -> None:
+        self._summary.setText(format_summary(trial_count, step_count, total_s, rest_s))
 
-    def show_hint(self) -> None:
+    def show_hint(self, text: str = DURATION_HINT) -> None:
+        self._hint.setText(text)
         self._hint.setVisible(True)
 
     def clear_hint(self) -> None:
