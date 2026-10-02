@@ -45,7 +45,7 @@ Requirements for the initial milestone (mock-data-only researcher UI). Each maps
 
 ### Experiment Schedule
 
-Terminology: **Perturbation Configuration** = one selection (None or a profile) for every variable; **Schedule Step** = one configuration + a duration; **Experiment Schedule / Protocol** = an ordered list of steps. A quick test is simply a short schedule — there is no separate quick-test mode.
+Terminology: **Perturbation Configuration** = one selection (None or a profile) for every variable; **Schedule Step** = one configuration + a duration; **Trial** = an ordered list of steps plus a rest time (the countdown before it starts), run and recorded as one unit; **Experiment Schedule / Protocol** = an ordered list of trials. A quick test is simply a one-trial, one-step schedule — there is no separate quick-test mode. (Trial level added 2026-10-02 at the 03.1-07 human checkpoint.)
 
 - [x] **SCHED-01**: Researcher can build an ordered Experiment Schedule on the spot in a Schedule tab; each step has a duration (seconds) and, for every discovered variable, None or one of that variable's profiles (new steps default to None everywhere). No schedule save/load files.
 - [x] **SCHED-02**: Researcher can Add, Delete, Duplicate, Move Up and Move Down steps, and edit a step's duration and each variable's profile; no randomization, blocks, repeats or trial generation
@@ -54,6 +54,8 @@ Terminology: **Perturbation Configuration** = one selection (None or a profile) 
 - [x] **SCHED-05**: When the loaded library changes (or becomes invalid/unloaded), the schedule is re-validated: steps are kept and unresolved profile references are flagged INVALID, never silently reset
 - [x] **SCHED-06**: The schedule model is Qt-free and separate from the UI (UI holds and replaces an immutable schedule; widgets never store selections)
 - [ ] **SCHED-07**: One Schedule Executor runs every schedule — a 1-step quick check and a 50-step protocol use the same validation, compilation, execution and safety pipeline (no separate quick-test executor)
+- [ ] **SCHED-08**: The Schedule tab holds an ordered list of trials; each trial is a collapsible section containing its own step table (all SCHED-01..06 behaviour per trial) and its own rest time (seconds; counted down after arming, before that trial starts). Researcher can Add, Delete, Duplicate, Move Up and Move Down trials and edit each trial's rest time. Each trial shows its own VALID/INVALID state; the schedule is valid only if every trial is valid. Library changes re-validate every trial and never reset any of them
+- [ ] **SCHED-09**: Trials execute one at a time: the researcher arms before every trial; once armed, that trial's rest countdown runs and the trial then starts automatically; each trial has its own recording; the status banner's trial number counts trials
 
 ### Setup
 
@@ -134,6 +136,8 @@ Which phases cover which requirements.
 | SCHED-05 | Phase 3.1 | Complete |
 | SCHED-06 | Phase 3.1 | Complete |
 | SCHED-07 | Phase 5 | Pending |
+| SCHED-08 | Phase 3.1 | Pending |
+| SCHED-09 | Phase 5 | Pending |
 | STATE-01 | Phase 5 | Pending |
 | STATE-02 | Phase 5 | Pending |
 | STATE-03 | Phase 5 | Pending |
@@ -142,10 +146,10 @@ Which phases cover which requirements.
 | STATE-06 | Phase 5 | Pending |
 
 **Coverage:**
-- v1 requirements: 33 total
-- Mapped to phases: 33
+- v1 requirements: 35 total
+- Mapped to phases: 35
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-09-24*
-*Last updated: 2026-10-02 after adding the Experiment Schedule (SCHED-01..07, PERT-07; PERT-06/STATE-02/STATE-05/UISH-01 revised)*
+*Last updated: 2026-10-02 after adding the trial level (SCHED-08, SCHED-09) at the 03.1-07 human checkpoint*

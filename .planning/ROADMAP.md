@@ -21,7 +21,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 | 1 | Desktop Shell & Persistent Status Bar | 3/4 | Complete    | 2026-09-25 |
 | 2 | Setup Tab — Library Loading & Validation | 7/7 | Complete   | 2026-10-01 |
 | 3 | Perturbation Selection, Extraction & Preview | 7/7 | Complete   | 2026-10-02 |
-| 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 6/7 | In Progress|  |
+| 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 7/7 | Gaps found (trial level, SCHED-08) |  |
 | 4 | Schedule Compilation → Prepared Execution Plan | Compile a valid schedule into an immutable execution plan | PERT-06 | 3 |
 | 5 | Experiment State Machine, Schedule Executor & Safety Gating | Run the compiled schedule through one mock Schedule Executor across IDLE→READY→ARMED→RUNNING→COMPLETE (+ ABORTED/ERROR), with safety gates | STATE-01..06, SCHED-07 | 5 |
 
@@ -147,7 +147,7 @@ Plans:
 4. When the library changes, the schedule is re-validated: steps are kept and unresolved profile references are flagged INVALID, never silently reset to None.
 5. The Perturbations tab is a library browser/previewer only; its selections never feed execution.
 
-**Plans:** 6/7 plans executed
+**Plans:** 7/7 plans complete
 
 Plans:
 **Wave 1** *(plans run in parallel — no shared files)*
@@ -170,7 +170,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 03.1-07-PLAN.md — Sample-library end-to-end evidence (incl. incompatible variant) + human verification against 03.1-UI-SPEC
+- [x] 03.1-07-PLAN.md — Sample-library end-to-end evidence (incl. incompatible variant) + human verification against 03.1-UI-SPEC
 
 ### Phase 4: Schedule Compilation → Prepared Execution Plan
 

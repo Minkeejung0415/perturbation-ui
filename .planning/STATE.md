@@ -26,8 +26,8 @@ See: .planning/PROJECT.md (updated 2026-09-24)
 ## Current Position
 
 Phase: 03.1 (experiment-schedule-schedule-tab) — EXECUTING
-Plan: 6 of 7 complete (03.1-01..06); next 03.1-07 (human-verify, non-autonomous)
-Status: Ready to execute
+Plan: 7 of 7 complete (03.1-01..07); human checkpoint returned a design gap (trial level, SCHED-08)
+Status: Gaps found — awaiting /gsd-plan-phase 03.1 --gaps
 Last activity: 2026-10-02
 
 ## Roadmap Status
@@ -83,12 +83,14 @@ Last activity: 2026-10-02
 - [Phase 03.1]: Plan 03.1-05: ScheduleTab reuses one ScheduleEditor for its lifetime; library changes re-validate, never reset (D-14)
 - [Phase 03.1]: Plan 03.1-05: every Schedule toolbar action requires a valid library and no lock; an editor injected already locked is presented locked
 - [Phase 03.1]: Plan 03.1-06: one Setup library_changed signal drives both Perturbations (reset, D-09) and Schedule (re-validate, never reset, D-14); six tabs in D-06 order
+- [Phase 03.1]: 03.1-07 human checkpoint: Schedule becomes an ordered list of Trials (collapsible sections, each with the existing step table and a per-trial rest time); folded into 03.1 as gap closure (SCHED-08, D-21..D-26)
+- [Phase 03.1]: Execution recorded for Phase 4/5 (SCHED-09): arm before every trial, then the trial's rest countdown, then auto-start; one recording per trial
 
 ## Session
 
-**Stopped at:** Completed 03.1-06-PLAN.md
+**Stopped at:** Completed 03.1-07-PLAN.md (checkpoint returned gap GAP-1: trial level)
 **Resume file:** None
-**Next step:** Execute Plan 03.1-07 (human-verify checkpoint)
+**Next step:** /gsd-plan-phase 03.1 --gaps (trial level), then /gsd-execute-phase 03.1 --gaps-only and a repeat of the 03.1-07 manual checklist
 
 ## Notes
 
