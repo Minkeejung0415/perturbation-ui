@@ -14,6 +14,10 @@ variable to None (D-05). Nothing is ever repaired, rounded, clamped or reset
 (D-13, D-14): invalid values are stored as given and reported by
 ``validate_schedule``.
 
+A Trial is an ordered list of Schedule Steps plus a rest time, run and recorded
+as one unit (D-21); rest is the countdown before the trial starts once armed and
+is never compiled into waveforms (D-25, Phase 5).
+
 Execution rule recorded for the later compiler (D-16, not implemented here): a
 selected profile plays once from its start, zero-padded if the step is longer
 than the profile and truncated if shorter; None contributes zeros. Step
@@ -26,9 +30,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 from perturbation_ui.backend.library.limits import SAMPLE_COUNT_REL_TOL
 from perturbation_ui.backend.preview import format_duration, format_rate
@@ -58,6 +62,23 @@ class ExperimentSchedule:
         object.__setattr__(self, "steps", tuple(self.steps))
 
 
+@dataclass(frozen=True)
+class Trial:
+    """An ordered tuple of Schedule Steps plus a rest time in seconds (D-21).
+
+    ``rest_s`` is stored exactly as given; validation reports, never repairs.
+    """
+
+    steps: tuple[ScheduleStep, ...] = ()
+    rest_s: float = 0.0
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "steps", tuple(self.steps))
+
+
+_Steps = TypeVar("_Steps", ExperimentSchedule, Trial)
+
+
 def new_step(metadata: LibraryMetadata) -> ScheduleStep:
     """A step with the library duration and every library variable set to None."""
     return ScheduleStep(
@@ -65,27 +86,27 @@ def new_step(metadata: LibraryMetadata) -> ScheduleStep:
     )
 
 
-def _check_index(schedule: ExperimentSchedule, index: int) -> None:
+def _check_index(schedule: ExperimentSchedule | Trial, index: int) -> None:
     if index < 0 or index >= len(schedule.steps):
         raise IndexError(f"step index {index} is out of range")
 
 
-def add_step(schedule: ExperimentSchedule, step: ScheduleStep) -> ExperimentSchedule:
-    return ExperimentSchedule(schedule.steps + (step,))
+def add_step(schedule: _Steps, step: ScheduleStep) -> _Steps:
+    return replace(schedule, steps=schedule.steps + (step,))
 
 
-def delete_step(schedule: ExperimentSchedule, index: int) -> ExperimentSchedule:
+def delete_step(schedule: _Steps, index: int) -> _Steps:
     _check_index(schedule, index)
-    return ExperimentSchedule(schedule.steps[:index] + schedule.steps[index + 1 :])
+    return replace(schedule, steps=schedule.steps[:index] + schedule.steps[index + 1 :])
 
 
-def duplicate_step(schedule: ExperimentSchedule, index: int) -> ExperimentSchedule:
+def duplicate_step(schedule: _Steps, index: int) -> _Steps:
     _check_index(schedule, index)
     steps = schedule.steps
-    return ExperimentSchedule(steps[: index + 1] + (steps[index],) + steps[index + 1 :])
+    return replace(schedule, steps=steps[: index + 1] + (steps[index],) + steps[index + 1 :])
 
 
-def move_step(schedule: ExperimentSchedule, index: int, delta: int) -> ExperimentSchedule:
+def move_step(schedule: _Steps, index: int, delta: int) -> _Steps:
     if delta not in (-1, 1):
         raise ValueError("delta must be -1 or +1")
     _check_index(schedule, index)
@@ -93,30 +114,28 @@ def move_step(schedule: ExperimentSchedule, index: int, delta: int) -> Experimen
     _check_index(schedule, target)
     steps = list(schedule.steps)
     steps[index], steps[target] = steps[target], steps[index]
-    return ExperimentSchedule(tuple(steps))
+    return replace(schedule, steps=tuple(steps))
 
 
-def set_duration(schedule: ExperimentSchedule, index: int, duration_s: float) -> ExperimentSchedule:
+def set_duration(schedule: _Steps, index: int, duration_s: float) -> _Steps:
     """Store the duration exactly as given (D-12)."""
     _check_index(schedule, index)
     old = schedule.steps[index]
     new = ScheduleStep(duration_s, old.perturbations)
-    return ExperimentSchedule(schedule.steps[:index] + (new,) + schedule.steps[index + 1 :])
+    return replace(schedule, steps=schedule.steps[:index] + (new,) + schedule.steps[index + 1 :])
 
 
-def set_profile(
-    schedule: ExperimentSchedule, index: int, variable: str, profile: str | None
-) -> ExperimentSchedule:
+def set_profile(schedule: _Steps, index: int, variable: str, profile: str | None) -> _Steps:
     """Change one variable's profile only; no library check (D-14)."""
     _check_index(schedule, index)
     old = schedule.steps[index]
     perturbations = dict(old.perturbations)
     perturbations[variable] = profile
     new = ScheduleStep(old.duration_s, perturbations)
-    return ExperimentSchedule(schedule.steps[:index] + (new,) + schedule.steps[index + 1 :])
+    return replace(schedule, steps=schedule.steps[:index] + (new,) + schedule.steps[index + 1 :])
 
 
-def total_duration_s(schedule: ExperimentSchedule) -> float:
+def total_duration_s(schedule: ExperimentSchedule | Trial) -> float:
     """Sum of durations that are finite real numbers (bool excluded)."""
     total = 0.0
     for step in schedule.steps:
@@ -186,6 +205,8 @@ ISSUE_NO_LIBRARY = "no_library"
 ISSUE_NO_STEPS = "no_steps"
 ISSUE_BAD_DURATION = "bad_duration"
 ISSUE_NON_INTEGRAL_DURATION = "non_integral_duration"
+ISSUE_BAD_REST = "bad_rest"
+ISSUE_NON_INTEGRAL_REST = "non_integral_rest"
 ISSUE_MISSING_VARIABLE = "missing_variable"
 ISSUE_UNKNOWN_PROFILE = "unknown_profile"
 ISSUE_UNKNOWN_VARIABLE = "unknown_variable"
@@ -198,49 +219,77 @@ class ScheduleIssue:
     step: int | None = None
     variable: str | None = None
     profile: str | None = None
+    trial: int | None = None
 
     def format_line(self) -> str:
+        prefix = f"Trial {self.trial} / " if self.trial is not None else ""
         if self.step is None:
-            return f"Schedule: {self.message}"
+            if self.trial is None:
+                return f"Schedule: {self.message}"
+            return f"Trial {self.trial}: {self.message}"
         if self.variable is None:
-            return f"Step {self.step}: {self.message}"
-        return f"Step {self.step} / {self.variable}: {self.message}"
+            return f"{prefix}Step {self.step}: {self.message}"
+        return f"{prefix}Step {self.step} / {self.variable}: {self.message}"
 
 
-def _duration_issue(d: object, rate: float, n: int) -> ScheduleIssue | None:
-    if isinstance(d, bool) or not isinstance(d, (int, float)) or not math.isfinite(d):
-        return ScheduleIssue(ISSUE_BAD_DURATION, "duration must be a finite number", step=n)
-    if d <= 0:
-        return ScheduleIssue(ISSUE_BAD_DURATION, "duration must be greater than 0 s", step=n)
-    product = d * rate
-    message = f"{format_duration(d)} is not a whole number of samples at {format_rate(rate)}"
+def _is_whole_samples(value: float, rate: float, minimum: int) -> bool:
+    """True if value * rate is a whole sample count of at least ``minimum``."""
+    product = value * rate
     if not math.isfinite(product):
-        return ScheduleIssue(ISSUE_NON_INTEGRAL_DURATION, message, step=n)
+        return False
     count = round(product)
-    if count < 1 or abs(product - count) > SAMPLE_COUNT_REL_TOL * max(1.0, product):
-        return ScheduleIssue(ISSUE_NON_INTEGRAL_DURATION, message, step=n)
+    return count >= minimum and abs(product - count) <= SAMPLE_COUNT_REL_TOL * max(1.0, product)
+
+
+def _duration_issue(
+    d: object, rate: float, n: int, trial: int | None = None
+) -> ScheduleIssue | None:
+    if isinstance(d, bool) or not isinstance(d, (int, float)) or not math.isfinite(d):
+        return ScheduleIssue(
+            ISSUE_BAD_DURATION, "duration must be a finite number", step=n, trial=trial
+        )
+    if d <= 0:
+        return ScheduleIssue(
+            ISSUE_BAD_DURATION, "duration must be greater than 0 s", step=n, trial=trial
+        )
+    if not _is_whole_samples(d, rate, 1):
+        message = f"{format_duration(d)} is not a whole number of samples at {format_rate(rate)}"
+        return ScheduleIssue(ISSUE_NON_INTEGRAL_DURATION, message, step=n, trial=trial)
     return None
 
 
-def validate_schedule(
-    schedule: ExperimentSchedule, metadata: LibraryMetadata | None
-) -> tuple[ScheduleIssue, ...]:
-    """Collect every issue; never mutates or repairs the schedule."""
-    if metadata is None:
-        return (ScheduleIssue(ISSUE_NO_LIBRARY, "no valid library is loaded"),)
-    if not schedule.steps:
-        return (ScheduleIssue(ISSUE_NO_STEPS, "add at least one step"),)
+def _rest_issue(rest: object, rate: float, trial: int) -> ScheduleIssue | None:
+    if isinstance(rest, bool) or not isinstance(rest, (int, float)) or not math.isfinite(rest):
+        return ScheduleIssue(ISSUE_BAD_REST, "rest time must be a finite number", trial=trial)
+    if rest < 0:
+        return ScheduleIssue(ISSUE_BAD_REST, "rest time must be 0 s or more", trial=trial)
+    if not _is_whole_samples(rest, rate, 0):
+        message = (
+            f"rest time {format_duration(rest)} is not a whole number of samples "
+            f"at {format_rate(rate)}"
+        )
+        return ScheduleIssue(ISSUE_NON_INTEGRAL_REST, message, trial=trial)
+    return None
+
+
+def _step_issues(
+    steps: tuple[ScheduleStep, ...], metadata: LibraryMetadata, trial: int | None
+) -> list[ScheduleIssue]:
     issues: list[ScheduleIssue] = []
     known = {v.name for v in metadata.variables}
-    for n, step in enumerate(schedule.steps, start=1):
-        issue = _duration_issue(step.duration_s, metadata.sample_rate_hz, n)
+    for n, step in enumerate(steps, start=1):
+        issue = _duration_issue(step.duration_s, metadata.sample_rate_hz, n, trial)
         if issue is not None:
             issues.append(issue)
         for var in metadata.variables:
             if var.name not in step.perturbations:
                 issues.append(
                     ScheduleIssue(
-                        ISSUE_MISSING_VARIABLE, "choose None or a profile", n, var.name
+                        ISSUE_MISSING_VARIABLE,
+                        "choose None or a profile",
+                        n,
+                        var.name,
+                        trial=trial,
                     )
                 )
                 continue
@@ -255,14 +304,43 @@ def validate_schedule(
                         n,
                         var.name,
                         str(value),
+                        trial,
                     )
                 )
         for key in step.perturbations:
             if key not in known:
                 issues.append(
                     ScheduleIssue(
-                        ISSUE_UNKNOWN_VARIABLE, "variable is not in the loaded library", n, key
+                        ISSUE_UNKNOWN_VARIABLE,
+                        "variable is not in the loaded library",
+                        n,
+                        key,
+                        trial=trial,
                     )
                 )
-    return tuple(issues)
+    return issues
 
+
+def validate_schedule(
+    schedule: ExperimentSchedule, metadata: LibraryMetadata | None
+) -> tuple[ScheduleIssue, ...]:
+    """Collect every issue; never mutates or repairs the schedule."""
+    if metadata is None:
+        return (ScheduleIssue(ISSUE_NO_LIBRARY, "no valid library is loaded"),)
+    if not schedule.steps:
+        return (ScheduleIssue(ISSUE_NO_STEPS, "add at least one step"),)
+    return tuple(_step_issues(schedule.steps, metadata, None))
+
+
+def validate_trial(
+    trial: Trial, metadata: LibraryMetadata, number: int
+) -> tuple[ScheduleIssue, ...]:
+    """Collect every issue of one trial (1-based ``number``); never repairs (D-13, D-24)."""
+    issues: list[ScheduleIssue] = []
+    if not trial.steps:
+        issues.append(ScheduleIssue(ISSUE_NO_STEPS, "add at least one step", trial=number))
+    rest = _rest_issue(trial.rest_s, metadata.sample_rate_hz, number)
+    if rest is not None:
+        issues.append(rest)
+    issues.extend(_step_issues(trial.steps, metadata, number))
+    return tuple(issues)
