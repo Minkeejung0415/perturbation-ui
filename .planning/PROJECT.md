@@ -115,6 +115,13 @@ ever applied to hardware.
 | Schedule table built as QTableView + model + one delegate with always-visible persistent editors | 2026-10-02 (Claude's discretion per 03.1-CONTEXT, following the UI checker's recommendation): keeps the UI-SPEC's always-visible editors while the Qt-free model stays the single source of truth; duration uses QLineEdit, never a spin box (no silent rounding) | ✓ Recorded in 03.1-UI-SPEC.md |
 | Fix Phase 3.1 plan-checker warnings with orchestrator edits, not a full Opus replan | 2026-10-02: checker round 1 found 0 blockers and 4 warnings (an overflow crash for huge durations, an over-broad `round(` ban, a thin profile-removal manual check, focus-test flakiness), all mechanical text fixes; 2 info notes folded in afterwards | ✓ 258df62; round 2 PASSED (0/0) |
 | Phase 3.1 branch stacked on the unmerged Phase 3 branch | 2026-10-02: the same reasoning as the Phase 3 stacking decision (forking from origin/main would lose Phases 2–3 and the 3.1 plans), and the user ran `/gsd:execute-phase 03.1` after being told the branch would be stacked. Merge order later is Phase 2, then 3, then 3.1 | ✓ branch created |
+| Add a Trial level to the Experiment Schedule (SCHED-08 in 3.1, SCHED-09 in Phase 5) | 2026-10-02, decided at the 03.1-07 human checkpoint (recorded in 03.1-CONTEXT D-21..D-26 and 03.1-HUMAN-UAT):
+- **Model:** a Trial is an ordered list of Schedule Steps plus a per-trial rest time, run and recorded as one unit; the Experiment Schedule becomes an ordered list of Trials.
+- **UI:** collapsible trial sections, with Add/Delete/Duplicate/Move Trial and rest editing.
+- **Validation:** per-trial (rest is finite, ≥ 0 and a whole number of samples, never rounded).
+- **Execution (Phase 5):** arm before every trial; the rest countdown runs, then the trial auto-starts; one recording per trial.
+- **Still banned:** randomization, blocks and repeats.
+| ◆ Gap closure plans 03.1-08..14 executing |
 
 ## Evolution
 
