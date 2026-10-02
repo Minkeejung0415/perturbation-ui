@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Phase 3 UI-SPEC approved
-last_updated: "2026-10-02T17:32:46.795Z"
-last_activity: 2026-10-02 -- Phase 03.1 planning complete
+last_updated: "2026-10-02T17:35:03.136Z"
+last_activity: 2026-10-02 -- Phase 03.1 execution started
 progress:
   total_phases: 6
   completed_phases: 2
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-24)
 
 **Core value:** A researcher can independently select, preview, and trust the exact perturbation waveform assigned to every experimental variable, before it is ever applied to hardware.
-**Current focus:** Phase 03.1 — Experiment Schedule & Schedule Tab (inserted)
+**Current focus:** Phase 03.1 — experiment-schedule-schedule-tab
 
 ## Current Position
 
-Phase: 03.1
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-10-02 -- Phase 03.1 planning complete
+Phase: 03.1 (experiment-schedule-schedule-tab) — EXECUTING
+Plan: 1 of 7
+Status: Executing Phase 03.1
+Last activity: 2026-10-02 -- Phase 03.1 execution started
 
 ## Roadmap Status
 

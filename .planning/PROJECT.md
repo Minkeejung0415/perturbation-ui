@@ -114,6 +114,7 @@ ever applied to hardware.
 | Schedule tab UI details (S-01..S-05) | 2026-10-02: the user answered the UI researcher's open questions. New step = library waveform duration; Delete Step without confirmation; a step referencing a removed variable is flagged only (no extra column); Add Step gets the accent fill; **no** preview-only note on the Perturbations tab (only empty-state and tooltip copy change) | ✓ Recorded in 03.1-UI-SPEC.md |
 | Schedule table built as QTableView + model + one delegate with always-visible persistent editors | 2026-10-02 (Claude's discretion per 03.1-CONTEXT, following the UI checker's recommendation): keeps the UI-SPEC's always-visible editors while the Qt-free model stays the single source of truth; duration uses QLineEdit, never a spin box (no silent rounding) | ✓ Recorded in 03.1-UI-SPEC.md |
 | Fix Phase 3.1 plan-checker warnings with orchestrator edits, not a full Opus replan | 2026-10-02: checker round 1 found 0 blockers and 4 warnings (an overflow crash for huge durations, an over-broad `round(` ban, a thin profile-removal manual check, focus-test flakiness), all mechanical text fixes; 2 info notes folded in afterwards | ✓ 258df62; round 2 PASSED (0/0) |
+| Phase 3.1 branch stacked on the unmerged Phase 3 branch | 2026-10-02: the same reasoning as the Phase 3 stacking decision (forking from origin/main would lose Phases 2–3 and the 3.1 plans), and the user ran `/gsd:execute-phase 03.1` after being told the branch would be stacked. Merge order later is Phase 2, then 3, then 3.1 | ✓ branch created |
 
 ## Evolution
 
