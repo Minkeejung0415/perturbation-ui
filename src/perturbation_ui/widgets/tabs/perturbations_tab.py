@@ -162,6 +162,7 @@ class PerturbationsTab(QWidget):
             return
 
         self._model = SelectionModel(metadata)  # always new (D-09)
+        self._focused = None  # new rows: force the initial focus to apply
         for info in metadata.variables:
             row = VariableRow(info, metadata.sample_rate_hz)
             row.profile_activated.connect(self._on_profile_activated)
@@ -193,7 +194,11 @@ class PerturbationsTab(QWidget):
             return
         self._model.select(variable, profile)
         row.set_selection(profile, values)
+        was_focused = self._focused == variable
         self._set_focus(variable)
+        if was_focused:
+            # A profile change must reset the view even though focus is unchanged.
+            self._refresh_detail()
 
     def _restore_row(self, variable: str) -> None:
         """Put a row's combo/mini-plot back on the model's current selection."""
@@ -202,6 +207,8 @@ class PerturbationsTab(QWidget):
         self._rows[variable].set_selection(previous, values)
 
     def _set_focus(self, variable: str) -> None:
+        if variable == self._focused:
+            return  # keep the researcher's zoom/pan
         for name, row in self._rows.items():
             row.set_focused(name == variable)
         self._focused = variable

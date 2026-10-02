@@ -344,7 +344,57 @@ def test_integration_exception_after_valid_load_shows_empty_page(
     assert _heading(tab) == "Library Invalid"
 
 
-# --- review fixes (WR-02) ---------------------------------------------
+# --- review fixes (WR-01, WR-02) ---------------------------------------------
+
+
+def _zoom(tab):
+    vb = tab.detail_panel._vb
+    vb.setXRange(0.5, 0.9, padding=0)
+    vb.setYRange(-1.0, 1.0, padding=0)
+    return tuple(tuple(r) for r in vb.viewRange())
+
+
+def test_refocusing_focused_row_preserves_zoom(qtbot, loaded_stub_backend):
+    tab = _make_tab(qtbot, loaded_stub_backend)
+    _activate(tab.row("force_x"), "B")
+    zoomed = _zoom(tab)
+    row = tab.row("force_x")
+
+    row._emit_focus()  # combo press / focus-in / row press
+    row._mini.clicked.emit()  # mini-plot click
+
+    assert tab.focused_variable() == "force_x"
+    assert tuple(tuple(r) for r in tab.detail_panel._vb.viewRange()) == zoomed
+
+
+def test_profile_change_on_focused_row_still_resets_view(qtbot, loaded_stub_backend):
+    tab = _make_tab(qtbot, loaded_stub_backend)
+    _activate(tab.row("force_x"), "B")
+    zoomed = _zoom(tab)
+
+    _activate(tab.row("force_x"), "C")
+
+    assert tuple(tuple(r) for r in tab.detail_panel._vb.viewRange()) != zoomed
+    assert tab.detail_panel.displayed_waveform() is not None
+    np.testing.assert_array_equal(
+        tab.detail_panel.displayed_waveform(), loaded_stub_backend.waveforms[("force_x", "C")]
+    )
+
+
+def test_focusing_other_row_still_refreshes_detail(qtbot, loaded_stub_backend):
+    tab = _make_tab(qtbot, loaded_stub_backend)
+    _activate(tab.row("force_x"), "B")
+    _activate(tab.row("force_y"), "A")
+    tab.row("force_x")._emit_focus()
+    _zoom(tab)
+
+    tab.row("force_y")._emit_focus()
+
+    assert tab.focused_variable() == "force_y"
+    assert tab.detail_panel.current_variable() == "force_y"
+    np.testing.assert_array_equal(
+        tab.detail_panel.displayed_waveform(), loaded_stub_backend.waveforms[("force_y", "A")]
+    )
 
 
 def test_waveform_failure_keeps_previous_selection(qtbot, loaded_stub_backend):
