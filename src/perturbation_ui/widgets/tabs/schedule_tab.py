@@ -15,8 +15,9 @@ renders it as an accordion of trial headers (``ScheduleTrialList``); ONE shared
 step section (toolbar + table, ``scheduleTrialBody``) is re-parented under the
 expanded trial and the table model is re-targeted to that trial (T-01/T-02).
 The schedule starts with zero trials and nothing is ever auto-created (T-05).
-Rest editing, Duplicate/Delete/Move Trial, trial-level lock presentation, tab
-order and scrolling arrive in later plans (03.1-11..13).
+Duplicate / Delete (confirmed when the trial has steps, T-06) / Move Trial and
+the header rest edit (D-23, D-24, T-13) are wired here; trial-level lock
+presentation, tab order and scrolling arrive in later plans (03.1-13).
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QStackedLayout,
     QVBoxLayout,
@@ -33,6 +35,8 @@ from PySide6.QtWidgets import (
 
 from perturbation_ui.backend.interface import BackendInterface
 from perturbation_ui.backend.schedule import (
+    ISSUE_BAD_REST,
+    ISSUE_NON_INTEGRAL_REST,
     ScheduleEditor,
     schedule_step_count,
     schedule_total_duration_s,
@@ -41,6 +45,7 @@ from perturbation_ui.backend.schedule import (
 )
 from perturbation_ui.widgets.tabs.schedule_feedback import (
     FEEDBACK_STYLESHEET,
+    REST_HINT,
     SEMANTICS_NOTE,
     ScheduleFooter,
     ScheduleIssuePanel,
@@ -81,6 +86,17 @@ LOCKED_NOTE = "The schedule is locked while an experiment is running and cannot 
 
 ADD_TRIAL_TEXT = "Add Trial"
 ADD_TRIAL_TOOLTIP = "Add an empty trial at the end of the schedule"
+DUPLICATE_TRIAL_TEXT = "Duplicate Trial"
+DELETE_TRIAL_TEXT = "Delete Trial"
+MOVE_TRIAL_UP_TEXT = "Move Trial Up"
+MOVE_TRIAL_DOWN_TEXT = "Move Trial Down"
+DUPLICATE_TRIAL_TOOLTIP = (
+    "Insert a copy of the open trial, with all its steps and its rest time, right after it"
+)
+DELETE_TRIAL_TOOLTIP = "Remove the open trial and all its steps from the schedule"
+MOVE_TRIAL_UP_TOOLTIP = "Move the open trial earlier in the schedule"
+MOVE_TRIAL_DOWN_TOOLTIP = "Move the open trial later in the schedule"
+KEEP_TRIAL_TEXT = "Keep Trial"
 ADD_TEXT = "Add Step"
 DUPLICATE_TEXT = "Duplicate Step"
 DELETE_TEXT = "Delete Step"
@@ -104,6 +120,41 @@ QLabel#scheduleSemanticsNote, QLabel#scheduleEmptyBody, QLabel#scheduleEmptyKept
 QLabel#scheduleEmptyHeading, QLabel#scheduleNoStepsHeading, QLabel#scheduleNoTrialsHeading { font-size: 14px; font-weight: 600; }
 """
 _TAB_STYLESHEET = _TOOLBAR_STYLESHEET + TABLE_STYLESHEET + FEEDBACK_STYLESHEET + TRIAL_STYLESHEET
+
+
+def format_delete_trial_title(trial_number: int) -> str:
+    return f"Delete Trial {trial_number}?"
+
+
+def format_delete_trial_body(trial_number: int, step_count: int) -> str:
+    noun = "step" if step_count == 1 else "steps"
+    return (
+        f"Trial {trial_number} and its {step_count} {noun} will be removed. "
+        "This cannot be undone."
+    )
+
+
+def build_delete_trial_confirmation(
+    parent: QWidget, trial_number: int, step_count: int
+) -> tuple[QMessageBox, QPushButton, QPushButton]:
+    """Construct (without exec) the Delete Trial confirmation; Keep Trial is the safe default."""
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.setWindowTitle(format_delete_trial_title(trial_number))
+    box.setText(format_delete_trial_body(trial_number, step_count))
+    affirm = box.addButton(DELETE_TRIAL_TEXT, QMessageBox.ButtonRole.AcceptRole)
+    dismiss = box.addButton(KEEP_TRIAL_TEXT, QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(dismiss)
+    box.setEscapeButton(dismiss)
+    return box, affirm, dismiss
+
+
+def confirm_delete_trial(parent: QWidget, trial_number: int, step_count: int) -> bool:
+    """Ask before removing a trial with steps; True only if Delete Trial was clicked."""
+    box, affirm, _ = build_delete_trial_confirmation(parent, trial_number, step_count)
+    box.exec()
+    return box.clickedButton() is affirm
 
 
 def _plain_label(text: str, name: str, *, wrap: bool = False) -> QLabel:
@@ -193,6 +244,18 @@ class ScheduleTab(QWidget):
         self._add_trial_button = self._make_button(
             trial_bar, "addTrialButton", ADD_TRIAL_TEXT, ADD_TRIAL_TOOLTIP
         )
+        self._duplicate_trial_button = self._make_button(
+            trial_bar, "duplicateTrialButton", DUPLICATE_TRIAL_TEXT, DUPLICATE_TRIAL_TOOLTIP
+        )
+        self._delete_trial_button = self._make_button(
+            trial_bar, "deleteTrialButton", DELETE_TRIAL_TEXT, DELETE_TRIAL_TOOLTIP
+        )
+        self._move_trial_up_button = self._make_button(
+            trial_bar, "moveTrialUpButton", MOVE_TRIAL_UP_TEXT, MOVE_TRIAL_UP_TOOLTIP
+        )
+        self._move_trial_down_button = self._make_button(
+            trial_bar, "moveTrialDownButton", MOVE_TRIAL_DOWN_TEXT, MOVE_TRIAL_DOWN_TOOLTIP
+        )
         trial_bar.addStretch(1)
         trial_bar.addSpacing(16)
         self._locked_chip = ScheduleLockedChip()
@@ -232,6 +295,10 @@ class ScheduleTab(QWidget):
         )
         self._button_tooltips = (
             (self._add_trial_button, ADD_TRIAL_TOOLTIP),
+            (self._duplicate_trial_button, DUPLICATE_TRIAL_TOOLTIP),
+            (self._delete_trial_button, DELETE_TRIAL_TOOLTIP),
+            (self._move_trial_up_button, MOVE_TRIAL_UP_TOOLTIP),
+            (self._move_trial_down_button, MOVE_TRIAL_DOWN_TOOLTIP),
             (self._add_button, ADD_TOOLTIP),
             (self._duplicate_button, DUPLICATE_TOOLTIP),
             (self._delete_button, DELETE_TOOLTIP),
@@ -289,7 +356,13 @@ class ScheduleTab(QWidget):
         self._stack.addWidget(self._content)
 
         self._add_trial_button.clicked.connect(self._on_add_trial)
+        self._duplicate_trial_button.clicked.connect(self._on_duplicate_trial)
+        self._delete_trial_button.clicked.connect(self._on_delete_trial)
+        self._move_trial_up_button.clicked.connect(lambda: self._on_move_trial(-1))
+        self._move_trial_down_button.clicked.connect(lambda: self._on_move_trial(1))
         self._trial_list.toggle_requested.connect(self._on_toggle)
+        self._trial_list.rest_committed.connect(self._on_rest_committed)
+        self._model.rest_rejected.connect(self._on_rest_rejected)
         self._add_button.clicked.connect(self._on_add)
         self._duplicate_button.clicked.connect(self._on_duplicate)
         self._delete_button.clicked.connect(self._on_delete)
@@ -380,6 +453,54 @@ class ScheduleTab(QWidget):
         self._model.add_trial()
         self._add_button.setFocus(Qt.FocusReason.OtherFocusReason)
 
+    def _restore_row(self, row: int | None) -> None:
+        if row is not None and 0 <= row < self._model.rowCount():
+            self._view.select_row(row)
+
+    def _on_duplicate_trial(self) -> None:
+        trial = self._model.trial_index
+        if trial is None or self._model.metadata is None or self._editor.locked:
+            return
+        row = self._view.selected_row()
+        self._model.duplicate_trial(trial)
+        self._sync_feedback()
+        self._restore_row(row)
+
+    def _on_delete_trial(self) -> None:
+        trial = self._model.trial_index
+        if trial is None or self._model.metadata is None or self._editor.locked:
+            return
+        count = len(self._editor.schedule.trials[trial].steps)
+        if count >= 1 and not confirm_delete_trial(self, trial + 1, count):
+            return
+        self._model.delete_trial(trial)
+        self._sync_feedback()
+        self._restore_row(0)
+
+    def _on_move_trial(self, delta: int) -> None:
+        trial = self._model.trial_index
+        if trial is None or self._model.metadata is None or self._editor.locked:
+            return
+        if not 0 <= trial + delta < len(self._editor.schedule.trials):
+            return
+        row = self._view.selected_row()
+        self._model.move_trial(trial, delta)
+        self._sync_feedback()
+        self._restore_row(row)
+
+    def _on_rest_committed(self, trial: int, text: str) -> None:
+        if self._model.set_rest(trial, text):
+            self._footer.clear_hint()
+            self._sync_feedback()
+            return
+        trials = self._editor.schedule.trials
+        sections = self._trial_list.sections()
+        if 0 <= trial < len(trials) and trial < len(sections):
+            sections[trial].rest_edit.setText(format_duration_text(trials[trial].rest_s))
+
+    def _on_rest_rejected(self, _trial: int) -> None:
+        self._footer.show_hint(REST_HINT)
+
     def _on_toggle(self, index: int) -> None:
         """Expand a trial, or collapse all when it is already expanded (viewing only)."""
         if index == self._model.trial_index:
@@ -431,12 +552,18 @@ class ScheduleTab(QWidget):
         self._trial_stack.setCurrentWidget(
             self._trial_list if schedule.trials else self._no_trials_page
         )
+        rest_kinds = (ISSUE_BAD_REST, ISSUE_NON_INTEGRAL_REST)
         views = [
             TrialView(
                 len(trial.steps),
                 total_duration_s(trial),
                 format_duration_text(trial.rest_s),
                 not self._model.trial_issues(i),
+                tuple(
+                    issue.format_line()
+                    for issue in self._model.trial_issues(i)
+                    if issue.kind in rest_kinds
+                ),
             )
             for i, trial in enumerate(schedule.trials)
         ]
@@ -451,7 +578,17 @@ class ScheduleTab(QWidget):
         trial_open = self._model.trial_index is not None
         row = self._view.selected_row()
         selected = editable and trial_open and row is not None
+        expanded = self._model.trial_index
+        trial_count = len(self._editor.schedule.trials)
         self._add_trial_button.setEnabled(editable)
+        self._duplicate_trial_button.setEnabled(editable and expanded is not None)
+        self._delete_trial_button.setEnabled(editable and expanded is not None)
+        self._move_trial_up_button.setEnabled(
+            editable and expanded is not None and expanded > 0
+        )
+        self._move_trial_down_button.setEnabled(
+            editable and expanded is not None and expanded < trial_count - 1
+        )
         self._add_button.setEnabled(editable and trial_open)
         self._duplicate_button.setEnabled(selected)
         self._delete_button.setEnabled(selected)
@@ -464,6 +601,15 @@ __all__ = [
     "ADD_TRIAL_TEXT",
     "ADD_TRIAL_TOOLTIP",
     "DELETE_TOOLTIP",
+    "DELETE_TRIAL_TEXT",
+    "DELETE_TRIAL_TOOLTIP",
+    "DUPLICATE_TRIAL_TEXT",
+    "DUPLICATE_TRIAL_TOOLTIP",
+    "KEEP_TRIAL_TEXT",
+    "MOVE_TRIAL_DOWN_TEXT",
+    "MOVE_TRIAL_DOWN_TOOLTIP",
+    "MOVE_TRIAL_UP_TEXT",
+    "MOVE_TRIAL_UP_TOOLTIP",
     "DUPLICATE_TOOLTIP",
     "EMPTY_BODY",
     "EMPTY_HEADING_INVALID",
@@ -477,4 +623,8 @@ __all__ = [
     "NO_TRIALS_BODY",
     "NO_TRIALS_HEADING",
     "ScheduleTab",
+    "build_delete_trial_confirmation",
+    "confirm_delete_trial",
+    "format_delete_trial_body",
+    "format_delete_trial_title",
 ]

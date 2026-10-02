@@ -206,7 +206,7 @@ def test_trial_toolbar_has_exactly_five_buttons(qtbot, loaded_stub_backend):
         assert not banned.search(button.text()), button.text()
 
 
-def test_enable_rules(qtbot, loaded_stub_backend, stub_backend):
+def test_enable_rules(qtbot, loaded_stub_backend):
     tab = _make_tab(qtbot, loaded_stub_backend)
 
     def enabled():
@@ -227,8 +227,11 @@ def test_enable_rules(qtbot, loaded_stub_backend, stub_backend):
     assert tab.expanded_trial() is None
     assert enabled() == [True, False, False, False, False]
 
-    empty = _make_tab(qtbot, stub_backend)
-    assert [_button(empty, name).isEnabled() for name in TRIAL_BUTTONS] == [False] * 5
+
+def test_all_trial_buttons_disabled_without_library(qtbot, stub_backend):
+    tab = _make_tab(qtbot, stub_backend)
+
+    assert [_button(tab, name).isEnabled() for name in TRIAL_BUTTONS] == [False] * 5
 
 
 def test_duplicate_trial(qtbot, loaded_stub_backend):
