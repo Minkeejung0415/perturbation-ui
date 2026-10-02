@@ -21,7 +21,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 | 1 | Desktop Shell & Persistent Status Bar | 3/4 | Complete    | 2026-09-25 |
 | 2 | Setup Tab — Library Loading & Validation | 7/7 | Complete   | 2026-10-01 |
 | 3 | Perturbation Selection, Extraction & Preview | 7/7 | Complete   | 2026-10-02 |
-| 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 9/14 | In Progress|  |
+| 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 10/14 | In Progress|  |
 | 4 | Schedule Compilation → Prepared Execution Plan | Compile a valid schedule into an immutable execution plan | PERT-06 | 3 |
 | 5 | Experiment State Machine, Schedule Executor & Safety Gating | Run the compiled schedule through one mock Schedule Executor across IDLE→READY→ARMED→RUNNING→COMPLETE (+ ABORTED/ERROR), with safety gates | STATE-01..06, SCHED-07 | 5 |
 
@@ -148,7 +148,7 @@ Plans:
 5. The Perturbations tab is a library browser/previewer only; its selections never feed execution.
 6. (Gap closure, SCHED-08) The schedule is an ordered list of trials shown as collapsible sections; each trial holds its own step table (criteria 1–4 apply per trial) and its own rest time; trials can be added, deleted, duplicated and moved; each trial shows VALID/INVALID and the schedule is valid only if every trial is valid.
 
-**Plans:** 9/14 plans executed
+**Plans:** 10/14 plans executed
 
 Plans:
 **Wave 1** *(plans run in parallel — no shared files)*
@@ -182,7 +182,7 @@ Plans:
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
-- [ ] 03.1-10-PLAN.md — TDD cut-over walking slice: `ExperimentSchedule(trials)`, trial-targeted table model, trial footer/copy, tab with trial toolbar (Add Trial), trial list and shared step section; existing tests adapted
+- [x] 03.1-10-PLAN.md — TDD cut-over walking slice: `ExperimentSchedule(trials)`, trial-targeted table model, trial footer/copy, tab with trial toolbar (Add Trial), trial list and shared step section; existing tests adapted
 
 **Wave 8** *(blocked on Wave 7 completion)*
 
