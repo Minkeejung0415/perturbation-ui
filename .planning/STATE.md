@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 3 UI-SPEC approved
-last_updated: "2026-10-02T17:47:54.864Z"
+stopped_at: Completed 03.1-03-PLAN.md
+last_updated: "2026-10-02T17:52:53.138Z"
 last_activity: 2026-10-02
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 25
-  completed_plans: 20
+  completed_plans: 21
   percent: 33
 ---
 
@@ -26,9 +26,9 @@ See: .planning/PROJECT.md (updated 2026-09-24)
 ## Current Position
 
 Phase: 03.1 (experiment-schedule-schedule-tab) — EXECUTING
-Plan: 2 of 7
+Plan: 4 of 7 complete (03.1-01..04)
 Status: Executing Phase 03.1
-Last activity: 2026-10-02 -- Completed 03.1-04 (schedule feedback widgets)
+Last activity: 2026-10-02 -- Completed 03.1-03 (schedule table model, delegate and view)
 
 ## Roadmap Status
 
@@ -54,6 +54,7 @@ Last activity: 2026-10-02 -- Completed 03.1-04 (schedule feedback widgets)
 | Phase 02 P05 | 4min | 2 tasks | 2 files |
 | Phase 02 P06 | 8min | 2 tasks | 4 files |
 | Phase 03.1 P04 | short | 2 tasks | 2 files |
+| Phase 03.1 P03 | short | 3 tasks | 2 files |
 
 ## Decisions
 
@@ -75,12 +76,14 @@ Last activity: 2026-10-02 -- Completed 03.1-04 (schedule feedback widgets)
 - [Phase 02]: 02-05: Declared min/max checked in a separate pass over fully finite columns only; undeclared bounds never checked or inferred from units
 - [Phase 02]: 02-06: Reload / Validate Again shows only while VALID; Replace Library confirmation defaults to Keep Current Library; AST guard bans extraction/temp dirs/non-strict YAML under backend/library
 - [Phase 03.1]: 03.1-04: every Schedule feedback label is built via _plain_label (PlainText); FEEDBACK_STYLESHEET is composed into the tab by 03.1-05
+- [Phase 03.1]: 03.1-03: ScheduleTableModel is a live view over ScheduleEditor; structural ops reset only after a successful editor call; delete_step returns the same index clamped to the last step
+- [Phase 03.1]: 03.1-03: one ScheduleDelegate with persistent editors (QLineEdit duration, QComboBox committing on activated); variable columns share remaining width with a 136px floor
 
 ## Session
 
-**Stopped at:** Completed 03.1-04-PLAN.md
+**Stopped at:** Completed 03.1-03-PLAN.md
 **Resume file:** None
-**Next step:** Execute Plan 02-07
+**Next step:** Execute Plan 03.1-05
 
 ## Notes
 

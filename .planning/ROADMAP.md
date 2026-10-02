@@ -21,7 +21,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 | 1 | Desktop Shell & Persistent Status Bar | 3/4 | Complete    | 2026-09-25 |
 | 2 | Setup Tab — Library Loading & Validation | 7/7 | Complete   | 2026-10-01 |
 | 3 | Perturbation Selection, Extraction & Preview | 7/7 | Complete   | 2026-10-02 |
-| 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 3/7 | In Progress|  |
+| 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 4/7 | In Progress|  |
 | 4 | Schedule Compilation → Prepared Execution Plan | Compile a valid schedule into an immutable execution plan | PERT-06 | 3 |
 | 5 | Experiment State Machine, Schedule Executor & Safety Gating | Run the compiled schedule through one mock Schedule Executor across IDLE→READY→ARMED→RUNNING→COMPLETE (+ ABORTED/ERROR), with safety gates | STATE-01..06, SCHED-07 | 5 |
 
@@ -147,7 +147,7 @@ Plans:
 4. When the library changes, the schedule is re-validated: steps are kept and unresolved profile references are flagged INVALID, never silently reset to None.
 5. The Perturbations tab is a library browser/previewer only; its selections never feed execution.
 
-**Plans:** 3/7 plans executed
+**Plans:** 4/7 plans executed
 
 Plans:
 **Wave 1** *(plans run in parallel — no shared files)*
@@ -157,7 +157,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion; plans run in parallel — no shared files)*
 
-- [ ] 03.1-03-PLAN.md — TDD: `QTableView` + `ScheduleTableModel` + one persistent-editor `ScheduleDelegate` (dynamic columns, per-variable choices, strict durations, lock, non-repairing library change)
+- [x] 03.1-03-PLAN.md — TDD: `QTableView` + `ScheduleTableModel` + one persistent-editor `ScheduleDelegate` (dynamic columns, per-variable choices, strict durations, lock, non-repairing library change)
 - [x] 03.1-04-PLAN.md — TDD: feedback widgets — issue panel, VALID/INVALID + LOCKED chips, footer, D-16 semantics / timing / kept-steps copy
 
 **Wave 3** *(blocked on Wave 2 completion)*
