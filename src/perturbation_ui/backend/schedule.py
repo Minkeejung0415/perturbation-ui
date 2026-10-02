@@ -30,6 +30,8 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+from perturbation_ui.backend.library.limits import SAMPLE_COUNT_REL_TOL
+from perturbation_ui.backend.preview import format_duration, format_rate
 
 if TYPE_CHECKING:
     from perturbation_ui.backend.library.models import LibraryMetadata
@@ -178,3 +180,89 @@ class ScheduleEditor:
 
     def set_profile(self, index: int, variable: str, profile: str | None) -> None:
         self._apply(lambda s: set_profile(s, index, variable, profile))
+
+
+ISSUE_NO_LIBRARY = "no_library"
+ISSUE_NO_STEPS = "no_steps"
+ISSUE_BAD_DURATION = "bad_duration"
+ISSUE_NON_INTEGRAL_DURATION = "non_integral_duration"
+ISSUE_MISSING_VARIABLE = "missing_variable"
+ISSUE_UNKNOWN_PROFILE = "unknown_profile"
+ISSUE_UNKNOWN_VARIABLE = "unknown_variable"
+
+
+@dataclass(frozen=True)
+class ScheduleIssue:
+    kind: str
+    message: str
+    step: int | None = None
+    variable: str | None = None
+    profile: str | None = None
+
+    def format_line(self) -> str:
+        if self.step is None:
+            return f"Schedule: {self.message}"
+        if self.variable is None:
+            return f"Step {self.step}: {self.message}"
+        return f"Step {self.step} / {self.variable}: {self.message}"
+
+
+def _duration_issue(d: object, rate: float, n: int) -> ScheduleIssue | None:
+    if isinstance(d, bool) or not isinstance(d, (int, float)) or not math.isfinite(d):
+        return ScheduleIssue(ISSUE_BAD_DURATION, "duration must be a finite number", step=n)
+    if d <= 0:
+        return ScheduleIssue(ISSUE_BAD_DURATION, "duration must be greater than 0 s", step=n)
+    product = d * rate
+    message = f"{format_duration(d)} is not a whole number of samples at {format_rate(rate)}"
+    if not math.isfinite(product):
+        return ScheduleIssue(ISSUE_NON_INTEGRAL_DURATION, message, step=n)
+    count = round(product)
+    if count < 1 or abs(product - count) > SAMPLE_COUNT_REL_TOL * max(1.0, product):
+        return ScheduleIssue(ISSUE_NON_INTEGRAL_DURATION, message, step=n)
+    return None
+
+
+def validate_schedule(
+    schedule: ExperimentSchedule, metadata: LibraryMetadata | None
+) -> tuple[ScheduleIssue, ...]:
+    """Collect every issue; never mutates or repairs the schedule."""
+    if metadata is None:
+        return (ScheduleIssue(ISSUE_NO_LIBRARY, "no valid library is loaded"),)
+    if not schedule.steps:
+        return (ScheduleIssue(ISSUE_NO_STEPS, "add at least one step"),)
+    issues: list[ScheduleIssue] = []
+    known = {v.name for v in metadata.variables}
+    for n, step in enumerate(schedule.steps, start=1):
+        issue = _duration_issue(step.duration_s, metadata.sample_rate_hz, n)
+        if issue is not None:
+            issues.append(issue)
+        for var in metadata.variables:
+            if var.name not in step.perturbations:
+                issues.append(
+                    ScheduleIssue(
+                        ISSUE_MISSING_VARIABLE, "choose None or a profile", n, var.name
+                    )
+                )
+                continue
+            value = step.perturbations[var.name]
+            if value is None:
+                continue
+            if not isinstance(value, str) or value not in var.profiles:
+                issues.append(
+                    ScheduleIssue(
+                        ISSUE_UNKNOWN_PROFILE,
+                        f"profile {value} is not in the loaded library",
+                        n,
+                        var.name,
+                        str(value),
+                    )
+                )
+        for key in step.perturbations:
+            if key not in known:
+                issues.append(
+                    ScheduleIssue(
+                        ISSUE_UNKNOWN_VARIABLE, "variable is not in the loaded library", n, key
+                    )
+                )
+    return tuple(issues)
+
