@@ -1,4 +1,4 @@
-"""validate_schedule tests (SCHED-04; D-11, D-12, D-13, D-14, S-03). Qt-free."""
+"""validate_schedule / validate_trial tests (SCHED-04, SCHED-08; D-11..D-14, D-21, D-22, D-24, S-03). Qt-free."""
 
 from __future__ import annotations
 
@@ -9,15 +9,20 @@ import pytest
 from perturbation_ui.backend.library.models import VariableInfo
 from perturbation_ui.backend.schedule import (
     ISSUE_BAD_DURATION,
+    ISSUE_BAD_REST,
     ISSUE_MISSING_VARIABLE,
     ISSUE_NO_LIBRARY,
     ISSUE_NO_STEPS,
     ISSUE_NON_INTEGRAL_DURATION,
+    ISSUE_NON_INTEGRAL_REST,
     ISSUE_UNKNOWN_PROFILE,
     ISSUE_UNKNOWN_VARIABLE,
     ExperimentSchedule,
+    ScheduleIssue,
     ScheduleStep,
+    Trial,
     validate_schedule,
+    validate_trial,
 )
 
 NONE3 = {"force_x": None, "force_y": None, "elbow_torque": None}
@@ -157,3 +162,79 @@ def test_no_mutation_and_non_letter_library(sample_metadata):
     assert validate_schedule(_one(ScheduleStep(2.0, {"v": "Z"})), meta) == ()
     issues = validate_schedule(_one(ScheduleStep(2.0, {"v": "A"})), meta)
     assert [i.kind for i in issues] == [ISSUE_UNKNOWN_PROFILE]
+
+
+def test_issue_lines_with_trial():
+    assert ScheduleIssue("k", "m").format_line() == "Schedule: m"
+    assert ScheduleIssue("k", "m", trial=2).format_line() == "Trial 2: m"
+    assert ScheduleIssue("k", "m", step=3, trial=2).format_line() == "Trial 2 / Step 3: m"
+    assert (
+        ScheduleIssue("k", "m", step=3, variable="elbow_torque", trial=2).format_line()
+        == "Trial 2 / Step 3 / elbow_torque: m"
+    )
+    assert ScheduleIssue("k", "m", step=3).format_line() == "Step 3: m"
+
+
+def test_validate_trial_matches_flat_steps(sample_metadata):
+    s1 = ScheduleStep(0.105, {"zzz": "A", "force_y": "Q", "force_x": "A"})
+    s2 = ScheduleStep(-1, {"force_x": "A", "force_y": None, "elbow_torque": "B", "aaa": None})
+    flat = validate_schedule(ExperimentSchedule(steps=(s1, s2)), sample_metadata)
+    trial = validate_trial(Trial((s1, s2)), sample_metadata, 2)
+    assert [(i.kind, i.message, i.step, i.variable, i.profile) for i in trial] == [
+        (i.kind, i.message, i.step, i.variable, i.profile) for i in flat
+    ]
+    assert all(i.trial == 2 for i in trial)
+
+
+def test_validate_trial_line_texts(sample_metadata):
+    issues = validate_trial(Trial((_step(), _step(0.105))), sample_metadata, 2)
+    assert issues[0].format_line() == (
+        "Trial 2 / Step 2: 0.105 s is not a whole number of samples at 100 Hz"
+    )
+    issues = validate_trial(Trial((_step(elbow_torque="B"),)), sample_metadata, 2)
+    assert issues[0].format_line() == (
+        "Trial 2 / Step 1 / elbow_torque: profile B is not in the loaded library"
+    )
+
+
+def test_validate_trial_empty(sample_metadata):
+    issues = validate_trial(Trial(), sample_metadata, 1)
+    assert [i.kind for i in issues] == [ISSUE_NO_STEPS]
+    assert issues[0].format_line() == "Trial 1: add at least one step"
+    issues = validate_trial(Trial((), -1.0), sample_metadata, 1)
+    assert [i.kind for i in issues] == [ISSUE_NO_STEPS, ISSUE_BAD_REST]
+
+
+@pytest.mark.parametrize("rest", [0.0, 5.0, 0.07, 1.0])
+def test_rest_valid(rest, sample_metadata):
+    assert validate_trial(Trial((_step(),), rest), sample_metadata, 1) == ()
+
+
+@pytest.mark.parametrize("rest", [float("nan"), float("inf"), True, "5"])
+def test_rest_not_finite_number(rest, sample_metadata):
+    issues = validate_trial(Trial((_step(),), rest), sample_metadata, 1)
+    assert [i.kind for i in issues] == [ISSUE_BAD_REST]
+    assert issues[0].format_line() == "Trial 1: rest time must be a finite number"
+
+
+@pytest.mark.parametrize("rest", [-1.0, -0.01])
+def test_rest_negative(rest, sample_metadata):
+    issues = validate_trial(Trial((_step(),), rest), sample_metadata, 1)
+    assert [i.kind for i in issues] == [ISSUE_BAD_REST]
+    assert issues[0].format_line() == "Trial 1: rest time must be 0 s or more"
+
+
+@pytest.mark.parametrize("rest", [1.505, 0.005])
+def test_rest_non_integral(rest, sample_metadata):
+    trial = Trial((_step(),), rest)
+    issues = validate_trial(trial, sample_metadata, 3)
+    assert [i.kind for i in issues] == [ISSUE_NON_INTEGRAL_REST]
+    assert issues[0].format_line() == (
+        f"Trial 3: rest time {rest} s is not a whole number of samples at 100 Hz"
+    )
+    assert trial.rest_s == rest
+
+
+def test_rest_issue_precedes_step_issues(sample_metadata):
+    issues = validate_trial(Trial((_step(0.105),), 1.505), sample_metadata, 1)
+    assert [i.kind for i in issues] == [ISSUE_NON_INTEGRAL_REST, ISSUE_NON_INTEGRAL_DURATION]
