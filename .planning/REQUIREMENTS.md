@@ -20,11 +20,11 @@ Requirements for the initial milestone (mock-data-only researcher UI). Each maps
 
 ### Perturbation Selection
 
-- [ ] **PERT-01**: Researcher can independently select a perturbation profile (A–F or None) for each discovered variable
-- [ ] **PERT-02**: App extracts the correct full time-series waveform for each `(variable, profile)` selection
-- [ ] **PERT-03**: Researcher sees a small waveform preview per variable row reflecting its current selection
-- [ ] **PERT-04**: Researcher sees a larger detail waveform preview for the currently selected variable/profile
-- [ ] **PERT-05**: Waveform preview displays metadata — unit, sample rate, duration
+- [x] **PERT-01**: Researcher can independently select a perturbation profile (A–F or None) for each discovered variable
+- [x] **PERT-02**: App extracts the correct full time-series waveform for each `(variable, profile)` selection
+- [x] **PERT-03**: Researcher sees a small waveform preview per variable row reflecting its current selection
+- [x] **PERT-04**: Researcher sees a larger detail waveform preview for the currently selected variable/profile
+- [x] **PERT-05**: Waveform preview displays metadata — unit, sample rate, duration
 - [ ] **PERT-06**: Selected waveforms across all variables are assembled into an immutable prepared buffer ("experiment snapshot") containing: a common time axis, deterministic variable ordering, the selected waveform per variable (a variable set to "None" is represented as an all-zero waveform of the correct length, not omitted), and metadata describing each selected `(variable, profile)` pair. Rebuilding the snapshot produces a new object rather than mutating the existing one.
 
 ### UI Shell
@@ -107,11 +107,11 @@ Which phases cover which requirements.
 | LIB-06 | Phase 2 | Complete |
 | LIB-07 | Phase 2 | Complete |
 | LIB-08 | Phase 2 | Complete |
-| PERT-01 | Phase 3 | Pending |
-| PERT-02 | Phase 3 | Pending |
-| PERT-03 | Phase 3 | Pending |
-| PERT-04 | Phase 3 | Pending |
-| PERT-05 | Phase 3 | Pending |
+| PERT-01 | Phase 3 | Complete |
+| PERT-02 | Phase 3 | Complete |
+| PERT-03 | Phase 3 | Complete |
+| PERT-04 | Phase 3 | Complete |
+| PERT-05 | Phase 3 | Complete |
 | PERT-06 | Phase 4 | Pending |
 | STATE-01 | Phase 5 | Pending |
 | STATE-02 | Phase 5 | Pending |

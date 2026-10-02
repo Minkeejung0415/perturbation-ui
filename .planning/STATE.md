@@ -2,9 +2,9 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
-stopped_at: Phase 3 UI-SPEC approved
-last_updated: "2026-10-02T16:34:05.544Z"
+status: ready_to_plan
+stopped_at: Phase 03 complete (7/7) — ready to discuss Phase 4
+last_updated: 2026-10-02T16:43:28.874Z
 last_activity: 2026-10-02
 progress:
   total_phases: 5
@@ -21,13 +21,13 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-24)
 
 **Core value:** A researcher can independently select, preview, and trust the exact perturbation waveform assigned to every experimental variable, before it is ever applied to hardware.
-**Current focus:** Phase 3 — perturbation-selection-extraction-preview
+**Current focus:** Phase 4 — perturbation buffer preparation (immutable experiment snapshot)
 
 ## Current Position
 
-Phase: 3 (perturbation-selection-extraction-preview) — EXECUTING
-Plan: 2 of 7
-Status: Ready to execute
+Phase: 4
+Plan: Not started
+Status: Ready to plan
 Last activity: 2026-10-02
 
 ## Roadmap Status
