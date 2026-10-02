@@ -17,17 +17,21 @@ expanded trial and the table model is re-targeted to that trial (T-01/T-02).
 The schedule starts with zero trials and nothing is ever auto-created (T-05).
 Duplicate / Delete (confirmed when the trial has steps, T-06) / Move Trial and
 the header rest edit (D-23, D-24, T-13) are wired here; trial-level lock
-presentation, tab order and scrolling arrive in later plans (03.1-13).
+presentation (T-10), explicit tab order, scrolling with many trials, the per-trial
+step selection memory (T-15, UI-only, never in the model) and the fitted step
+table height (T-12) live here too (03.1-13).
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QStackedLayout,
     QVBoxLayout,
     QWidget,
@@ -82,6 +86,8 @@ NO_TRIALS_BODY = (
     "Click Add Trial to start the schedule. "
     "Each trial is a list of steps with a rest time before it starts."
 )
+NO_STEPS_PAGE_HEIGHT = 160
+MAX_VISIBLE_STEP_ROWS = 8
 LOCKED_NOTE = "The schedule is locked while an experiment is running and cannot be edited."
 
 ADD_TRIAL_TEXT = "Add Trial"
@@ -209,6 +215,9 @@ class ScheduleTab(QWidget):
 
         self._editor = editor if editor is not None else ScheduleEditor()
         self._model = ScheduleTableModel(self._editor, self)
+        # UI-only per-trial step selection memory (T-15); never part of the schedule.
+        self._trial_rows: dict[int, int] = {}
+        self._retargeting = False
 
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 24, 24, 24)
@@ -315,9 +324,10 @@ class ScheduleTab(QWidget):
             _plain_label(NO_STEPS_HEADING, "scheduleNoStepsHeading"),
             _plain_label(NO_STEPS_BODY, "scheduleNoStepsBody", wrap=True),
         )
-        self._no_steps_page.setFixedHeight(160)
+        self._no_steps_page.setFixedHeight(NO_STEPS_PAGE_HEIGHT)
         table_container = QWidget()
         table_container.setObjectName("scheduleTableStackContainer")
+        self._table_container = table_container
         self._table_stack = QStackedLayout(table_container)
         self._table_stack.setObjectName("scheduleTableStack")
         self._table_stack.setContentsMargins(0, 0, 0, 0)
@@ -372,7 +382,7 @@ class ScheduleTab(QWidget):
         self._model.changed.connect(self._sync_feedback)
         self._model.modelReset.connect(self._sync_feedback)
         self._model.duration_rejected.connect(lambda _row: self._footer.show_hint())
-        self._view.selectionModel().selectionChanged.connect(self._sync_feedback)
+        self._view.selectionModel().selectionChanged.connect(self._on_selection_changed)
 
         self.refresh_from_backend()
         self._present_lock(self._editor.locked)
@@ -398,6 +408,10 @@ class ScheduleTab(QWidget):
     def expanded_trial(self) -> int | None:
         """0-based index of the expanded trial, or None when all are collapsed."""
         return self._model.trial_index
+
+    def trial_step_selection(self, trial: int) -> int | None:
+        """Remembered step row of a trial for this session (UI-only), or None."""
+        return self._trial_rows.get(trial)
 
     def is_valid(self) -> bool:
         return self._model.issues == ()
@@ -436,6 +450,7 @@ class ScheduleTab(QWidget):
     def _present_lock(self, locked: bool) -> None:
         self._locked_chip.setVisible(locked)
         self._locked_note.setVisible(locked)
+        self._trial_list.set_locked(locked)
         for button, tooltip in self._button_tooltips:
             button.setToolTip(LOCKED_TOOLTIP if locked else tooltip)
         self._update_actions()
@@ -450,21 +465,65 @@ class ScheduleTab(QWidget):
     def _on_add_trial(self) -> None:
         if self._model.metadata is None or self._editor.locked:
             return
-        self._model.add_trial()
+        self._retarget(self._model.add_trial)
         self._add_button.setFocus(Qt.FocusReason.OtherFocusReason)
 
-    def _restore_row(self, row: int | None) -> None:
-        if row is not None and 0 <= row < self._model.rowCount():
-            self._view.select_row(row)
+    def _retarget(self, operation, remap=None) -> None:
+        """Run a trial-targeting model call without recording selection side effects."""
+        self._retargeting = True
+        try:
+            operation()
+            if remap is not None:
+                remap()
+        finally:
+            self._retargeting = False
+        self._apply_trial_selection()
+        self._sync_feedback(reveal=True)
+
+    def _apply_trial_selection(self) -> None:
+        """Show the remembered (default first) step of the open trial, scrolled left."""
+        trial = self._model.trial_index
+        rows = self._model.rowCount()
+        if trial is None:
+            return
+        self._retargeting = True
+        try:
+            if rows:
+                row = min(self._trial_rows.get(trial, 0), rows - 1)
+                self._view.select_row(row)
+                self._trial_rows[trial] = row
+            self._view.horizontalScrollBar().setValue(0)
+        finally:
+            self._retargeting = False
+
+    def _remap_duplicate(self, trial: int) -> None:
+        old = self._trial_rows
+        new = {(k if k <= trial else k + 1): v for k, v in old.items()}
+        if trial in old:
+            new[trial + 1] = old[trial]
+        self._trial_rows = new
+
+    def _remap_delete(self, trial: int) -> None:
+        self._trial_rows = {
+            (k if k < trial else k - 1): v for k, v in self._trial_rows.items() if k != trial
+        }
+
+    def _remap_move(self, trial: int, other: int) -> None:
+        rows = dict(self._trial_rows)
+        a, b = rows.pop(trial, None), rows.pop(other, None)
+        if a is not None:
+            rows[other] = a
+        if b is not None:
+            rows[trial] = b
+        self._trial_rows = rows
 
     def _on_duplicate_trial(self) -> None:
         trial = self._model.trial_index
         if trial is None or self._model.metadata is None or self._editor.locked:
             return
-        row = self._view.selected_row()
-        self._model.duplicate_trial(trial)
-        self._sync_feedback()
-        self._restore_row(row)
+        self._retarget(
+            lambda: self._model.duplicate_trial(trial), lambda: self._remap_duplicate(trial)
+        )
 
     def _on_delete_trial(self) -> None:
         trial = self._model.trial_index
@@ -473,9 +532,7 @@ class ScheduleTab(QWidget):
         count = len(self._editor.schedule.trials[trial].steps)
         if count >= 1 and not confirm_delete_trial(self, trial + 1, count):
             return
-        self._model.delete_trial(trial)
-        self._sync_feedback()
-        self._restore_row(0)
+        self._retarget(lambda: self._model.delete_trial(trial), lambda: self._remap_delete(trial))
 
     def _on_move_trial(self, delta: int) -> None:
         trial = self._model.trial_index
@@ -483,10 +540,10 @@ class ScheduleTab(QWidget):
             return
         if not 0 <= trial + delta < len(self._editor.schedule.trials):
             return
-        row = self._view.selected_row()
-        self._model.move_trial(trial, delta)
-        self._sync_feedback()
-        self._restore_row(row)
+        self._retarget(
+            lambda: self._model.move_trial(trial, delta),
+            lambda: self._remap_move(trial, trial + delta),
+        )
 
     def _on_rest_committed(self, trial: int, text: str) -> None:
         if self._model.set_rest(trial, text):
@@ -503,12 +560,17 @@ class ScheduleTab(QWidget):
 
     def _on_toggle(self, index: int) -> None:
         """Expand a trial, or collapse all when it is already expanded (viewing only)."""
-        if index == self._model.trial_index:
-            self._model.set_trial(None)
+        collapsing = index == self._model.trial_index
+        self._retargeting = True
+        try:
+            self._model.set_trial(None if collapsing else index)
+        finally:
+            self._retargeting = False
+        if collapsing:
+            self._sync_feedback()
             return
-        self._model.set_trial(index)
-        if self._model.rowCount():
-            self._view.select_row(0)
+        self._apply_trial_selection()
+        self._sync_feedback(reveal=True)
 
     def _on_add(self) -> None:
         if (
@@ -538,7 +600,63 @@ class ScheduleTab(QWidget):
         if row is not None and 0 <= row + delta < self._model.rowCount():
             self._view.select_row(self._model.move_step(row, delta))
 
-    def _sync_feedback(self, *_args) -> None:
+    def _on_selection_changed(self, *_args) -> None:
+        trial = self._model.trial_index
+        row = self._view.selected_row()
+        if not self._retargeting and trial is not None and row is not None:
+            self._trial_rows[trial] = row
+        self._sync_feedback()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._fit_step_area()
+
+    def _fit_step_area(self) -> None:
+        if self._table_stack.currentWidget() is self._no_steps_page:
+            height = NO_STEPS_PAGE_HEIGHT
+        else:
+            height = self._view.fitted_height(MAX_VISIBLE_STEP_ROWS)
+        if (
+            self._table_container.minimumHeight() != height
+            or self._table_container.maximumHeight() != height
+        ):
+            self._table_container.setFixedHeight(height)
+
+    def _rebuild_tab_order(self) -> None:
+        """Chain: trial buttons, each trial's toggle + rest, the open trial's steps, issues."""
+        chain: list[QWidget] = [
+            self._add_trial_button,
+            self._duplicate_trial_button,
+            self._delete_trial_button,
+            self._move_trial_up_button,
+            self._move_trial_down_button,
+        ]
+        expanded = self._model.trial_index
+        for i, section in enumerate(self._trial_list.sections()):
+            chain += [section.toggle, section.rest_edit]
+            if i == expanded:
+                chain += [
+                    self._add_button,
+                    self._duplicate_button,
+                    self._delete_button,
+                    self._move_up_button,
+                    self._move_down_button,
+                ]
+                for row in range(self._model.rowCount()):
+                    for column in range(DURATION_COLUMN, self._model.columnCount()):
+                        editor = self._view.editor_at(row, column)
+                        if editor is not None:
+                            chain.append(editor)
+        chain.append(self._issue_panel.findChild(QScrollArea, "scheduleIssueScroll"))
+        for first, second in zip(chain, chain[1:]):
+            QWidget.setTabOrder(first, second)
+
+    def _reveal_expanded(self) -> None:
+        self._trial_list.ensure_expanded_visible()
+
+    def _sync_feedback(self, *_args, reveal: bool = False) -> None:
+        bar = self._trial_list.verticalScrollBar()
+        scroll_value = bar.value()
         issues = self._model.issues
         self._chip.set_valid(not issues)
         self._issue_panel.set_issues(issues)
@@ -571,7 +689,17 @@ class ScheduleTab(QWidget):
         self._table_stack.setCurrentWidget(
             self._view if self._model.rowCount() else self._no_steps_page
         )
+        self._fit_step_area()
         self._update_actions()
+        self._rebuild_tab_order()
+        inner = self._trial_list.widget()
+        if inner is not None and inner.layout() is not None:
+            inner.layout().activate()
+        if reveal:
+            self._reveal_expanded()
+            QTimer.singleShot(0, self, self._reveal_expanded)
+        elif bar.value() != scroll_value:
+            bar.setValue(scroll_value)
 
     def _update_actions(self) -> None:
         editable = self._model.metadata is not None and not self._editor.locked
