@@ -131,6 +131,7 @@ class ScheduleTableModel(QAbstractTableModel):
 
     changed = Signal()
     duration_rejected = Signal(int)
+    rest_rejected = Signal(int)
 
     def __init__(self, editor: ScheduleEditor, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -420,6 +421,56 @@ class ScheduleTableModel(QAbstractTableModel):
             return self._structural(self._editor.add_trial, retarget=lambda new: new)
         except ScheduleLockedError:
             return self._trial
+
+    def duplicate_trial(self, trial: int) -> int:
+        """Copy a trial after itself and target the copy."""
+        try:
+            return self._structural(
+                lambda: self._editor.duplicate_trial(trial), retarget=lambda new: new
+            )
+        except ScheduleLockedError:
+            return self._trial
+
+    def delete_trial(self, trial: int) -> int | None:
+        """Delete a trial; target the trial now at that position, else the last."""
+
+        def target(_result: object) -> int | None:
+            count = len(self._editor.schedule.trials)
+            if trial < count:
+                return trial
+            return count - 1 if count else None
+
+        try:
+            self._structural(lambda: self._editor.delete_trial(trial), retarget=target)
+        except ScheduleLockedError:
+            return self._trial
+        return self._trial
+
+    def move_trial(self, trial: int, delta: int) -> int:
+        """Swap a trial with its neighbour and target the moved trial."""
+        try:
+            return self._structural(
+                lambda: self._editor.move_trial(trial, delta), retarget=lambda new: new
+            )
+        except ScheduleLockedError:
+            return self._trial
+
+    def set_rest(self, trial: int, text: str) -> bool:
+        """Parse typed rest text and store it as parsed (D-24); never resets rows."""
+        if self._metadata is None or self._editor.locked:
+            return False
+        if not 0 <= trial < len(self._editor.schedule.trials):
+            return False
+        parsed = parse_duration_text(text) if isinstance(text, str) else None
+        if parsed is None:
+            self.rest_rejected.emit(trial)
+            return False
+        try:
+            self._editor.set_rest(trial, parsed)
+        except ScheduleLockedError:
+            return False
+        self._refresh_cells()
+        return True
 
     def _require_trial(self) -> int:
         if self._trial is None:

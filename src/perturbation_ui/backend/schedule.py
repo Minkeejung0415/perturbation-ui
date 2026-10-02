@@ -163,6 +163,36 @@ def _replace_trial(schedule: ExperimentSchedule, index: int, trial: Trial) -> Ex
     return replace(schedule, trials=trials[:index] + (trial,) + trials[index + 1 :])
 
 
+def delete_trial(schedule: ExperimentSchedule, index: int) -> ExperimentSchedule:
+    _check_trial_index(schedule, index)
+    trials = schedule.trials
+    return replace(schedule, trials=trials[:index] + trials[index + 1 :])
+
+
+def duplicate_trial(schedule: ExperimentSchedule, index: int) -> ExperimentSchedule:
+    """Insert the same frozen Trial right after itself (stale entries kept)."""
+    _check_trial_index(schedule, index)
+    trials = schedule.trials
+    return replace(schedule, trials=trials[: index + 1] + (trials[index],) + trials[index + 1 :])
+
+
+def move_trial(schedule: ExperimentSchedule, index: int, delta: int) -> ExperimentSchedule:
+    if delta not in (-1, 1):
+        raise ValueError("delta must be -1 or +1")
+    _check_trial_index(schedule, index)
+    target = index + delta
+    _check_trial_index(schedule, target)
+    trials = list(schedule.trials)
+    trials[index], trials[target] = trials[target], trials[index]
+    return replace(schedule, trials=tuple(trials))
+
+
+def set_rest(schedule: ExperimentSchedule, index: int, rest_s: float) -> ExperimentSchedule:
+    """Store the rest time exactly as given (D-24)."""
+    _check_trial_index(schedule, index)
+    return _replace_trial(schedule, index, replace(schedule.trials[index], rest_s=rest_s))
+
+
 def schedule_total_duration_s(schedule: ExperimentSchedule) -> float:
     """Finite step durations over all trials; rest is excluded."""
     return sum((total_duration_s(trial) for trial in schedule.trials), 0.0)
@@ -219,6 +249,20 @@ class ScheduleEditor:
     def add_trial(self) -> int:
         self._apply(lambda s: add_trial(s, Trial()))
         return len(self._schedule.trials) - 1
+
+    def delete_trial(self, trial: int) -> None:
+        self._apply(lambda s: delete_trial(s, trial))
+
+    def duplicate_trial(self, trial: int) -> int:
+        self._apply(lambda s: duplicate_trial(s, trial))
+        return trial + 1
+
+    def move_trial(self, trial: int, delta: int) -> int:
+        self._apply(lambda s: move_trial(s, trial, delta))
+        return trial + delta
+
+    def set_rest(self, trial: int, rest_s: float) -> None:
+        self._apply(lambda s: set_rest(s, trial, rest_s))
 
     def add_step(self, trial: int, metadata: LibraryMetadata) -> int:
         if self._locked:
