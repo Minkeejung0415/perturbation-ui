@@ -113,6 +113,7 @@ ever applied to hardware.
 | Research Phase 3.1 first and produce its UI-SPEC inline (as in Phase 3) | 2026-10-02: user chose "Research first" and "Yes, inline" for the UI design contract (the `/gsd:ui-phase` command is not installed for Claude Code) | ✓ 03.1-RESEARCH.md (22a808c), 03.1-UI-SPEC.md approved (88fd12d) |
 | Schedule tab UI details (S-01..S-05) | 2026-10-02: the user answered the UI researcher's open questions. New step = library waveform duration; Delete Step without confirmation; a step referencing a removed variable is flagged only (no extra column); Add Step gets the accent fill; **no** preview-only note on the Perturbations tab (only empty-state and tooltip copy change) | ✓ Recorded in 03.1-UI-SPEC.md |
 | Schedule table built as QTableView + model + one delegate with always-visible persistent editors | 2026-10-02 (Claude's discretion per 03.1-CONTEXT, following the UI checker's recommendation): keeps the UI-SPEC's always-visible editors while the Qt-free model stays the single source of truth; duration uses QLineEdit, never a spin box (no silent rounding) | ✓ Recorded in 03.1-UI-SPEC.md |
+| Fix Phase 3.1 plan-checker warnings with orchestrator edits, not a full Opus replan | 2026-10-02: checker round 1 found 0 blockers and 4 warnings (an overflow crash for huge durations, an over-broad `round(` ban, a thin profile-removal manual check, focus-test flakiness), all mechanical text fixes; 2 info notes folded in afterwards | ✓ 258df62; round 2 PASSED (0/0) |
 
 ## Evolution
 
