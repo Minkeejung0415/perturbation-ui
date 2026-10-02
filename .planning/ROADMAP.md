@@ -147,10 +147,30 @@ Plans:
 4. When the library changes, the schedule is re-validated: steps are kept and unresolved profile references are flagged INVALID, never silently reset to None.
 5. The Perturbations tab is a library browser/previewer only; its selections never feed execution.
 
-**Plans:** 0 plans
+**Plans:** 7 plans
 
 Plans:
-- [ ] TBD (run /gsd:plan-phase 03.1 to break down)
+**Wave 1** *(plans run in parallel — no shared files)*
+
+- [ ] 03.1-01-PLAN.md — TDD walking slice (Qt-free): frozen `ScheduleStep`/`ExperimentSchedule`, pure edit helpers, `ScheduleEditor` lock hook (D-15), `validate_schedule` (D-11..D-14)
+- [ ] 03.1-02-PLAN.md — Perturbations tab becomes a browser/previewer (PERT-07, D-19, S-05) + selection-import architecture guard
+
+**Wave 2** *(blocked on Wave 1 completion; plans run in parallel — no shared files)*
+
+- [ ] 03.1-03-PLAN.md — TDD: `QTableView` + `ScheduleTableModel` + one persistent-editor `ScheduleDelegate` (dynamic columns, per-variable choices, strict durations, lock, non-repairing library change)
+- [ ] 03.1-04-PLAN.md — TDD: feedback widgets — issue panel, VALID/INVALID + LOCKED chips, footer, D-16 semantics / timing / kept-steps copy
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 03.1-05-PLAN.md — Schedule tab: empty / no-steps / content pages, five step controls + enable rules, library re-validation without reset, locked presentation
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 03.1-06-PLAN.md — Six-tab shell + `library_changed` wiring (e2e first): UISH-01, SCHED-05, PERT-07 isolation
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 03.1-07-PLAN.md — Sample-library end-to-end evidence (incl. incompatible variant) + human verification against 03.1-UI-SPEC
 
 ### Phase 4: Schedule Compilation → Prepared Execution Plan
 
