@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QHBoxLayout,
     QLabel,
     QScrollArea,
     QSplitter,
@@ -88,7 +89,13 @@ class PerturbationsTab(QWidget):
         self._empty_body.setMaximumWidth(420)
         self._empty_body.setAlignment(Qt.AlignmentFlag.AlignCenter)
         empty_layout.addWidget(self._empty_heading)
-        empty_layout.addWidget(self._empty_body, 0, Qt.AlignmentFlag.AlignHCenter)
+        # Center the body via side stretches rather than an alignment flag: an
+        # aligned item gets its minimumSizeHint height, which clips word-wrapped text.
+        body_row = QHBoxLayout()
+        body_row.addStretch(1)
+        body_row.addWidget(self._empty_body, 100)
+        body_row.addStretch(1)
+        empty_layout.addLayout(body_row)
         empty_layout.addStretch(1)
 
         # Content page: rows | detail in a responsive splitter (U-03).
