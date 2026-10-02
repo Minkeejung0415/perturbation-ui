@@ -586,6 +586,23 @@ def test_locked_presentation_both_directions(qtbot, loaded_stub_backend):
     assert model.setData(model.index(0, DURATION_COLUMN), "3.0") is True
 
 
+def test_locked_injected_editor_is_presented_locked(qtbot, loaded_stub_backend):
+    from perturbation_ui.backend.schedule import ScheduleEditor
+
+    editor = ScheduleEditor()
+    editor.set_locked(True)
+    tab = ScheduleTab(loaded_stub_backend, editor)
+    qtbot.addWidget(tab)
+    tab.show()
+    qtbot.waitExposed(tab)
+
+    assert _visible(tab, "scheduleLockedChip")
+    assert _visible(tab, "scheduleLockedNote")
+    for name, _ in BUTTONS:
+        assert not _button(tab, name).isEnabled(), name
+        assert _button(tab, name).toolTip() == LOCKED_TOOLTIP
+
+
 # --- escape ------------------------------------------------------------------
 
 

@@ -175,6 +175,13 @@ class ScheduleTab(QWidget):
         self._move_down_button = self._make_button(
             bar, "moveStepDownButton", MOVE_DOWN_TEXT, MOVE_DOWN_TOOLTIP
         )
+        self._button_tooltips = (
+            (self._add_button, ADD_TOOLTIP),
+            (self._duplicate_button, DUPLICATE_TOOLTIP),
+            (self._delete_button, DELETE_TOOLTIP),
+            (self._move_up_button, MOVE_UP_TOOLTIP),
+            (self._move_down_button, MOVE_DOWN_TOOLTIP),
+        )
         bar.addStretch(1)
         bar.addSpacing(16)
         self._locked_chip = ScheduleLockedChip()
@@ -229,6 +236,7 @@ class ScheduleTab(QWidget):
         self._view.selectionModel().selectionChanged.connect(self._sync_feedback)
 
         self.refresh_from_backend()
+        self._present_lock(self._editor.locked)
 
     # -- public API ---------------------------------------------------------
 
@@ -269,9 +277,21 @@ class ScheduleTab(QWidget):
         self._sync_feedback()
 
     def set_locked(self, locked: bool) -> None:
+        locked = bool(locked)
+        changed = locked != self._editor.locked
         self._model.set_locked(locked)
+        self._present_lock(locked)
+        if changed:
+            self.locked_changed.emit(locked)
 
     # -- internals ----------------------------------------------------------
+
+    def _present_lock(self, locked: bool) -> None:
+        self._locked_chip.setVisible(locked)
+        self._locked_note.setVisible(locked)
+        for button, tooltip in self._button_tooltips:
+            button.setToolTip(LOCKED_TOOLTIP if locked else tooltip)
+        self._update_actions()
 
     def _make_button(self, bar: QHBoxLayout, name: str, text: str, tooltip: str) -> QPushButton:
         button = QPushButton(text)
