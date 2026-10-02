@@ -15,6 +15,7 @@ from __future__ import annotations
 import pathlib
 
 import numpy as np
+import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
@@ -105,6 +106,20 @@ def test_empty_state_without_library(qtbot, stub_backend):
     assert tab.selection_model is None
     assert tab.focused_variable() is None
     assert tab.findChildren(QComboBox) == []
+
+
+@pytest.mark.parametrize("size", [(1280, 800), (700, 500)])
+def test_empty_state_labels_are_not_clipped(qtbot, stub_backend, size):
+    tab = _make_tab(qtbot, stub_backend)
+    tab.resize(*size)
+    tab.show()
+    qtbot.waitExposed(tab)
+
+    body = _child(tab, QLabel, "perturbationsEmptyBody")
+    heading = _child(tab, QLabel, "perturbationsEmptyHeading")
+    assert body.geometry().width() > 100
+    assert body.geometry().height() >= body.heightForWidth(body.geometry().width())
+    assert heading.geometry().height() >= heading.sizeHint().height()
 
 
 def test_empty_state_invalid_heading(qtbot, stub_backend):
