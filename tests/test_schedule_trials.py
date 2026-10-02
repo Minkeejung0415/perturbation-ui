@@ -38,6 +38,7 @@ def _section(qtbot, index=1, view=None, expanded=False):
     host.resize(800, 200)
     host.show()
     qtbot.waitExposed(host)
+    section._test_host = host  # keep the parent alive
     section.set_view(view or _view(3, 7.105, "5.0", False), expanded)
     return section
 
