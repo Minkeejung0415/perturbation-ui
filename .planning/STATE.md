@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: ready_to_plan
-stopped_at: Phase 03 complete (7/7) — ready to discuss Phase 4
-last_updated: 2026-10-02T16:43:28.874Z
+status: Ready to discuss
+stopped_at: Phase 3 UI-SPEC approved
+last_updated: "2026-10-02T16:55:22.661Z"
 last_activity: 2026-10-02
 progress:
-  total_phases: 5
+  total_phases: 6
   completed_phases: 2
   total_plans: 18
   completed_plans: 17
-  percent: 40
+  percent: 33
 ---
 
 # Project State
@@ -21,13 +21,13 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-24)
 
 **Core value:** A researcher can independently select, preview, and trust the exact perturbation waveform assigned to every experimental variable, before it is ever applied to hardware.
-**Current focus:** Phase 4 — perturbation buffer preparation (immutable experiment snapshot)
+**Current focus:** Phase 03.1 — Experiment Schedule & Schedule Tab (inserted)
 
 ## Current Position
 
-Phase: 4
+Phase: 03.1
 Plan: Not started
-Status: Ready to plan
+Status: Ready to discuss
 Last activity: 2026-10-02
 
 ## Roadmap Status
@@ -87,3 +87,11 @@ Last activity: 2026-10-02
 
 ---
 *State initialized: 2026-09-24*
+
+## Accumulated Context
+
+### Roadmap Evolution
+
+- Phase 03.1 inserted after Phase 3: Experiment Schedule & Schedule Tab (scheduler is the single execution mechanism; no Quick Test mode)
+- Phase 4 edited: re-scoped around the Experiment Schedule (goal, requirements, success criteria)
+- Phase 5 edited: re-scoped around the Experiment Schedule (goal, requirements, success criteria)

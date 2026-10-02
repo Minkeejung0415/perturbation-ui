@@ -21,8 +21,9 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 | 1 | Desktop Shell & Persistent Status Bar | 3/4 | Complete    | 2026-09-25 |
 | 2 | Setup Tab — Library Loading & Validation | 7/7 | Complete   | 2026-10-01 |
 | 3 | Perturbation Selection, Extraction & Preview | 7/7 | Complete   | 2026-10-02 |
-| 4 | Perturbation Buffer Preparation | Assemble selections into an immutable experiment snapshot | PERT-06 | 3 |
-| 5 | Experiment State Machine & Software Safety Gating | Functionally exercise IDLE→READY→ARMED→RUNNING→COMPLETE (+ ABORTED/ERROR) against a mock runner, with safety gates | STATE-01..06 | 5 |
+| 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | Build and validate an ordered schedule of timed perturbation configurations in a new Schedule tab | SCHED-01..06, PERT-07, UISH-01 | 5 |
+| 4 | Schedule Compilation → Prepared Execution Plan | Compile a valid schedule into an immutable execution plan | PERT-06 | 3 |
+| 5 | Experiment State Machine, Schedule Executor & Safety Gating | Run the compiled schedule through one mock Schedule Executor across IDLE→READY→ARMED→RUNNING→COMPLETE (+ ABORTED/ERROR), with safety gates | STATE-01..06, SCHED-07 | 5 |
 
 **Coverage:** 25/25 v1 requirements mapped ✓
 
@@ -132,31 +133,51 @@ Plans:
 
 ---
 
-### Phase 4: Perturbation Buffer Preparation (Immutable Experiment Snapshot)
+### Phase 03.1: Experiment Schedule & Schedule Tab (INSERTED)
 
-**Goal:** Every variable's current selection is assembled into one immutable, internally-consistent "experiment snapshot" — the object that Phase 5's state machine will arm and run.
+**Goal:** In a new Schedule tab (between Perturbations and Live Monitor), a researcher builds an ordered Experiment Schedule on the spot. Each Schedule Step is a Perturbation Configuration (None or one of that variable's library profiles, for every discovered variable) plus a duration. The schedule is validated against the loaded library and held in a Qt-free model separate from the UI. The schedule is the single execution mechanism: there is no separate quick-test mode, no schedule save/load files, and no randomization, blocks or repeats.
 **Mode:** mvp
-**Requirements:** PERT-06
+**Requirements:** SCHED-01, SCHED-02, SCHED-03, SCHED-04, SCHED-05, SCHED-06, PERT-07, UISH-01
+**Depends on:** Phase 3
 **Success Criteria**:
 
-1. The snapshot contains exactly one waveform per discovered variable, in deterministic order (e.g. manifest order), plus a common time axis.
-2. A variable with "None" selected is represented in the snapshot as an all-zero waveform of the correct length — not omitted.
-3. The snapshot carries metadata describing each selected `(variable, profile)` pair, and is immutable: rebuilding it (e.g. after a selection changes) produces a new snapshot object rather than mutating the existing one, with no blocking I/O beyond data already loaded in Phase 2.
+1. The Schedule tab's variable columns and per-cell choices (None + that variable's own profiles) come only from library metadata; no variable names, variable count or profile letters are hardcoded.
+2. Add Step / Delete / Duplicate / Move Up / Move Down / edit duration / edit per-variable profile each produce a new immutable schedule. A 1-step schedule and a many-step schedule use the same model and pipeline.
+3. Validation rejects an empty schedule, a non-finite or <= 0 duration, a duration that is not a whole number of samples (`duration_s × sample_rate_hz` non-integral; rejected, never rounded) and an unknown profile, with step- and variable-specific messages and no auto-repair.
+4. When the library changes, the schedule is re-validated: steps are kept and unresolved profile references are flagged INVALID, never silently reset to None.
+5. The Perturbations tab is a library browser/previewer only; its selections never feed execution.
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd:plan-phase 03.1 to break down)
+
+### Phase 4: Schedule Compilation → Prepared Execution Plan
+
+**Goal:** A valid Experiment Schedule compiles into one immutable, internally consistent prepared execution plan: a common time axis, per-variable concatenated sample arrays in deterministic (manifest) order, recorded step boundaries, and per-step `(variable, profile)` metadata. This is the object Phase 5's state machine arms and runs. All waveform data comes from memory, with no file I/O.
+**Mode:** mvp
+**Requirements:** PERT-06
+**Depends on:** Phase 03.1
+**Success Criteria**:
+
+1. Each schedule step contributes exactly `duration_s × sample_rate_hz` samples for every discovered variable, and the plan holds one concatenated array per variable plus a common time axis.
+2. Within a step, a selected profile's waveform plays once from its start: it is zero-padded when the step is longer than the waveform and truncated when shorter. "None" contributes all zeros of the step's length and is never omitted.
+3. Step start/end sample indices and per-step `(variable, profile)` metadata are recorded. The plan is immutable: recompiling (e.g. after an edit) produces a new object, never a mutation, and needs no I/O beyond data loaded in Phase 2.
 
 ---
 
-### Phase 5: Experiment State Machine & Software Safety Gating
+### Phase 5: Experiment State Machine, Schedule Executor & Software Safety Gating
 
-**Goal:** A functional mock experiment workflow exercises the entire state machine — IDLE → READY → ARMED → RUNNING → COMPLETE, plus ABORTED and ERROR — driven by a mock experiment runner (no real hardware/ROS 2; RUNNING is simulated, e.g. on a timer, against the Phase 4 snapshot). Software safety gates are enforced even though physical hardware safety is deferred.
+**Goal:** A functional mock experiment workflow exercises the entire state machine — IDLE → READY → ARMED → RUNNING → COMPLETE, plus ABORTED and ERROR — driven by one mock Schedule Executor (no real hardware/ROS 2; RUNNING is simulated, e.g. on a timer) that runs the Phase 4 execution plan step by step. The same executor handles a 1-step quick check and a 50-step protocol. Software safety gates are enforced even though physical hardware safety is deferred.
 **Mode:** mvp
-**Requirements:** STATE-01, STATE-02, STATE-03, STATE-04, STATE-05, STATE-06
+**Requirements:** STATE-01, STATE-02, STATE-03, STATE-04, STATE-05, STATE-06, SCHED-07
 **Success Criteria**:
 
 1. The app starts in IDLE; an invalid or not-yet-loaded library (Phase 2) keeps it at IDLE/ERROR — it can never reach READY. A successfully validated library moves it to READY.
-2. From READY, the researcher can ARM using the current Phase 4 snapshot; there is no path to START/RUNNING that skips ARMED.
-3. Once RUNNING (simulated/mock), perturbation selections and the snapshot are locked — attempts to change a selection mid-run are blocked.
-4. ABORT is available and functional at any point during RUNNING and transitions the state to ABORTED.
-5. A mock run completes on its own (e.g. after a simulated duration) and transitions to COMPLETE; ERROR is reachable on failure; the Phase 1 status bar reflects the current state live throughout every transition.
+2. From READY, the researcher can ARM only with the compiled plan of a VALID schedule (an invalid schedule blocks arming); there is no path to START/RUNNING that skips ARMED.
+3. Once RUNNING (simulated/mock), the schedule and the armed plan are locked — attempts to edit the schedule mid-run are blocked.
+4. ABORT is available and functional at any point (any step) during RUNNING and transitions the state to ABORTED.
+5. The single mock Schedule Executor runs every step in order and transitions to COMPLETE after the last step; ERROR is reachable on failure; the Phase 1 status bar reflects the current state live throughout every transition.
 
 ---
 
@@ -172,4 +193,4 @@ Plans:
 
 ---
 *Roadmap created: 2026-09-24*
-*Last updated: 2026-09-28 after Phase 2 replan for the ZIP library format — 7 plans across 4 waves*
+*Last updated: 2026-10-02 after inserting Phase 3.1 (Experiment Schedule) and re-scoping Phases 4–5 around the schedule*

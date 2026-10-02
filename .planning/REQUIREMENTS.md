@@ -25,22 +25,35 @@ Requirements for the initial milestone (mock-data-only researcher UI). Each maps
 - [x] **PERT-03**: Researcher sees a small waveform preview per variable row reflecting its current selection
 - [x] **PERT-04**: Researcher sees a larger detail waveform preview for the currently selected variable/profile
 - [x] **PERT-05**: Waveform preview displays metadata — unit, sample rate, duration
-- [ ] **PERT-06**: Selected waveforms across all variables are assembled into an immutable prepared buffer ("experiment snapshot") containing: a common time axis, deterministic variable ordering, the selected waveform per variable (a variable set to "None" is represented as an all-zero waveform of the correct length, not omitted), and metadata describing each selected `(variable, profile)` pair. Rebuilding the snapshot produces a new object rather than mutating the existing one.
+- [ ] **PERT-06**: A valid Experiment Schedule compiles into an immutable prepared execution plan containing: a common time axis, deterministic (manifest) variable ordering, one concatenated sample array per variable (each step contributes exactly `duration_s × sample_rate_hz` samples; a selected waveform plays once, zero-padded when the step is longer and truncated when shorter; "None" is an all-zero segment, never omitted), recorded step boundaries, and per-step `(variable, profile)` metadata. Recompiling produces a new object rather than mutating the existing one.
+- [ ] **PERT-07**: The Perturbations tab is a library browser/previewer only — its selections never feed execution (the Experiment Schedule is the single execution mechanism)
 
 ### UI Shell
 
-- [x] **UISH-01**: Desktop app has top-level tabs: Setup, Perturbations, Live Monitor, Safety, Results
+- [ ] **UISH-01**: Desktop app has top-level tabs: Setup, Perturbations, Schedule, Live Monitor, Safety, Results (Schedule added 2026-10-02; the original 5-tab shell shipped in Phase 1)
 - [x] **UISH-02**: A persistent status area is visible across all tabs, showing hardware state, controller state, recording state, experiment state, trial number, and an ABORT control (stubbed/disabled until a real backend is connected)
 - [x] **UISH-03**: UI is built entirely against an abstract backend interface, with zero direct ROS 2/rclpy dependencies, so the mock backend can later be swapped for a real backend without rewriting the UI
 
 ### Experiment State
 
 - [ ] **STATE-01**: An explicit experiment state machine exists with states IDLE, READY, ARMED, RUNNING, COMPLETE, ABORTED, ERROR
-- [ ] **STATE-02**: v1 functionally exercises the full mock workflow IDLE → READY → ARMED → RUNNING → COMPLETE, plus ABORTED and ERROR transitions, driven by a mock experiment runner (no real hardware/ROS 2 — RUNNING is simulated, e.g. on a timer, against the Phase 4 prepared snapshot)
+- [ ] **STATE-02**: v1 functionally exercises the full mock workflow IDLE → READY → ARMED → RUNNING → COMPLETE, plus ABORTED and ERROR transitions, driven by a mock experiment runner (no real hardware/ROS 2 — RUNNING is simulated, e.g. on a timer, by one mock Schedule Executor running the Phase 4 execution plan step by step)
 - [ ] **STATE-03**: An invalid or not-yet-loaded library keeps the state at IDLE (or moves it to ERROR) — it can never reach READY
 - [ ] **STATE-04**: Starting a run is impossible before the state is ARMED — there is no path that skips ARMED
-- [ ] **STATE-05**: Perturbation selections (and the prepared snapshot) are locked/immutable while RUNNING — attempts to change a selection mid-run are blocked
+- [ ] **STATE-05**: The Experiment Schedule (and the armed execution plan) is locked/immutable while RUNNING — attempts to edit the schedule mid-run are blocked
 - [ ] **STATE-06**: ABORT remains available and functional at any point while RUNNING, and transitions the state to ABORTED
+
+### Experiment Schedule
+
+Terminology: **Perturbation Configuration** = one selection (None or a profile) for every variable; **Schedule Step** = one configuration + a duration; **Experiment Schedule / Protocol** = an ordered list of steps. A quick test is simply a short schedule — there is no separate quick-test mode.
+
+- [ ] **SCHED-01**: Researcher can build an ordered Experiment Schedule on the spot in a Schedule tab; each step has a duration (seconds) and, for every discovered variable, None or one of that variable's profiles (new steps default to None everywhere). No schedule save/load files.
+- [ ] **SCHED-02**: Researcher can Add, Delete, Duplicate, Move Up and Move Down steps, and edit a step's duration and each variable's profile; no randomization, blocks, repeats or trial generation
+- [ ] **SCHED-03**: Schedule variable columns and per-cell profile choices are generated only from the loaded library's metadata — no hardcoded variable names, variable count or profile letters
+- [ ] **SCHED-04**: A schedule is validated before it can run — at least one step; every duration finite, > 0 and a whole number of samples (`duration_s × sample_rate_hz` integral; rejected, never rounded); every step covers every variable; every non-None profile exists for that variable in the currently loaded valid library — with step-/variable-specific issues and no auto-repair
+- [ ] **SCHED-05**: When the loaded library changes (or becomes invalid/unloaded), the schedule is re-validated: steps are kept and unresolved profile references are flagged INVALID, never silently reset
+- [ ] **SCHED-06**: The schedule model is Qt-free and separate from the UI (UI holds and replaces an immutable schedule; widgets never store selections)
+- [ ] **SCHED-07**: One Schedule Executor runs every schedule — a 1-step quick check and a 50-step protocol use the same validation, compilation, execution and safety pipeline (no separate quick-test executor)
 
 ### Setup
 
@@ -94,7 +107,7 @@ Which phases cover which requirements.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| UISH-01 | Phase 1 | Complete |
+| UISH-01 | Phase 1 (5 tabs), Phase 3.1 (Schedule tab) | Pending |
 | UISH-02 | Phase 1 | Complete |
 | UISH-03 | Phase 1 | Complete |
 | SETUP-01 | Phase 2 | Complete |
@@ -113,6 +126,14 @@ Which phases cover which requirements.
 | PERT-04 | Phase 3 | Complete |
 | PERT-05 | Phase 3 | Complete |
 | PERT-06 | Phase 4 | Pending |
+| PERT-07 | Phase 3.1 | Pending |
+| SCHED-01 | Phase 3.1 | Pending |
+| SCHED-02 | Phase 3.1 | Pending |
+| SCHED-03 | Phase 3.1 | Pending |
+| SCHED-04 | Phase 3.1 | Pending |
+| SCHED-05 | Phase 3.1 | Pending |
+| SCHED-06 | Phase 3.1 | Pending |
+| SCHED-07 | Phase 5 | Pending |
 | STATE-01 | Phase 5 | Pending |
 | STATE-02 | Phase 5 | Pending |
 | STATE-03 | Phase 5 | Pending |
@@ -121,10 +142,10 @@ Which phases cover which requirements.
 | STATE-06 | Phase 5 | Pending |
 
 **Coverage:**
-- v1 requirements: 25 total
-- Mapped to phases: 25
+- v1 requirements: 33 total
+- Mapped to phases: 33
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-09-24*
-*Last updated: 2026-09-24 after initial definition*
+*Last updated: 2026-10-02 after adding the Experiment Schedule (SCHED-01..07, PERT-07; PERT-06/STATE-02/STATE-05/UISH-01 revised)*
