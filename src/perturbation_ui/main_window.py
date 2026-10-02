@@ -14,12 +14,14 @@ from perturbation_ui.widgets.tabs.live_monitor_tab import LiveMonitorTab
 from perturbation_ui.widgets.tabs.perturbations_tab import PerturbationsTab
 from perturbation_ui.widgets.tabs.results_tab import ResultsTab
 from perturbation_ui.widgets.tabs.safety_tab import SafetyTab
+from perturbation_ui.widgets.tabs.schedule_tab import ScheduleTab
 from perturbation_ui.widgets.tabs.setup_tab import SetupTab
 
 # Module-level ordered tab registry. Setup is active by default (D-07).
 TAB_SPECS: list[tuple[type[QWidget], str]] = [
     (SetupTab, "Setup"),
     (PerturbationsTab, "Perturbations"),
+    (ScheduleTab, "Schedule"),
     (LiveMonitorTab, "Live Monitor"),
     (SafetyTab, "Safety"),
     (ResultsTab, "Results"),
@@ -65,16 +67,19 @@ class MainWindow(QMainWindow):
     def _build_tabs(self) -> None:
         """Populate `self.tabs` from the module-level `TAB_SPECS` registry.
 
-        Setup and Perturbations take the backend; Setup's `library_changed`
-        drives the Perturbations tab so every library change resets its
-        selections (D-09) and a non-VALID library shows the empty state (D-11).
+        Setup, Perturbations and Schedule take the backend. Setup's
+        `library_changed` drives both: the Perturbations tab resets its
+        selections on every library change (D-09) and shows the empty state
+        for a non-VALID library (D-11), while the Schedule tab re-validates its
+        kept steps against the new library and never resets them (D-14).
         """
         built: dict[type[QWidget], QWidget] = {}
         for tab_class, label in TAB_SPECS:
-            if tab_class in (SetupTab, PerturbationsTab):
+            if tab_class in (SetupTab, PerturbationsTab, ScheduleTab):
                 widget = tab_class(self.backend)
             else:
                 widget = tab_class()
             built[tab_class] = widget
             self.tabs.addTab(widget, label)
         built[SetupTab].library_changed.connect(built[PerturbationsTab].on_library_changed)
+        built[SetupTab].library_changed.connect(built[ScheduleTab].on_library_changed)
