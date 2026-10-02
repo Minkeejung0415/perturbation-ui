@@ -148,7 +148,7 @@ Plans:
 5. The Perturbations tab is a library browser/previewer only; its selections never feed execution.
 6. (Gap closure, SCHED-08) The schedule is an ordered list of trials shown as collapsible sections; each trial holds its own step table (criteria 1–4 apply per trial) and its own rest time; trials can be added, deleted, duplicated and moved; each trial shows VALID/INVALID and the schedule is valid only if every trial is valid.
 
-**Plans:** 7/7 plans executed; gap closure pending (trial level, SCHED-08 — see 03.1-07-SUMMARY.md)
+**Plans:** 7/14 plans complete; gap closure plans 08–14 planned (trial level, SCHED-08 — see 03.1-07-SUMMARY.md)
 
 Plans:
 **Wave 1** *(plans run in parallel — no shared files)*
@@ -172,6 +172,33 @@ Plans:
 **Wave 5** *(blocked on Wave 4 completion)*
 
 - [x] 03.1-07-PLAN.md — Sample-library end-to-end evidence (incl. incompatible variant) + human verification against 03.1-UI-SPEC
+
+**Gap closure — trial level (SCHED-08, D-21..D-26)**
+
+**Wave 6** *(plans run in parallel — no shared files; additive, suite stays green)*
+
+- [ ] 03.1-08-PLAN.md — TDD (Qt-free): `Trial(steps, rest_s)`, container-generic step helpers, `validate_trial` with rest-time issues, trial-numbered issue lines
+- [ ] 03.1-09-PLAN.md — TDD: new `schedule_trials.py` — trial header section (toggle, summary, rest edit, chip) and accordion `ScheduleTrialList` with the shared step body
+
+**Wave 7** *(blocked on Wave 6 completion)*
+
+- [ ] 03.1-10-PLAN.md — TDD cut-over walking slice: `ExperimentSchedule(trials)`, trial-targeted table model, trial footer/copy, tab with trial toolbar (Add Trial), trial list and shared step section; existing tests adapted
+
+**Wave 8** *(blocked on Wave 7 completion)*
+
+- [ ] 03.1-11-PLAN.md — TDD: delete / duplicate / move trial and rest edits in model, editor (lock-enforced) and table model
+
+**Wave 9** *(blocked on Wave 8 completion)*
+
+- [ ] 03.1-12-PLAN.md — TDD: Duplicate / Delete (confirmed) / Move Trial buttons and rest-time editing with feedback in the Schedule tab
+
+**Wave 10** *(blocked on Wave 9 completion)*
+
+- [ ] 03.1-13-PLAN.md — TDD: trial lock presentation, explicit tab order, trial scrolling, per-trial step memory, fitted step-table height
+
+**Wave 11** *(blocked on Wave 10 completion)*
+
+- [ ] 03.1-14-PLAN.md — Multi-trial sample-library evidence + human verification of the trial-based Schedule tab
 
 ### Phase 4: Schedule Compilation → Prepared Execution Plan
 

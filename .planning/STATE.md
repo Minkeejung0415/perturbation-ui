@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-09-24)
 
 Phase: 03.1 (experiment-schedule-schedule-tab) — EXECUTING
 Plan: 7 of 7 complete (03.1-01..07); human checkpoint returned a design gap (trial level, SCHED-08)
-Status: Gaps found — awaiting /gsd-plan-phase 03.1 --gaps
+Status: Gap plans 03.1-08..14 written and revised once (plan-checker re-check pending)
 Last activity: 2026-10-02
 
 ## Roadmap Status
