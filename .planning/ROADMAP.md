@@ -147,7 +147,7 @@ Plans:
 4. When the library changes, the schedule is re-validated: steps are kept and unresolved profile references are flagged INVALID, never silently reset to None.
 5. The Perturbations tab is a library browser/previewer only; its selections never feed execution.
 
-**Plans:** 7/7 plans complete
+**Plans:** 7/7 plans executed; gap closure pending (trial level, SCHED-08 — see 03.1-07-SUMMARY.md)
 
 Plans:
 **Wave 1** *(plans run in parallel — no shared files)*
