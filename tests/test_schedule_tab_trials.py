@@ -381,11 +381,17 @@ def test_toggling_is_viewing_not_editing(qtbot, loaded_stub_backend):
     assert tab.expanded_trial() is None
 
 
-def test_add_trial_disabled_without_library_and_locked(qtbot, stub_backend, loaded_stub_backend):
-    empty = _make_tab(qtbot, stub_backend)
-    assert not _button(empty, "addTrialButton").isEnabled()
+def test_add_trial_disabled_without_library(qtbot, stub_backend):
+    tab = _make_tab(qtbot, stub_backend)
 
+    assert not _button(tab, "addTrialButton").isEnabled()
+    _button(tab, "addTrialButton").click()  # a disabled button does nothing
+    assert tab.schedule_editor.schedule.trials == ()
+
+
+def test_add_trial_disabled_while_locked(qtbot, loaded_stub_backend):
     tab = _make_tab(qtbot, loaded_stub_backend)
+
     assert _button(tab, "addTrialButton").isEnabled()
     tab.set_locked(True)
     assert not _button(tab, "addTrialButton").isEnabled()
