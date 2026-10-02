@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 03.1-06-PLAN.md
-last_updated: "2026-10-02T18:02:06.325Z"
-last_activity: 2026-10-02
+stopped_at: Gap planning for 03.1 paused by user after revision 1 (UI-SPEC trial addendum approved; plans 03.1-08..14 revised for 1 blocker + 8 warnings from the plan checker)
+last_updated: "2026-10-02T21:22:32.712Z"
+last_activity: 2026-10-02 -- Phase 03.1 planning complete
 progress:
   total_phases: 6
   completed_phases: 2
-  total_plans: 25
-  completed_plans: 23
+  total_plans: 32
+  completed_plans: 24
   percent: 33
 ---
 
@@ -27,8 +27,8 @@ See: .planning/PROJECT.md (updated 2026-09-24)
 
 Phase: 03.1 (experiment-schedule-schedule-tab) — EXECUTING
 Plan: 7 of 7 complete (03.1-01..07); human checkpoint returned a design gap (trial level, SCHED-08)
-Status: Gap plans 03.1-08..14 written and revised once (plan-checker re-check pending)
-Last activity: 2026-10-02
+Status: Ready to execute
+Last activity: 2026-10-02 -- Phase 03.1 planning complete
 
 ## Roadmap Status
 
@@ -88,9 +88,9 @@ Last activity: 2026-10-02
 
 ## Session
 
-**Stopped at:** Completed 03.1-07-PLAN.md (checkpoint returned gap GAP-1: trial level)
+**Stopped at:** Gap planning for 03.1 paused by user after revision 1 (UI-SPEC trial addendum approved; plans 03.1-08..14 revised for 1 blocker + 8 warnings from the plan checker)
 **Resume file:** None
-**Next step:** /gsd-plan-phase 03.1 --gaps (trial level), then /gsd-execute-phase 03.1 --gaps-only and a repeat of the 03.1-07 manual checklist
+**Next step:** Re-run the plan checker on 03.1-08..14 (revision iteration 2 of 3), then requirements/decision coverage gates, then /gsd-execute-phase 03.1 --gaps-only and the 03.1-14 human checklist
 
 ## Notes
 
