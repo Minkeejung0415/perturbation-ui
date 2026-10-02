@@ -285,6 +285,9 @@ def test_no_library_state(sample_metadata):
         assert not _editable(model, 0, c)
     with pytest.raises(ValueError):
         model.add_step()
+    before = model.editor.schedule
+    assert model.setData(model.index(0, DURATION_COLUMN), "3") is False
+    assert model.editor.schedule is before
 
 
 # ---------------------------------------------------------------- locked
@@ -303,7 +306,10 @@ def test_locked_blocks_edits(sample_metadata):
     assert model.setData(model.index(0, DURATION_COLUMN), "3") is False
     assert model.setData(model.index(0, ELBOW), "C") is False
     assert model.editor.schedule is before
+    for c in range(model.columnCount()):
+        assert LOCKED_TOOLTIP in _cell(model, 0, c, Qt.ItemDataRole.ToolTipRole)
     model.set_locked(False)
+    assert _cell(model, 0, DURATION_COLUMN, Qt.ItemDataRole.ToolTipRole) is None
     assert _editable(model, 0, DURATION_COLUMN)
     assert _editable(model, 0, ELBOW)
     assert _cell(model, 0, ELBOW, LOCKED_ROLE) is False
@@ -324,10 +330,26 @@ def test_structural_ops_reset_and_return_rows(qtbot, sample_metadata):
     assert op(model.duplicate_step, 0) == 1
     assert model.rowCount() == 3
     assert op(model.move_step, 1, 1) == 2
-    assert op(model.delete_step, 2) == 2
-    assert op(model.delete_step, 1) == 0
+    assert op(model.delete_step, 2) == 1
+    assert op(model.delete_step, 0) == 0
     assert op(model.delete_step, 0) is None
     assert model.rowCount() == 0
+
+
+def test_structural_failure_leaves_model_untouched(qtbot, sample_metadata):
+    model = _model(sample_metadata)
+    model.add_step()
+    before = model.editor.schedule
+    resets = []
+    model.modelReset.connect(lambda: resets.append(True))
+    with pytest.raises(IndexError):
+        model.delete_step(5)
+    model.set_locked(True)
+    assert model.duplicate_step(0) == 0
+    assert model.move_step(0, 1) == 0
+    assert model.delete_step(0) == 0
+    assert resets == []
+    assert model.editor.schedule is before
 
 
 # ---------------------------------------------------------------- delegate_editors
@@ -475,6 +497,20 @@ def test_view_state_and_selection(qtbot, sample_metadata):
     qtbot.waitUntil(lambda: view.selected_row() == 3)
 
 
+def test_view_state_column_widths(qtbot, sample_metadata):
+    model = _model(sample_metadata)
+    model.add_step()
+    view = _view(qtbot, model)
+    assert view.columnWidth(0) == 64
+    assert view.columnWidth(DURATION_COLUMN) == 112
+    wide = view.columnWidth(FIRST_VARIABLE_COLUMN)
+    assert wide > 136
+    assert view.columnWidth(ELBOW) == wide
+    view.resize(400, 600)
+    qtbot.waitUntil(lambda: view.columnWidth(FIRST_VARIABLE_COLUMN) == 136)
+    assert view.horizontalScrollBar().maximum() > 0
+
+
 # ---------------------------------------------------------------- escape
 
 
@@ -497,7 +533,7 @@ def test_escape_archive_names(qtbot, sample_metadata):
 # ---------------------------------------------------------------- no_hardcoding
 
 
-def test_no_hardcoded_variables_or_profiles():
+def test_no_hardcoding_of_variables_or_profiles():
     path = (
         pathlib.Path(__file__).parent.parent
         / "src"
