@@ -31,7 +31,7 @@ from perturbation_ui.backend.preview import compute_y_range, time_axis
 NONE_LABEL = "None"
 NO_PERTURBATION_TEXT = "No perturbation"
 FOCUSED_DESCRIPTION = "Showing in detail view"
-COMBO_TOOLTIP = "Perturbation profile for {variable}"
+COMBO_TOOLTIP = "Preview profile for {variable}"
 
 _MINI_W = 160
 _MINI_H = 56

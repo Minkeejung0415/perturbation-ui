@@ -51,10 +51,15 @@ def test_combo_lists_none_then_variable_profiles(qtbot, sample_metadata):
     assert [combo.itemText(i) for i in range(combo.count())] == ["None", "A", "C", "D"]
     assert [combo.itemData(i) for i in range(combo.count())] == [None, "A", "C", "D"]
     assert combo.currentIndex() == 0
-    assert combo.toolTip() == "<qt>Perturbation profile for elbow_torque</qt>" or (
-        "Perturbation profile for elbow_torque" in combo.toolTip()
-    )
+    assert combo.toolTip() == "<qt>Preview profile for elbow_torque</qt>"
     assert combo.accessibleName() == "elbow_torque profile"
+
+
+def test_combo_tooltip_escapes_variable_name():
+    info = VariableInfo("<b>x</b>", "u", "v.csv", ("A",), 10)
+    row = VariableRow(info, 10.0)
+    assert "&lt;b&gt;x&lt;/b&gt;" in row.combo.toolTip()
+    assert "<b>x</b>" not in row.combo.toolTip()
 
 
 def test_combo_not_hardcoded_letters():

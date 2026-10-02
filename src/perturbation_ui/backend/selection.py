@@ -4,8 +4,9 @@ Holds each variable's independent profile choice (PERT-01). A new model starts
 with every variable at None (D-02). Allowed profiles are taken per variable
 from library metadata only (D-03); selections are keyed by variable, so
 (force_x, C) never implies (force_y, C). The model is replaced wholesale when
-the library changes, so stale selections cannot survive (D-09). Phase 4 reads
-`selections()` to build the prepared perturbation buffer.
+the library changes, so stale selections cannot survive (D-09). The model backs the
+Perturbations browser/previewer only (PERT-07); its selections never feed
+execution. Phase 4 compiles the Experiment Schedule instead (PERT-06).
 """
 
 from __future__ import annotations

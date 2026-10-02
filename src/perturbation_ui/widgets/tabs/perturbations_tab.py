@@ -1,4 +1,8 @@
-"""The Perturbations tab: per-variable profile selection and waveform preview.
+"""The Perturbations tab: Perturbation Library browser and previewer (PERT-07, D-19).
+
+A researcher inspects each variable's profiles here; selections are for
+inspection only and never feed execution. The Experiment Schedule in the
+Schedule tab is the single execution mechanism (D-01).
 
 Implements PERT-01..PERT-05 with D-02 (start at None), D-05 (first variable
 focused), D-09 (new selection model on every library change), D-10 (empty
@@ -29,7 +33,7 @@ from perturbation_ui.widgets.tabs.variable_row import VariableRow
 
 EMPTY_HEADING_NOT_LOADED = "No library loaded"
 EMPTY_HEADING_INVALID = "Library Invalid"
-EMPTY_BODY = "Load a valid perturbation library in the Setup tab to choose perturbations."
+EMPTY_BODY = "Load a valid perturbation library in the Setup tab to browse and preview its perturbations."
 STACK_BREAKPOINT_PX = 900
 
 _ROWS_MIN_WIDTH = 520
