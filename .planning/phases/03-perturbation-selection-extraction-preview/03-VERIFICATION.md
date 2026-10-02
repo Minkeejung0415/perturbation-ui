@@ -4,6 +4,8 @@ verified: 2026-10-02T00:00:00Z
 status: passed
 score: 12/12 must-haves verified
 overrides_applied: 0
+re_verification: true
+fix_commits: [7e96b61, bd742d3]
 re_verification: false
 ---
 
@@ -125,3 +127,21 @@ No gaps. All five ROADMAP success criteria and the plan-level must-haves are imp
 
 _Verified: 2026-10-02_
 _Verifier: Claude (gsd-verifier)_
+
+
+## Re-verification After Code-Review Fixes (2026-10-02)
+
+Performed by the orchestrator after the user chose "Fix WR-01 + WR-02 first".
+
+| Fix | Commit | Evidence |
+|-----|--------|----------|
+| WR-02: fetch the waveform before `model.select`; on KeyError, revert the combo/row to the model selection | `7e96b61` | 2 regression tests (failure from a prior profile, failure from None) |
+| WR-01: `_set_focus` early-returns for the already-focused row; a profile change still refreshes and resets the view explicitly; initial load still focuses the first row (D-05) | `bd742d3` | 3 regression tests (zoom survives combo/row/mini-plot focus; profile change still resets; focusing another row refreshes) |
+| WR-03 | none | Skipped: by design, approved by the user at the 03-07 checkpoint, step 11 (D-11) |
+
+- `python -m pytest -q`: **402 passed** (397 + 5 new).
+- The new tests run against the pre-fix code (`23642bb`) in a temporary worktree **fail**: 3 failed, 2 errors. This confirms they exercise the defects.
+- `self._detail.show_selection(` still appears exactly once in `perturbations_tab.py`, so the single-writer invariant holds.
+- The change is confined to `_on_profile_activated` / `_set_focus` / `refresh_from_backend` in `perturbations_tab.py` plus tests. No must-have, requirement (PERT-01..05) or decision (D-01..D-14, U-01..U-04) is affected.
+
+**Status remains: passed (12/12).**
