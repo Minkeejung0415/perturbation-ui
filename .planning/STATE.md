@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 03.1-05-PLAN.md
-last_updated: "2026-10-02T17:58:25.870Z"
+stopped_at: Completed 03.1-06-PLAN.md
+last_updated: "2026-10-02T18:02:06.325Z"
 last_activity: 2026-10-02
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 25
-  completed_plans: 22
+  completed_plans: 23
   percent: 33
 ---
 
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-09-24)
 ## Current Position
 
 Phase: 03.1 (experiment-schedule-schedule-tab) — EXECUTING
-Plan: 5 of 7 complete (03.1-01..05); next 03.1-06
+Plan: 6 of 7 complete (03.1-01..06); next 03.1-07 (human-verify, non-autonomous)
 Status: Ready to execute
 Last activity: 2026-10-02
 
@@ -56,6 +56,7 @@ Last activity: 2026-10-02
 | Phase 03.1 P04 | short | 2 tasks | 2 files |
 | Phase 03.1 P03 | short | 3 tasks | 2 files |
 | Phase 03.1 P05 | 9 min | 3 tasks | 2 files |
+| Phase 03.1 P06 | 6 min | 2 tasks | 3 files |
 
 ## Decisions
 
@@ -81,12 +82,13 @@ Last activity: 2026-10-02
 - [Phase 03.1]: 03.1-03: one ScheduleDelegate with persistent editors (QLineEdit duration, QComboBox committing on activated); variable columns share remaining width with a 136px floor
 - [Phase 03.1]: Plan 03.1-05: ScheduleTab reuses one ScheduleEditor for its lifetime; library changes re-validate, never reset (D-14)
 - [Phase 03.1]: Plan 03.1-05: every Schedule toolbar action requires a valid library and no lock; an editor injected already locked is presented locked
+- [Phase 03.1]: Plan 03.1-06: one Setup library_changed signal drives both Perturbations (reset, D-09) and Schedule (re-validate, never reset, D-14); six tabs in D-06 order
 
 ## Session
 
-**Stopped at:** Completed 03.1-05-PLAN.md
+**Stopped at:** Completed 03.1-06-PLAN.md
 **Resume file:** None
-**Next step:** Execute Plan 03.1-06
+**Next step:** Execute Plan 03.1-07 (human-verify checkpoint)
 
 ## Notes
 

@@ -26,11 +26,11 @@ Requirements for the initial milestone (mock-data-only researcher UI). Each maps
 - [x] **PERT-04**: Researcher sees a larger detail waveform preview for the currently selected variable/profile
 - [x] **PERT-05**: Waveform preview displays metadata — unit, sample rate, duration
 - [ ] **PERT-06**: A valid Experiment Schedule compiles into an immutable prepared execution plan containing: a common time axis, deterministic (manifest) variable ordering, one concatenated sample array per variable (each step contributes exactly `duration_s × sample_rate_hz` samples; a selected waveform plays once, zero-padded when the step is longer and truncated when shorter; "None" is an all-zero segment, never omitted), recorded step boundaries, and per-step `(variable, profile)` metadata. Recompiling produces a new object rather than mutating the existing one.
-- [ ] **PERT-07**: The Perturbations tab is a library browser/previewer only — its selections never feed execution (the Experiment Schedule is the single execution mechanism)
+- [x] **PERT-07**: The Perturbations tab is a library browser/previewer only — its selections never feed execution (the Experiment Schedule is the single execution mechanism)
 
 ### UI Shell
 
-- [ ] **UISH-01**: Desktop app has top-level tabs: Setup, Perturbations, Schedule, Live Monitor, Safety, Results (Schedule added 2026-10-02; the original 5-tab shell shipped in Phase 1)
+- [x] **UISH-01**: Desktop app has top-level tabs: Setup, Perturbations, Schedule, Live Monitor, Safety, Results (Schedule added 2026-10-02; the original 5-tab shell shipped in Phase 1)
 - [x] **UISH-02**: A persistent status area is visible across all tabs, showing hardware state, controller state, recording state, experiment state, trial number, and an ABORT control (stubbed/disabled until a real backend is connected)
 - [x] **UISH-03**: UI is built entirely against an abstract backend interface, with zero direct ROS 2/rclpy dependencies, so the mock backend can later be swapped for a real backend without rewriting the UI
 
@@ -107,7 +107,7 @@ Which phases cover which requirements.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| UISH-01 | Phase 1 (5 tabs), Phase 3.1 (Schedule tab) | Pending |
+| UISH-01 | Phase 1 (5 tabs), Phase 3.1 (Schedule tab) | Complete |
 | UISH-02 | Phase 1 | Complete |
 | UISH-03 | Phase 1 | Complete |
 | SETUP-01 | Phase 2 | Complete |
@@ -126,7 +126,7 @@ Which phases cover which requirements.
 | PERT-04 | Phase 3 | Complete |
 | PERT-05 | Phase 3 | Complete |
 | PERT-06 | Phase 4 | Pending |
-| PERT-07 | Phase 3.1 | Pending |
+| PERT-07 | Phase 3.1 | Complete |
 | SCHED-01 | Phase 3.1 | Complete |
 | SCHED-02 | Phase 3.1 | Complete |
 | SCHED-03 | Phase 3.1 | Complete |
