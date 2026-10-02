@@ -20,7 +20,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 |---|-------|------|--------------|-------------------|
 | 1 | Desktop Shell & Persistent Status Bar | 3/4 | Complete    | 2026-09-25 |
 | 2 | Setup Tab — Library Loading & Validation | 7/7 | Complete   | 2026-10-01 |
-| 3 | Perturbation Selection, Extraction & Preview | 6/7 | In Progress|  |
+| 3 | Perturbation Selection, Extraction & Preview | 7/7 | Complete   | 2026-10-02 |
 | 4 | Perturbation Buffer Preparation | Assemble selections into an immutable experiment snapshot | PERT-06 | 3 |
 | 5 | Experiment State Machine & Software Safety Gating | Functionally exercise IDLE→READY→ARMED→RUNNING→COMPLETE (+ ABORTED/ERROR) against a mock runner, with safety gates | STATE-01..06 | 5 |
 
@@ -100,7 +100,7 @@ Plans:
 **Goal:** Inside the real Perturbations tab, a researcher independently chooses a profile (A–F or None) for every variable discovered in Phase 2 and sees the exact corresponding waveform previewed, small per-row and in a larger detail view, with metadata.
 **Mode:** mvp
 **Requirements:** PERT-01, PERT-02, PERT-03, PERT-04, PERT-05
-**Plans:** 6/7 plans executed
+**Plans:** 7/7 plans complete
 
 Plans:
 **Wave 1** *(plans run in parallel — no shared files)*
@@ -120,7 +120,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 03-07-PLAN.md — Sample-library end-to-end evidence + human verification against 03-UI-SPEC
+- [x] 03-07-PLAN.md — Sample-library end-to-end evidence + human verification against 03-UI-SPEC
 
 **Success Criteria**:
 
