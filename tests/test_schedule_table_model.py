@@ -26,7 +26,10 @@ from PySide6.QtWidgets import QAbstractSpinBox, QComboBox, QLineEdit
 
 from perturbation_ui.backend.library.models import VariableInfo
 from perturbation_ui.backend.schedule import (
+    ISSUE_BAD_REST,
     ISSUE_NO_LIBRARY,
+    ISSUE_NO_TRIALS,
+    ISSUE_NON_INTEGRAL_REST,
     ISSUE_NON_INTEGRAL_DURATION,
     ISSUE_MISSING_VARIABLE,
     ISSUE_UNKNOWN_PROFILE,
@@ -722,3 +725,140 @@ def test_edits_land_in_the_targeted_trial_only(sample_metadata):
     assert model.editor.schedule.trials[0] is other
     assert _steps(model)[0].perturbations["elbow_torque"] == "C"
     assert len(_steps(model)) == 2
+
+
+# -- D-23, D-24 trial operations: delete_trial, duplicate_trial, move_trial, set_rest
+
+
+def _trials_model(metadata, count=3, target=1):
+    editor = ScheduleEditor()
+    model = ScheduleTableModel(editor)
+    model.set_metadata(metadata)
+    for i in range(count):
+        editor.add_trial()
+        for _ in range(i + 1):
+            editor.add_step(i, metadata)
+    model.set_trial(target)
+    return model
+
+
+def _spy(model):
+    log = {"reset": [], "changed": 0, "rest": []}
+
+    def on_reset():
+        log["reset"].append((model.trial_index, model.rowCount()))
+
+    def on_changed():
+        log["changed"] += 1
+
+    model.modelReset.connect(on_reset)
+    model.changed.connect(on_changed)
+    model.rest_rejected.connect(log["rest"].append)
+    return log
+
+
+def test_trial_ops_retarget(sample_metadata):
+    model = _trials_model(sample_metadata)
+    log = _spy(model)
+    assert model.duplicate_trial(1) == 2
+    assert model.trial_index == 2
+    assert log["reset"] == [(2, 2)] and log["changed"] == 1
+    assert model.move_trial(2, -1) == 1
+    assert model.trial_index == 1
+    assert log["reset"][-1] == (1, 2) and len(log["reset"]) == 2
+    assert model.delete_trial(1) == 1
+    assert model.trial_index == 1
+    assert log["reset"][-1] == (1, len(model.editor.schedule.trials[1].steps))
+    last = len(model.editor.schedule.trials) - 1
+    assert model.delete_trial(last) == last - 1
+    assert model.trial_index == last - 1
+    assert log["changed"] == 4 and len(log["reset"]) == 4
+
+
+def test_delete_only_trial(qtbot, sample_metadata):
+    model = _trials_model(sample_metadata, count=1, target=0)
+    view = _view(qtbot, model)
+    seen = []
+
+    def on_reset():
+        seen.append((model.rowCount(), model.data(model.index(0, 0))))
+
+    model.modelReset.connect(on_reset)
+    assert model.delete_trial(0) is None
+    assert model.trial_index is None
+    assert model.rowCount() == 0
+    assert seen and all(rows == 0 for rows, _ in seen)
+    assert any(i.kind == ISSUE_NO_TRIALS for i in model.issues)
+    assert view.selected_row() is None
+
+
+def test_stale_trial_index_reports_zero_rows(sample_metadata):
+    model = _trials_model(sample_metadata, count=1, target=0)
+    model.editor.delete_trial(0)
+    model.revalidate()
+    assert model.rowCount() == 0
+
+
+def test_trial_ops_locked_or_bad(sample_metadata):
+    model = _trials_model(sample_metadata)
+    log = _spy(model)
+    s0 = model.editor.schedule
+    model.set_locked(True)
+    assert model.duplicate_trial(1) == 1
+    assert model.delete_trial(1) == 1
+    assert model.move_trial(1, 1) == 1
+    assert model.editor.schedule is s0
+    assert log["reset"] == []
+    model.set_locked(False)
+    for call in (
+        lambda: model.duplicate_trial(9),
+        lambda: model.delete_trial(9),
+        lambda: model.move_trial(0, -1),
+    ):
+        with pytest.raises(IndexError):
+            call()
+    assert log["reset"] == []
+
+
+def test_set_rest_parses_and_stores(sample_metadata):
+    model = _trials_model(sample_metadata, target=0)
+    log = _spy(model)
+    assert model.set_rest(0, "5.0") is True
+    assert model.editor.schedule.trials[0].rest_s == 5.0
+    assert log["changed"] == 1 and log["reset"] == []
+    assert model.set_rest(0, " 2.0 s ") is True
+    assert model.editor.schedule.trials[0].rest_s == 2.0
+
+
+def test_set_rest_never_repairs(sample_metadata):
+    model = _trials_model(sample_metadata, target=0)
+    assert model.set_rest(0, "1.505") is True
+    assert model.editor.schedule.trials[0].rest_s == 1.505
+    issues = model.trial_issues(0)
+    assert any(i.kind == ISSUE_NON_INTEGRAL_REST for i in issues)
+    assert "Trial 1: rest time 1.505 s is not a whole number of samples at 100 Hz" in [
+        i.format_line() for i in issues
+    ]
+    assert model.set_rest(0, "-1") is True
+    assert model.editor.schedule.trials[0].rest_s == -1.0
+    bad = [i for i in model.trial_issues(0) if i.kind == ISSUE_BAD_REST]
+    assert bad and "rest time must be 0 s or more" in bad[0].format_line()
+
+
+def test_set_rest_rejections(sample_metadata):
+    model = _trials_model(sample_metadata, target=0)
+    log = _spy(model)
+    before = model.editor.schedule.trials[0].rest_s
+    assert model.set_rest(0, "abc") is False
+    assert log["rest"] == [0]
+    assert model.editor.schedule.trials[0].rest_s == before
+    model.set_locked(True)
+    assert model.set_rest(0, "abc") is False
+    assert log["rest"] == [0]
+    assert model.set_rest(0, "3.0") is False
+    assert model.editor.schedule.trials[0].rest_s == before
+    model.set_locked(False)
+    assert model.set_rest(9, "3.0") is False
+    model.set_metadata(None)
+    assert model.set_rest(0, "3.0") is False
+    assert model.editor.schedule.trials[0].rest_s == before

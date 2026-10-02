@@ -156,3 +156,53 @@ def test_programmer_error_leaves_schedule(sample_metadata):
     with pytest.raises(IndexError):
         ed.delete_step(0, 9)
     assert ed.schedule is before
+
+
+# -- D-23, D-24 trial operations through the lock choke point
+
+
+def _two_trials(meta) -> ScheduleEditor:
+    ed = _editor_with_two(meta)
+    ed.add_trial()
+    ed.add_step(1, meta)
+    return ed
+
+
+def test_trial_ops_return_values(sample_metadata):
+    ed = _two_trials(sample_metadata)
+    first = ed.schedule.trials[0]
+    assert ed.duplicate_trial(0) == 1
+    assert len(ed.schedule.trials) == 3 and ed.schedule.trials[1] == first
+    assert ed.move_trial(1, -1) == 0
+    ed.delete_trial(0)
+    assert len(ed.schedule.trials) == 2
+    ed.set_rest(0, 5.0)
+    assert ed.schedule.trials[0].rest_s == 5.0
+
+
+def test_trial_ops_bad_index(sample_metadata):
+    ed = _two_trials(sample_metadata)
+    for call in (
+        lambda: ed.delete_trial(5),
+        lambda: ed.duplicate_trial(5),
+        lambda: ed.move_trial(0, -1),
+        lambda: ed.set_rest(5, 1.0),
+    ):
+        with pytest.raises(IndexError):
+            call()
+
+
+def test_trial_ops_locked(sample_metadata):
+    ed = _two_trials(sample_metadata)
+    ed.set_locked(True)
+    s0 = ed.schedule
+    for call in (
+        lambda: ed.delete_trial(0),
+        lambda: ed.duplicate_trial(0),
+        lambda: ed.move_trial(0, 1),
+        lambda: ed.set_rest(0, 3.0),
+        lambda: ed.delete_trial(9),
+    ):
+        with pytest.raises(ScheduleLockedError):
+            call()
+        assert ed.schedule is s0
