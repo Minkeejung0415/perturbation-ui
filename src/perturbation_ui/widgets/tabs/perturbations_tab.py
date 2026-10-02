@@ -181,10 +181,25 @@ class PerturbationsTab(QWidget):
         self._rows = {}
 
     def _on_profile_activated(self, variable: str, profile: object) -> None:
+        if self._model is None or variable not in self._rows:
+            return
+        row = self._rows[variable]
+        # Fetch first, then select: a backend failure must not leave the model
+        # ahead of what the row and detail panel display.
+        try:
+            values = None if profile is None else self.backend.get_waveform(variable, profile)
+        except KeyError:
+            self._restore_row(variable)
+            return
         self._model.select(variable, profile)
-        values = None if profile is None else self.backend.get_waveform(variable, profile)
-        self._rows[variable].set_selection(profile, values)
+        row.set_selection(profile, values)
         self._set_focus(variable)
+
+    def _restore_row(self, variable: str) -> None:
+        """Put a row's combo/mini-plot back on the model's current selection."""
+        previous = self._model.get(variable)
+        values = None if previous is None else self.backend.get_waveform(variable, previous)
+        self._rows[variable].set_selection(previous, values)
 
     def _set_focus(self, variable: str) -> None:
         for name, row in self._rows.items():

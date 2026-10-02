@@ -344,6 +344,39 @@ def test_integration_exception_after_valid_load_shows_empty_page(
     assert _heading(tab) == "Library Invalid"
 
 
+# --- review fixes (WR-02) ---------------------------------------------
+
+
+def test_waveform_failure_keeps_previous_selection(qtbot, loaded_stub_backend):
+    tab = _make_tab(qtbot, loaded_stub_backend)
+    _activate(tab.row("force_x"), "B")
+    del loaded_stub_backend.waveforms[("force_x", "C")]
+
+    _activate(tab.row("force_x"), "C")  # must not raise
+
+    assert tab.selection_model.get("force_x") == "B"
+    row = tab.row("force_x")
+    assert row.selected_profile() == "B"
+    np.testing.assert_array_equal(
+        row.mini_waveform(), loaded_stub_backend.waveforms[("force_x", "B")]
+    )
+    np.testing.assert_array_equal(
+        tab.detail_panel.displayed_waveform(), loaded_stub_backend.waveforms[("force_x", "B")]
+    )
+
+
+def test_waveform_failure_from_none_stays_none(qtbot, loaded_stub_backend):
+    tab = _make_tab(qtbot, loaded_stub_backend)
+    del loaded_stub_backend.waveforms[("force_x", "C")]
+
+    _activate(tab.row("force_x"), "C")
+
+    assert tab.selection_model.get("force_x") is None
+    assert tab.row("force_x").selected_profile() is None
+    assert tab.row("force_x").mini_waveform() is None
+    assert tab.detail_panel.displayed_waveform() is None
+
+
 # --- guard -------------------------------------------------------------------
 
 
