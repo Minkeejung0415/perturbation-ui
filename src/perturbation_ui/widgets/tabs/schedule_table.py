@@ -24,12 +24,24 @@ import re
 
 from PySide6.QtCore import (
     QAbstractTableModel,
+    QEvent,
     QModelIndex,
     QObject,
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtGui import QColor, QFont, QPainter, QResizeEvent
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QComboBox,
+    QHeaderView,
+    QLineEdit,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+    QTableView,
+    QWidget,
+)
 
 from perturbation_ui.backend.library.models import LibraryMetadata
 from perturbation_ui.backend.schedule import (
@@ -388,12 +400,270 @@ class ScheduleTableModel(QAbstractTableModel):
             return row
 
 
+class _Marker:
+    """Sentinel item data for the stale / not-set marker entry."""
+
+
+def _set_property(widget: QWidget, name: str, value: object) -> None:
+    if widget.property(name) == value:
+        return
+    widget.setProperty(name, value)
+    style = widget.style()
+    style.unpolish(widget)
+    style.polish(widget)
+
+
+class ScheduleDelegate(QStyledItemDelegate):
+    """One delegate for the whole table; editors are built from model roles."""
+
+    def __init__(self, view: QTableView) -> None:
+        super().__init__(view)
+        self._view = view
+
+    def createEditor(  # noqa: N802
+        self, parent: QWidget, option: QStyleOptionViewItem, index: QModelIndex
+    ) -> QWidget | None:
+        if index.column() == STEP_COLUMN:
+            return None
+        if index.column() == DURATION_COLUMN:
+            edit = QLineEdit(parent)
+            edit.setObjectName("scheduleDurationEdit")
+            edit.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            edit.editingFinished.connect(lambda e=edit: self.commitData.emit(e))
+            edit.installEventFilter(self)
+            return edit
+        combo = QComboBox(parent)
+        combo.setObjectName("scheduleCellCombo")
+        combo.activated.connect(lambda _i, c=combo: self.commitData.emit(c))
+        combo.installEventFilter(self)
+        return combo
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.FocusIn and isinstance(obj, QWidget):
+            row = obj.property("step")
+            if isinstance(row, int) and hasattr(self._view, "select_row"):
+                if self._view.selected_row() != row:
+                    self._view.select_row(row)
+        return super().eventFilter(obj, event)
+
+    def setEditorData(self, editor: QWidget, index: QModelIndex) -> None:  # noqa: N802
+        model = index.model()
+        row = index.row()
+        locked = bool(index.data(LOCKED_ROLE))
+        issues = index.data(ISSUES_ROLE) or ()
+        editable = bool(model.flags(index) & Qt.ItemFlag.ItemIsEditable)
+        _set_property(editor, "step", row)
+        _set_property(editor, "invalid", bool(issues))
+        extra = ""
+        if issues:
+            extra = "<br>" + "<br>".join(html.escape(i.format_line()) for i in issues)
+        if isinstance(editor, QLineEdit):
+            self._set_duration_data(editor, index)
+            editor.setReadOnly(not editable)
+            if locked:
+                tip = f"<qt>{LOCKED_TOOLTIP}</qt>"
+            else:
+                tip = f"<qt>{DURATION_TOOLTIP.format(n=row + 1)}{extra}</qt>"
+            editor.setToolTip(tip)
+            editor.setAccessibleName(DURATION_ACCESSIBLE.format(n=row + 1))
+        elif isinstance(editor, QComboBox):
+            variable = model.headerData(index.column(), Qt.Orientation.Horizontal) or ""
+            _set_property(editor, "variable", variable)
+            self._set_combo_data(editor, index)
+            editor.setEnabled(editable)
+            if locked:
+                tip = f"<qt>{LOCKED_TOOLTIP}</qt>"
+            else:
+                tip = (
+                    "<qt>"
+                    + COMBO_TOOLTIP.format(variable=html.escape(variable), n=row + 1)
+                    + extra
+                    + "</qt>"
+                )
+            editor.setToolTip(tip)
+            editor.setAccessibleName(COMBO_ACCESSIBLE.format(variable=variable, n=row + 1))
+
+    @staticmethod
+    def _set_duration_data(edit: QLineEdit, index: QModelIndex) -> None:
+        stored = index.data(Qt.ItemDataRole.EditRole)
+        if edit.hasFocus():
+            current = parse_duration_text(edit.text())
+            if current is not None and format_duration_text(current) == stored:
+                return
+        if edit.text() != stored:
+            edit.setText(stored)
+
+    @staticmethod
+    def _set_combo_data(combo: QComboBox, index: QModelIndex) -> None:
+        choices = index.data(CHOICES_ROLE) or (None,)
+        value = index.data(Qt.ItemDataRole.EditRole)
+        display = index.data(Qt.ItemDataRole.DisplayRole)
+        entries: list[tuple[str, object]] = [
+            (NONE_TEXT if c is None else c, c) for c in choices
+        ]
+        selected = None
+        if display == NOT_SET_TEXT:
+            entries.append((NOT_SET_TEXT, _Marker()))
+            selected = len(entries) - 1
+        elif value is not None and value not in choices:
+            entries.append((f"{value}{STALE_SUFFIX}", _Marker()))
+            selected = len(entries) - 1
+        else:
+            selected = choices.index(value)
+        current = [
+            (combo.itemText(i), isinstance(combo.itemData(i), _Marker))
+            for i in range(combo.count())
+        ]
+        wanted = [(text, isinstance(data, _Marker)) for text, data in entries]
+        blocked = combo.blockSignals(True)
+        try:
+            if current != wanted or any(
+                combo.itemData(i) != entries[i][1]
+                for i in range(len(entries))
+                if not isinstance(entries[i][1], _Marker)
+            ):
+                combo.clear()
+                for text, data in entries:
+                    combo.addItem(text, data)
+            combo.setCurrentIndex(selected)
+        finally:
+            combo.blockSignals(blocked)
+        _set_property(combo, "active", value is not None and display != NOT_SET_TEXT)
+
+    def setModelData(  # noqa: N802
+        self, editor: QWidget, model: QAbstractTableModel, index: QModelIndex
+    ) -> None:
+        if isinstance(editor, QComboBox):
+            data = editor.currentData()
+            if isinstance(data, _Marker):
+                return
+            model.setData(index, data)
+        elif isinstance(editor, QLineEdit):
+            model.setData(index, editor.text())
+
+    def paint(  # noqa: A003
+        self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex
+    ) -> None:
+        super().paint(painter, option, index)
+        if index.column() == STEP_COLUMN and option.state & QStyle.StateFlag.State_Selected:
+            painter.save()
+            painter.fillRect(
+                option.rect.x(), option.rect.y(), 3, option.rect.height(), QColor("#1a1a1a")
+            )
+            painter.restore()
+
+
+class ScheduleTableView(QTableView):
+    """Table with always-visible persistent editors on Duration/variable cells."""
+
+    _ROW_HEIGHT = 40
+    _HEADER_HEIGHT = 32
+    _STEP_WIDTH = 64
+    _DURATION_WIDTH = 112
+    _VARIABLE_WIDTH = 136
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("scheduleTable")
+        self.setStyleSheet(TABLE_STYLESHEET)
+        self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.setAlternatingRowColors(False)
+        self.verticalHeader().hide()
+        self.verticalHeader().setDefaultSectionSize(self._ROW_HEIGHT)
+        header = self.horizontalHeader()
+        header.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        header.setFixedHeight(self._HEADER_HEIGHT)
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        self._saved: tuple[int | None, int, int] = (None, 0, 0)
+
+    def setModel(self, model: ScheduleTableModel) -> None:  # noqa: N802
+        previous = self.model()
+        if isinstance(previous, ScheduleTableModel):
+            previous.modelAboutToBeReset.disconnect(self._remember_state)
+            previous.modelReset.disconnect(self._restore_state)
+        super().setModel(model)
+        if not isinstance(self.itemDelegate(), ScheduleDelegate):
+            self.setItemDelegate(ScheduleDelegate(self))
+        model.modelAboutToBeReset.connect(self._remember_state)
+        model.modelReset.connect(self._restore_state)
+        self._configure_columns()
+        self._open_editors()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        if self.model() is not None:
+            self._configure_columns()
+
+    def selected_row(self) -> int | None:
+        selection = self.selectionModel()
+        if selection is None:
+            return None
+        indexes = selection.selectedIndexes()
+        return indexes[0].row() if indexes else None
+
+    def select_row(self, row: int | None) -> None:
+        if row is None:
+            self.clearSelection()
+            return
+        self.selectRow(row)
+        self.scrollTo(self.model().index(row, 0))
+
+    def editor_at(self, row: int, column: int) -> QWidget | None:
+        return self.indexWidget(self.model().index(row, column))
+
+    def variable_column_width(self) -> int:
+        """Equal share of the remaining width, never below the 136px minimum."""
+        count = self.model().columnCount() - FIRST_VARIABLE_COLUMN
+        if count <= 0:
+            return self._VARIABLE_WIDTH
+        remaining = self.viewport().width() - self._STEP_WIDTH - self._DURATION_WIDTH
+        return max(self._VARIABLE_WIDTH, remaining // count)
+
+    def _configure_columns(self) -> None:
+        self.setColumnWidth(STEP_COLUMN, self._STEP_WIDTH)
+        self.setColumnWidth(DURATION_COLUMN, self._DURATION_WIDTH)
+        width = self.variable_column_width()
+        for column in range(FIRST_VARIABLE_COLUMN, self.model().columnCount()):
+            self.setColumnWidth(column, width)
+
+    def _open_editors(self) -> None:
+        model = self.model()
+        for row in range(model.rowCount()):
+            for column in range(DURATION_COLUMN, model.columnCount()):
+                self.openPersistentEditor(model.index(row, column))
+
+    def _remember_state(self) -> None:
+        self._saved = (
+            self.selected_row(),
+            self.horizontalScrollBar().value(),
+            self.verticalScrollBar().value(),
+        )
+
+    def _restore_state(self) -> None:
+        row, horizontal, vertical = self._saved
+        self._configure_columns()
+        self._open_editors()
+        self.executeDelayedItemsLayout()
+        self.horizontalScrollBar().setValue(horizontal)
+        self.verticalScrollBar().setValue(vertical)
+        count = self.model().rowCount()
+        if row is not None and count:
+            self.selectRow(min(row, count - 1))
+        else:
+            self.clearSelection()
+
+
 __all__ = [
     "CHOICES_ROLE",
     "ISSUES_ROLE",
     "LOCKED_ROLE",
     "TABLE_STYLESHEET",
+    "ScheduleDelegate",
     "ScheduleTableModel",
+    "ScheduleTableView",
     "format_duration_text",
     "parse_duration_text",
 ]
