@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 03.1-03-PLAN.md
-last_updated: "2026-10-02T17:52:53.138Z"
+stopped_at: Completed 03.1-05-PLAN.md
+last_updated: "2026-10-02T17:58:25.870Z"
 last_activity: 2026-10-02
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 25
-  completed_plans: 21
+  completed_plans: 22
   percent: 33
 ---
 
@@ -26,9 +26,9 @@ See: .planning/PROJECT.md (updated 2026-09-24)
 ## Current Position
 
 Phase: 03.1 (experiment-schedule-schedule-tab) — EXECUTING
-Plan: 4 of 7 complete (03.1-01..04)
-Status: Executing Phase 03.1
-Last activity: 2026-10-02 -- Completed 03.1-03 (schedule table model, delegate and view)
+Plan: 5 of 7 complete (03.1-01..05); next 03.1-06
+Status: Ready to execute
+Last activity: 2026-10-02
 
 ## Roadmap Status
 
@@ -55,6 +55,7 @@ Last activity: 2026-10-02 -- Completed 03.1-03 (schedule table model, delegate a
 | Phase 02 P06 | 8min | 2 tasks | 4 files |
 | Phase 03.1 P04 | short | 2 tasks | 2 files |
 | Phase 03.1 P03 | short | 3 tasks | 2 files |
+| Phase 03.1 P05 | 9 min | 3 tasks | 2 files |
 
 ## Decisions
 
@@ -78,10 +79,12 @@ Last activity: 2026-10-02 -- Completed 03.1-03 (schedule table model, delegate a
 - [Phase 03.1]: 03.1-04: every Schedule feedback label is built via _plain_label (PlainText); FEEDBACK_STYLESHEET is composed into the tab by 03.1-05
 - [Phase 03.1]: 03.1-03: ScheduleTableModel is a live view over ScheduleEditor; structural ops reset only after a successful editor call; delete_step returns the same index clamped to the last step
 - [Phase 03.1]: 03.1-03: one ScheduleDelegate with persistent editors (QLineEdit duration, QComboBox committing on activated); variable columns share remaining width with a 136px floor
+- [Phase 03.1]: Plan 03.1-05: ScheduleTab reuses one ScheduleEditor for its lifetime; library changes re-validate, never reset (D-14)
+- [Phase 03.1]: Plan 03.1-05: every Schedule toolbar action requires a valid library and no lock; an editor injected already locked is presented locked
 
 ## Session
 
-**Stopped at:** Completed 03.1-03-PLAN.md
+**Stopped at:** Completed 03.1-05-PLAN.md
 **Resume file:** None
 **Next step:** Execute Plan 03.1-05
 
