@@ -1,4 +1,8 @@
-"""Schedule tab tests for Plan 03.1-05.
+"""Schedule tab tests for Plan 03.1-05, adapted to trials in Plan 03.1-10.
+
+SCHED-08 (D-21..D-24, D-26): every step-level behaviour is exercised inside the
+expanded trial; the zero-trial state and the trial accordion itself are covered
+in tests/test_schedule_tab_trials.py.
 
 Covers SCHED-01/02 (manual building with the five toolbar controls, new steps
 at the library duration with every variable None: D-05, S-01; no confirmation:
@@ -47,16 +51,16 @@ BUTTONS = (
 )
 TOOLTIPS = {
     "addStepButton": (
-        "Add a step at the end of the schedule. New steps start with every variable set to None."
+        "Add a step at the end of this trial. New steps start with every variable set to None."
     ),
     "duplicateStepButton": "Insert a copy of the selected step right after it",
-    "deleteStepButton": "Remove the selected step from the schedule",
-    "moveStepUpButton": "Move the selected step earlier in the schedule",
-    "moveStepDownButton": "Move the selected step later in the schedule",
+    "deleteStepButton": "Remove the selected step from this trial",
+    "moveStepUpButton": "Move the selected step earlier in this trial",
+    "moveStepDownButton": "Move the selected step later in this trial",
 }
 TIMING_NOTE = (
     "Waveforms in this library are 2.0 s long at 100 Hz. "
-    "Step durations must be a multiple of 0.01 s."
+    "Step durations and rest times must be a multiple of 0.01 s."
 )
 
 
@@ -129,7 +133,14 @@ def _choose(tab, row, variable, profile):
     combo.activated.emit(combo.currentIndex())
 
 
+def _steps(tab):
+    """The expanded trial's steps."""
+    return tab.schedule_editor.schedule.trials[tab.expanded_trial()].steps
+
+
 def _add(tab, n=1):
+    if tab.expanded_trial() is None:
+        _button(tab, "addTrialButton").click()
     for _ in range(n):
         _button(tab, "addStepButton").click()
 
@@ -196,6 +207,7 @@ def test_empty_state_labels_are_not_clipped(qtbot, stub_backend, size):
 
 def test_no_steps_page_with_valid_library(qtbot, loaded_stub_backend):
     tab = _make_tab(qtbot, loaded_stub_backend)
+    _button(tab, "addTrialButton").click()
 
     assert _visible(tab, "scheduleContent")
     assert not _visible(tab, "scheduleEmptyPage")
@@ -204,12 +216,12 @@ def test_no_steps_page_with_valid_library(qtbot, loaded_stub_backend):
     assert _label_text(tab, "scheduleNoStepsHeading") == "No steps yet"
     assert _label_text(tab, "scheduleNoStepsBody") == NO_STEPS_BODY
     assert NO_STEPS_BODY == (
-        "Click Add Step to build the schedule. "
+        "Click Add Step to build this trial. "
         "Each step sets a duration and a perturbation profile for every variable."
     )
     assert _chip(tab) == "INVALID"
     assert not tab.is_valid()
-    assert _summary(tab) == "0 steps · Total duration 0.0 s"
+    assert _summary(tab) == "1 trial · 0 steps · Total duration 0.0 s · Total rest 0.0 s"
     note = _label_text(tab, "scheduleSemanticsNote")
     assert note.startswith(SEMANTICS_NOTE)
     assert TIMING_NOTE in note
@@ -220,6 +232,7 @@ def test_no_steps_page_with_valid_library(qtbot, loaded_stub_backend):
 
 def test_toolbar_has_exactly_five_buttons_with_spec_tooltips(qtbot, loaded_stub_backend):
     tab = _make_tab(qtbot, loaded_stub_backend)
+    _button(tab, "addTrialButton").click()
     toolbar = _child(tab, QWidget, "scheduleToolbar")
 
     buttons = toolbar.findChildren(QPushButton)
@@ -247,7 +260,7 @@ def test_add_step_appends_selects_and_focuses_duration(qtbot, loaded_stub_backen
     assert tab.table_view.editor_at(0, DURATION_COLUMN).text() == "2.0"
     for variable in ("force_x", "force_y", "elbow_torque"):
         assert _combo(tab, 0, variable).currentText() == "None"
-    assert tab.schedule_editor.schedule.steps[0].perturbations == {
+    assert _steps(tab)[0].perturbations == {
         "force_x": None,
         "force_y": None,
         "elbow_torque": None,
@@ -257,7 +270,7 @@ def test_add_step_appends_selects_and_focuses_duration(qtbot, loaded_stub_backen
     qtbot.waitUntil(lambda: QApplication.focusWidget() is edit or edit.hasFocus())
     assert _chip(tab) == "VALID"
     assert tab.is_valid()
-    assert _summary(tab) == "1 step · Total duration 2.0 s"
+    assert _summary(tab) == "1 trial · 1 step · Total duration 2.0 s · Total rest 0.0 s"
 
 
 def test_quick_check_is_a_schedule(qtbot, loaded_stub_backend):
@@ -268,12 +281,13 @@ def test_quick_check_is_a_schedule(qtbot, loaded_stub_backend):
     _choose(tab, 0, "elbow_torque", "C")
 
     assert _chip(tab) == "VALID"
-    assert _summary(tab) == "1 step · Total duration 1.0 s"
+    assert _summary(tab) == "1 trial · 1 step · Total duration 1.0 s · Total rest 0.0 s"
     schedule = tab.schedule_editor.schedule
     assert isinstance(schedule, ExperimentSchedule)
-    assert len(schedule.steps) == 1
-    assert schedule.steps[0].duration_s == 1.0
-    assert schedule.steps[0].perturbations["elbow_torque"] == "C"
+    assert len(schedule.trials) == 1
+    assert len(schedule.trials[0].steps) == 1
+    assert schedule.trials[0].steps[0].duration_s == 1.0
+    assert schedule.trials[0].steps[0].perturbations["elbow_torque"] == "C"
 
 
 def test_four_step_example_schedule(qtbot, loaded_stub_backend):
@@ -288,8 +302,8 @@ def test_four_step_example_schedule(qtbot, loaded_stub_backend):
     _choose(tab, 3, "elbow_torque", "D")
 
     assert _chip(tab) == "VALID"
-    assert _summary(tab) == "4 steps · Total duration 12.0 s"
-    steps = tab.schedule_editor.schedule.steps
+    assert _summary(tab) == "1 trial · 4 steps · Total duration 12.0 s · Total rest 0.0 s"
+    steps = _steps(tab)
     assert [s.duration_s for s in steps] == [5.0, 2.0, 3.0, 2.0]
     assert steps[1].perturbations["force_x"] == "C"
     assert steps[1].perturbations["force_y"] is None
@@ -307,6 +321,12 @@ def test_enable_rules(qtbot, loaded_stub_backend):
         "moveStepDownButton",
     )
 
+    assert _button(tab, "addTrialButton").isEnabled()
+    assert not _button(tab, "addStepButton").isEnabled()  # no trial is expanded
+    for name in selection_buttons:
+        assert not _button(tab, name).isEnabled(), name
+
+    _button(tab, "addTrialButton").click()
     assert _button(tab, "addStepButton").isEnabled()
     for name in selection_buttons:
         assert not _button(tab, name).isEnabled(), name
@@ -329,12 +349,14 @@ def test_enable_rules(qtbot, loaded_stub_backend):
 
     tab.on_library_changed("INVALID")
     assert not _button(tab, "addStepButton").isEnabled()
+    assert not _button(tab, "addTrialButton").isEnabled()
 
 
 def test_add_disabled_without_library(qtbot, stub_backend):
     tab = _make_tab(qtbot, stub_backend)
 
     assert not _button(tab, "addStepButton").isEnabled()
+    assert not _button(tab, "addTrialButton").isEnabled()
 
 
 # --- structural --------------------------------------------------------------
@@ -359,29 +381,29 @@ def test_structural_actions_select_the_right_row(qtbot, loaded_stub_backend, no_
 
     tab.table_view.select_row(1)
     _button(tab, "duplicateStepButton").click()
-    steps = tab.schedule_editor.schedule.steps
+    steps = _steps(tab)
     assert len(steps) == 4
     assert steps[2] == steps[1]
     assert tab.table_view.selected_row() == 2
 
     tab.table_view.select_row(1)
     _button(tab, "deleteStepButton").click()
-    assert [s.duration_s for s in tab.schedule_editor.schedule.steps] == [1.0, 2.0, 3.0]
+    assert [s.duration_s for s in _steps(tab)] == [1.0, 2.0, 3.0]
     assert tab.table_view.selected_row() == 1
 
     tab.table_view.select_row(0)
     _button(tab, "moveStepDownButton").click()
-    assert [s.duration_s for s in tab.schedule_editor.schedule.steps] == [2.0, 1.0, 3.0]
+    assert [s.duration_s for s in _steps(tab)] == [2.0, 1.0, 3.0]
     assert tab.table_view.selected_row() == 1
 
     _button(tab, "moveStepUpButton").click()
-    assert [s.duration_s for s in tab.schedule_editor.schedule.steps] == [1.0, 2.0, 3.0]
+    assert [s.duration_s for s in _steps(tab)] == [1.0, 2.0, 3.0]
     assert tab.table_view.selected_row() == 0
 
     tab.table_view.select_row(2)
     _button(tab, "deleteStepButton").click()
     assert tab.table_view.selected_row() == 1
-    assert _summary(tab) == "2 steps · Total duration 3.0 s"
+    assert _summary(tab) == "1 trial · 2 steps · Total duration 3.0 s · Total rest 0.0 s"
 
 
 def test_deleting_only_step_shows_no_steps_page(qtbot, loaded_stub_backend, no_dialogs):
@@ -390,12 +412,12 @@ def test_deleting_only_step_shows_no_steps_page(qtbot, loaded_stub_backend, no_d
 
     _button(tab, "deleteStepButton").click()
 
-    assert tab.schedule_editor.schedule.steps == ()
+    assert _steps(tab) == ()
     assert tab.table_view.selected_row() is None
     assert _visible(tab, "scheduleNoStepsPage")
     assert not _visible(tab, "scheduleTable")
     assert _chip(tab) == "INVALID"
-    assert _summary(tab) == "0 steps · Total duration 0.0 s"
+    assert _summary(tab) == "1 trial · 0 steps · Total duration 0.0 s · Total rest 0.0 s"
 
 
 # --- invalid_duration --------------------------------------------------------
@@ -409,7 +431,7 @@ def test_invalid_duration_flags_and_hint(qtbot, loaded_stub_backend):
 
     assert _chip(tab) == "INVALID"
     assert _visible(tab, "scheduleIssuePanel")
-    assert "✕ Step 1: 0.105 s is not a whole number of samples at 100 Hz" in _issue_text(tab)
+    assert "✕ Trial 1 / Step 1: 0.105 s is not a whole number of samples at 100 Hz" in _issue_text(tab)
     edit = tab.table_view.editor_at(0, DURATION_COLUMN)
     assert edit.property("invalid") is True
     model = tab.table_model
@@ -420,7 +442,7 @@ def test_invalid_duration_flags_and_hint(qtbot, loaded_stub_backend):
     assert _visible(tab, "scheduleHint")
     assert _label_text(tab, "scheduleHint") == DURATION_HINT
     assert edit.text() == "0.105"
-    assert tab.schedule_editor.schedule.steps[0].duration_s == 0.105
+    assert _steps(tab)[0].duration_s == 0.105
 
     _type_duration(tab, 0, "2.0")
     assert not _visible(tab, "scheduleHint")
@@ -447,10 +469,10 @@ def test_library_change_keeps_schedule_and_flags_stale_profile(
 
     assert tab.schedule_editor is editor
     assert tab.table_model is model
-    assert editor.schedule.steps[0].perturbations["elbow_torque"] == "D"
+    assert editor.schedule.trials[0].steps[0].perturbations["elbow_torque"] == "D"
     assert _chip(tab) == "INVALID"
     assert (
-        "✕ Step 1 / elbow_torque: profile D is not in the loaded library" in _issue_text(tab)
+        "✕ Trial 1 / Step 1 / elbow_torque: profile D is not in the loaded library" in _issue_text(tab)
     )
     assert _combo(tab, 0, "elbow_torque").currentText() == "D (not in library)"
     assert tab.table_view.selected_row() == 0
@@ -478,7 +500,7 @@ def test_library_change_rebuilds_columns_from_new_metadata(
     assert tab.table_model.columnCount() == 6
     assert tab.table_model.variable_for_column(5) == "force_z"
     assert _combo(tab, 0, "force_z").currentText() == "— not set"
-    assert "✕ Step 1 / force_z: choose None or a profile" in _issue_text(tab)
+    assert "✕ Trial 1 / Step 1 / force_z: choose None or a profile" in _issue_text(tab)
     assert _chip(tab) == "INVALID"
 
 
@@ -495,7 +517,7 @@ def test_library_cleared_keeps_steps(qtbot, loaded_stub_backend, sample_metadata
     assert _label_text(tab, "scheduleEmptyHeading") == "No library loaded"
     assert _visible(tab, "scheduleEmptyKeptSteps")
     assert _label_text(tab, "scheduleEmptyKeptSteps") == (
-        "Your 2 steps are kept and will be checked against the next library you load."
+        "Your 1 trial is kept and will be checked against the next library you load."
     )
     assert tab.schedule_editor.schedule is before
     assert not tab.is_valid()
@@ -553,6 +575,8 @@ def test_locked_presentation_both_directions(qtbot, loaded_stub_backend):
     for name, _ in BUTTONS:
         assert not _button(tab, name).isEnabled(), name
         assert LOCKED_TOOLTIP in _button(tab, name).toolTip()
+    assert not _button(tab, "addTrialButton").isEnabled()
+    assert LOCKED_TOOLTIP in _button(tab, "addTrialButton").toolTip()
     assert _visible(tab, "scheduleLockedChip")
     assert _visible(tab, "scheduleLockedNote")
     assert _label_text(tab, "scheduleLockedNote") == LOCKED_NOTE
@@ -562,7 +586,7 @@ def test_locked_presentation_both_directions(qtbot, loaded_stub_backend):
     assert tab.schedule_editor.locked
     model = tab.table_model
     assert model.setData(model.index(0, DURATION_COLUMN), "3.0") is False
-    assert tab.schedule_editor.schedule.steps[0].duration_s == 2.0
+    assert _steps(tab)[0].duration_s == 2.0
     assert tab.table_view.selected_row() == 1
     tab.table_view.select_row(2)
     assert tab.table_view.selected_row() == 2
@@ -579,6 +603,10 @@ def test_locked_presentation_both_directions(qtbot, loaded_stub_backend):
     assert tab.table_view.selected_row() == 2
     for name, tooltip in TOOLTIPS.items():
         assert _button(tab, name).toolTip() == tooltip
+    assert _button(tab, "addTrialButton").isEnabled()
+    assert _button(tab, "addTrialButton").toolTip() == (
+        "Add an empty trial at the end of the schedule"
+    )
     assert _button(tab, "addStepButton").isEnabled()
     assert _button(tab, "duplicateStepButton").isEnabled()
     assert _button(tab, "moveStepUpButton").isEnabled()
@@ -601,6 +629,8 @@ def test_locked_injected_editor_is_presented_locked(qtbot, loaded_stub_backend):
     for name, _ in BUTTONS:
         assert not _button(tab, name).isEnabled(), name
         assert _button(tab, name).toolTip() == LOCKED_TOOLTIP
+    assert not _button(tab, "addTrialButton").isEnabled()
+    assert _button(tab, "addTrialButton").toolTip() == LOCKED_TOOLTIP
 
 
 # --- escape ------------------------------------------------------------------
@@ -617,7 +647,7 @@ def test_archive_names_render_literally(qtbot, loaded_stub_backend, sample_metad
     loaded_stub_backend.metadata = sample_metadata
     tab.on_library_changed("VALID")
 
-    assert "✕ Step 1 / <b>x</b>: variable is not in the loaded library" in _issue_text(tab)
+    assert "✕ Trial 1 / Step 1 / <b>x</b>: variable is not in the loaded library" in _issue_text(tab)
     for label in tab.findChildren(QLabel):
         assert label.textFormat() == Qt.TextFormat.PlainText, label.objectName()
 
@@ -631,7 +661,7 @@ def test_archive_names_render_literally(qtbot, loaded_stub_backend, sample_metad
 
 
 def test_terminology_never_uses_banned_words(qtbot, stub_backend, loaded_stub_backend):
-    banned = ("quick test", "trial", "run list", "protocol")
+    banned = ("quick test", "run list", "protocol")
     empty_tab = _make_tab(qtbot, stub_backend)
     full_tab = _make_tab(qtbot, loaded_stub_backend)
     _add(full_tab, 2)

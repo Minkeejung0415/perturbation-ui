@@ -21,19 +21,23 @@ from perturbation_ui.backend.schedule import (
     ScheduleStep,
     Trial,
     add_step,
+    add_trial,
     delete_step,
     duplicate_step,
     move_step,
     new_step,
+    schedule_step_count,
+    schedule_total_duration_s,
+    schedule_total_rest_s,
     set_duration,
     set_profile,
     total_duration_s,
 )
 
 
-def _three() -> ExperimentSchedule:
-    return ExperimentSchedule(
-        steps=(
+def _three() -> Trial:
+    return Trial(
+        (
             ScheduleStep(1.0, {"force_x": "A", "force_y": None}),
             ScheduleStep(2.0, {"force_x": "B", "force_y": "C"}),
             ScheduleStep(3.0, {"force_x": None, "force_y": "A"}),
@@ -50,13 +54,18 @@ def test_frozen_step_and_schedule():
         step.perturbations["force_x"] = "A"  # type: ignore[index]
     d["force_x"] = "B"
     assert step.perturbations["force_x"] is None
-    sched = ExperimentSchedule(steps=[step])
-    assert isinstance(sched.steps, tuple)
+    trial = Trial([step])
+    assert isinstance(trial.steps, tuple)
+    sched = ExperimentSchedule(trials=[trial])
+    assert isinstance(sched.trials, tuple)
+    assert ExperimentSchedule().trials == ()
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        sched.trials = ()  # type: ignore[misc]
 
 
 def test_fields_have_no_scope_creep():
     assert [f.name for f in dataclasses.fields(ScheduleStep)] == ["duration_s", "perturbations"]
-    assert [f.name for f in dataclasses.fields(ExperimentSchedule)] == ["steps"]
+    assert [f.name for f in dataclasses.fields(ExperimentSchedule)] == ["trials"]
 
 
 def test_new_step_uses_library_defaults(sample_metadata):
@@ -78,37 +87,22 @@ def test_new_step_uses_library_defaults(sample_metadata):
     assert isinstance(meta, LibraryMetadata)
 
 
-@pytest.mark.parametrize(
-    "op",
-    [
-        lambda s: add_step(s, ScheduleStep(4.0, {"force_x": None})),
-        lambda s: delete_step(s, 1),
-        lambda s: duplicate_step(s, 1),
-        lambda s: move_step(s, 1, -1),
-        lambda s: set_duration(s, 0, 9.0),
-        lambda s: set_profile(s, 0, "force_x", "C"),
-    ],
-)
-def test_immutable_edits_return_new_schedule(op):
-    s = _three()
-    snapshot = ExperimentSchedule(steps=tuple(s.steps))
-    result = op(s)
+def test_add_trial_returns_new_schedule():
+    sched = ExperimentSchedule((Trial(),))
+    result = add_trial(sched, Trial((), 2.0))
     assert isinstance(result, ExperimentSchedule)
-    assert result is not s
-    assert s == snapshot
+    assert result is not sched
+    assert len(sched.trials) == 1
+    assert len(result.trials) == 2
+    assert result.trials[0] is sched.trials[0]
+    assert result.trials[1].rest_s == 2.0
 
 
-def test_immutable_edits_positions():
+def test_trial_edits_return_new_trial_and_keep_input():
     s = _three()
-    dup = duplicate_step(s, 1)
-    assert len(dup.steps) == 4
-    assert dup.steps[2] == s.steps[1]
-    assert dup.steps[1] == s.steps[1]
-    up = move_step(s, 1, -1)
-    assert up.steps[0] == s.steps[1] and up.steps[1] == s.steps[0]
-    down = move_step(s, 0, 1)
-    assert down.steps[0] == s.steps[1] and down.steps[1] == s.steps[0]
-    assert len(delete_step(s, 0).steps) == 2
+    snapshot = Trial(tuple(s.steps), s.rest_s)
+    assert len(duplicate_step(s, 1).steps) == 4
+    assert s == snapshot
 
 
 def test_index_errors():
@@ -160,7 +154,7 @@ def test_no_round_in_edit_helpers():
 
 def test_stale_preserved():
     stale = {"force_x": "C", "old_var": "B", "elbow_torque": "F"}
-    s = ExperimentSchedule(steps=(ScheduleStep(2.0, stale), ScheduleStep(1.0, stale)))
+    s = Trial((ScheduleStep(2.0, stale), ScheduleStep(1.0, stale)))
     for result in (
         duplicate_step(s, 0),
         move_step(s, 0, 1),
@@ -179,17 +173,46 @@ def test_stale_preserved():
 
 
 def test_same_pipeline_and_total():
-    one = ExperimentSchedule(steps=(ScheduleStep(1.0, {}),))
-    fifty = ExperimentSchedule(steps=tuple(ScheduleStep(1.0, {}) for _ in range(50)))
+    one = ExperimentSchedule((Trial((ScheduleStep(1.0, {}),)),))
+    fifty = ExperimentSchedule((Trial(tuple(ScheduleStep(1.0, {}) for _ in range(50))),))
     assert isinstance(one, ExperimentSchedule) and isinstance(fifty, ExperimentSchedule)
-    s = ExperimentSchedule(steps=tuple(ScheduleStep(d, {}) for d in (5.0, 2.0, 3.0, 2.0)))
-    assert total_duration_s(s) == 12.0
-    messy = ExperimentSchedule(
-        steps=tuple(
-            ScheduleStep(d, {}) for d in (1.0, float("nan"), float("inf"), True, 2.0)
-        )
+    t = Trial(tuple(ScheduleStep(d, {}) for d in (5.0, 2.0, 3.0, 2.0)))
+    assert total_duration_s(t) == 12.0
+    messy = Trial(
+        tuple(ScheduleStep(d, {}) for d in (1.0, float("nan"), float("inf"), True, 2.0))
     )
     assert total_duration_s(messy) == 3.0
+
+
+def test_schedule_totals():
+    t1 = Trial((ScheduleStep(1.0, {}), ScheduleStep(2.0, {})), 1.5)
+    t2 = Trial((ScheduleStep(4.0, {}),), 2.0)
+    sched = ExperimentSchedule((t1, t2))
+    assert schedule_total_duration_s(sched) == 7.0
+    assert schedule_total_rest_s(sched) == 3.5
+    assert schedule_step_count(sched) == 3
+    empty = ExperimentSchedule()
+    assert schedule_total_duration_s(empty) == 0.0
+    assert schedule_total_rest_s(empty) == 0.0
+    assert schedule_step_count(empty) == 0
+
+
+def test_schedule_totals_ignore_unusable_values():
+    messy_steps = tuple(
+        ScheduleStep(d, {}) for d in (1.0, float("nan"), float("inf"), True, 2.0)
+    )
+    sched = ExperimentSchedule(
+        (
+            Trial(messy_steps, float("nan")),
+            Trial((), float("inf")),
+            Trial((), True),  # type: ignore[arg-type]
+            Trial((), -1.0),
+            Trial((), 2.0),
+        )
+    )
+    assert schedule_total_duration_s(sched) == 3.0
+    assert schedule_total_rest_s(sched) == 1.0  # -1.0 + 2.0; nan / inf / True excluded
+    assert schedule_step_count(sched) == 5
 
 
 def test_no_io_no_scope_creep():

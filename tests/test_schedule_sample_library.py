@@ -6,6 +6,7 @@ schedule), D-07/D-08 (columns and per-variable choices from the manifest), D-12
 replacement re-validates the kept schedule and never resets it). The sample
 folder and an incompatible variant are zipped into tmp_path (no committed
 archives) and loaded through the real Setup tab in MainWindow + MockBackend.
+SCHED-08 (D-21, D-24): every schedule is built as one trial of steps.
 """
 
 from __future__ import annotations
@@ -107,7 +108,14 @@ def _choose(schedule, row, variable, profile):
     combo.activated.emit(index)
 
 
+def _steps(schedule):
+    """The expanded trial's steps."""
+    return schedule.schedule_editor.schedule.trials[schedule.expanded_trial()].steps
+
+
 def _add(schedule, n=1):
+    if schedule.expanded_trial() is None:
+        _child(schedule, QPushButton, "addTrialButton").click()
     button = _child(schedule, QPushButton, "addStepButton")
     for _ in range(n):
         button.click()
@@ -207,20 +215,20 @@ def test_quick_check_is_a_one_step_schedule(session):
     schedule = session.schedule
     _build_steps(schedule, (("1.0", {"elbow_torque": "C"}),))
 
-    steps = schedule.schedule_editor.schedule.steps
+    steps = _steps(schedule)
     assert len(steps) == 1
     assert steps[0].duration_s == 1.0
     assert steps[0].perturbations == {"force_x": None, "force_y": None, "elbow_torque": "C"}
     assert schedule.is_valid()
     assert _chip(schedule) == "VALID"
-    assert _summary(schedule) == "1 step · Total duration 1.0 s"
+    assert _summary(schedule) == "1 trial · 1 step · Total duration 1.0 s · Total rest 0.0 s"
 
 
 def test_four_step_example_is_valid(session):
     schedule = session.schedule
     _build_steps(schedule, FOUR_STEPS)
 
-    steps = schedule.schedule_editor.schedule.steps
+    steps = _steps(schedule)
     assert [s.duration_s for s in steps] == [5.0, 2.0, 3.0, 2.0]
     assert steps[1].perturbations == {"force_x": "C", "force_y": None, "elbow_torque": "A"}
     assert steps[3].perturbations == {"force_x": "F", "force_y": "B", "elbow_torque": "D"}
@@ -228,7 +236,7 @@ def test_four_step_example_is_valid(session):
     assert all(v is None for v in steps[2].perturbations.values())
     assert schedule.is_valid()
     assert _chip(schedule) == "VALID"
-    assert _summary(schedule) == "4 steps · Total duration 12.0 s"
+    assert _summary(schedule) == "1 trial · 4 steps · Total duration 12.0 s · Total rest 0.0 s"
 
 
 def test_invalid_duration_flagged_not_rounded(session):
@@ -236,11 +244,11 @@ def test_invalid_duration_flagged_not_rounded(session):
     _build_steps(schedule, FOUR_STEPS)
     _type_duration(schedule, 2, "0.105")
 
-    assert schedule.schedule_editor.schedule.steps[2].duration_s == 0.105
+    assert _steps(schedule)[2].duration_s == 0.105
     assert schedule.table_view.editor_at(2, DURATION_COLUMN).text() == "0.105"
     assert not schedule.is_valid()
     assert _chip(schedule) == "INVALID"
-    assert "✕ Step 3: 0.105 s is not a whole number of samples at 100 Hz" in _issue_text(
+    assert "✕ Trial 1 / Step 3: 0.105 s is not a whole number of samples at 100 Hz" in _issue_text(
         schedule
     ).splitlines()
 
@@ -250,7 +258,7 @@ def test_replace_with_incompatible_library_keeps_steps(session, tmp_path):
     _build_steps(schedule, FOUR_STEPS)
     assert schedule.is_valid()
     editor = schedule.schedule_editor
-    before = [(s.duration_s, dict(s.perturbations)) for s in editor.schedule.steps]
+    before = [(s.duration_s, dict(s.perturbations)) for s in _steps(schedule)]
 
     session.replace_with(_zip_incompatible_variant(tmp_path))
 
@@ -258,9 +266,9 @@ def test_replace_with_incompatible_library_keeps_steps(session, tmp_path):
     assert metadata is not None, "variant library failed to load"
     assert [v.name for v in metadata.variables] == ["force_x", "force_z", "elbow_torque"]
     assert schedule.schedule_editor is editor
-    after = [(s.duration_s, dict(s.perturbations)) for s in editor.schedule.steps]
+    after = [(s.duration_s, dict(s.perturbations)) for s in _steps(schedule)]
     assert after == before
-    assert editor.schedule.steps[3].perturbations["elbow_torque"] == "D"
+    assert _steps(schedule)[3].perturbations["elbow_torque"] == "D"
 
     assert not schedule.is_valid()
     assert _chip(schedule) == "INVALID"
@@ -274,7 +282,7 @@ def test_reload_compatible_library_restores_valid(session, tmp_path):
     schedule = session.schedule
     _build_steps(schedule, FOUR_STEPS)
     editor = schedule.schedule_editor
-    before = [(s.duration_s, dict(s.perturbations)) for s in editor.schedule.steps]
+    before = [(s.duration_s, dict(s.perturbations)) for s in _steps(schedule)]
 
     session.replace_with(_zip_incompatible_variant(tmp_path))
     assert not schedule.is_valid()
@@ -282,7 +290,7 @@ def test_reload_compatible_library_restores_valid(session, tmp_path):
     session.replace_with(session.archive)
 
     assert schedule.schedule_editor is editor
-    assert [(s.duration_s, dict(s.perturbations)) for s in editor.schedule.steps] == before
+    assert [(s.duration_s, dict(s.perturbations)) for s in _steps(schedule)] == before
     assert schedule.is_valid()
     assert _chip(schedule) == "VALID"
-    assert _summary(schedule) == "4 steps · Total duration 12.0 s"
+    assert _summary(schedule) == "1 trial · 4 steps · Total duration 12.0 s · Total rest 0.0 s"

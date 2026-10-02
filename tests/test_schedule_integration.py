@@ -4,6 +4,8 @@ Covers UISH-01 / D-06 (the Schedule tab sits at index 2 of the shell),
 SCHED-05 / D-14 (Setup's library_changed re-validates the kept schedule and
 never resets it), PERT-07 / D-19 (browsing in the Perturbations tab never
 feeds the schedule) and D-01 (no separate quick-test path exists in src).
+SCHED-08 (D-21, D-24): the schedule is an ordered list of trials; steps are
+built inside the expanded trial and every trial is kept across library changes.
 """
 
 from __future__ import annotations
@@ -66,6 +68,8 @@ def _choose(schedule, row, variable, profile):
 
 
 def _add(schedule, n=1):
+    if schedule.expanded_trial() is None:
+        schedule.findChild(QWidget, "addTrialButton").click()
     button = schedule.findChild(QWidget, "addStepButton")
     for _ in range(n):
         button.click()
@@ -105,7 +109,7 @@ def test_e2e_build_and_flag(qtbot, loaded_stub_backend, sample_metadata):
 
     assert not schedule.is_valid()
     assert schedule.schedule_editor is editor
-    steps = editor.schedule.steps
+    steps = editor.schedule.trials[0].steps
     assert len(steps) == 2
     assert steps[1].perturbations["elbow_torque"] == "D"
 
@@ -113,7 +117,7 @@ def test_e2e_build_and_flag(qtbot, loaded_stub_backend, sample_metadata):
     setup.library_changed.emit("VALID")
 
     assert schedule.is_valid()
-    assert len(schedule.schedule_editor.schedule.steps) == 2
+    assert len(schedule.schedule_editor.schedule.trials[0].steps) == 2
 
 
 def test_e2e_cleared(qtbot, loaded_stub_backend):
@@ -129,7 +133,8 @@ def test_e2e_cleared(qtbot, loaded_stub_backend):
     assert _visible(schedule, QWidget, "scheduleEmptyPage")
     assert _visible(schedule, QLabel, "scheduleEmptyKeptSteps")
     assert schedule.schedule_editor.schedule is before
-    assert len(before.steps) == 2
+    assert len(before.trials) == 1
+    assert len(before.trials[0].steps) == 2
     assert not schedule.is_valid()
     assert _visible(perturbations, QLabel, "perturbationsEmptyHeading")
     assert perturbations.rows() == ()
@@ -151,7 +156,7 @@ def test_browser_never_feeds_schedule(qtbot, loaded_stub_backend):
     after = schedule.schedule_editor.schedule
     assert after is before
     assert after == snapshot
-    assert after.steps[0].perturbations == {
+    assert after.trials[0].steps[0].perturbations == {
         "force_x": None,
         "force_y": None,
         "elbow_torque": None,

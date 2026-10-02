@@ -13,6 +13,7 @@ from perturbation_ui.backend.schedule import (
     ISSUE_MISSING_VARIABLE,
     ISSUE_NO_LIBRARY,
     ISSUE_NO_STEPS,
+    ISSUE_NO_TRIALS,
     ISSUE_NON_INTEGRAL_DURATION,
     ISSUE_NON_INTEGRAL_REST,
     ISSUE_UNKNOWN_PROFILE,
@@ -35,17 +36,21 @@ def _step(duration=2.0, **over):
 
 
 def _one(step):
-    return ExperimentSchedule(steps=(step,))
+    return ExperimentSchedule((Trial((step,)),))
 
 
 def test_valid(sample_metadata):
     assert validate_schedule(_one(_step(elbow_torque="C")), sample_metadata) == ()
     four = ExperimentSchedule(
-        steps=(
-            _step(5.0),
-            _step(2.0, force_x="C", elbow_torque="A"),
-            _step(3.0),
-            _step(2.0, force_x="B", force_y="A", elbow_torque="D"),
+        (
+            Trial(
+                (
+                    _step(5.0),
+                    _step(2.0, force_x="C", elbow_torque="A"),
+                    _step(3.0),
+                    _step(2.0, force_x="B", force_y="A", elbow_torque="D"),
+                )
+            ),
         )
     )
     assert validate_schedule(four, sample_metadata) == ()
@@ -60,11 +65,38 @@ def test_no_library(sample_metadata):
         assert issues[0].format_line() == "Schedule: no valid library is loaded"
 
 
-def test_no_steps(sample_metadata):
+def test_no_trials(sample_metadata):
     issues = validate_schedule(ExperimentSchedule(), sample_metadata)
     assert len(issues) == 1
-    assert issues[0].kind == ISSUE_NO_STEPS
-    assert issues[0].format_line() == "Schedule: add at least one step"
+    assert issues[0].kind == ISSUE_NO_TRIALS
+    assert issues[0].format_line() == "Schedule: add at least one trial"
+
+
+def test_trial_without_steps_is_invalid(sample_metadata):
+    issues = validate_schedule(ExperimentSchedule((Trial(),)), sample_metadata)
+    assert [i.kind for i in issues] == [ISSUE_NO_STEPS]
+    assert issues[0].format_line() == "Trial 1: add at least one step"
+
+
+def test_schedule_issues_in_trial_order(sample_metadata):
+    sched = ExperimentSchedule((Trial((_step(),)), Trial(), Trial((_step(0.105),), 1.505)))
+    lines = [i.format_line() for i in validate_schedule(sched, sample_metadata)]
+    assert lines == [
+        "Trial 2: add at least one step",
+        "Trial 3: rest time 1.505 s is not a whole number of samples at 100 Hz",
+        "Trial 3 / Step 1: 0.105 s is not a whole number of samples at 100 Hz",
+    ]
+    two = ExperimentSchedule((Trial((_step(),)), Trial()))
+    assert [i.format_line() for i in validate_schedule(two, sample_metadata)] == [
+        "Trial 2: add at least one step"
+    ]
+
+
+def test_schedule_valid_only_when_every_trial_valid(sample_metadata):
+    ok = Trial((_step(),), 2.0)
+    assert validate_schedule(ExperimentSchedule((ok, ok)), sample_metadata) == ()
+    bad = ExperimentSchedule((ok, Trial((_step(force_x="Z"),))))
+    assert [i.trial for i in validate_schedule(bad, sample_metadata)] == [2]
 
 
 @pytest.mark.parametrize("d", [0.1, 0.07, 0.01, 2.0])
@@ -81,7 +113,7 @@ def test_duration_non_integral(d, sample_metadata):
 def test_duration_non_integral_text(sample_metadata):
     issues = validate_schedule(_one(_step(0.105)), sample_metadata)
     assert issues[0].format_line() == (
-        "Step 1: 0.105 s is not a whole number of samples at 100 Hz"
+        "Trial 1 / Step 1: 0.105 s is not a whole number of samples at 100 Hz"
     )
 
 
@@ -89,14 +121,14 @@ def test_duration_non_integral_text(sample_metadata):
 def test_duration_not_positive(d, sample_metadata):
     issues = validate_schedule(_one(_step(d)), sample_metadata)
     assert [i.kind for i in issues] == [ISSUE_BAD_DURATION]
-    assert issues[0].format_line() == "Step 1: duration must be greater than 0 s"
+    assert issues[0].format_line() == "Trial 1 / Step 1: duration must be greater than 0 s"
 
 
 @pytest.mark.parametrize("d", [float("nan"), float("inf"), float("-inf"), True, "2.0", None])
 def test_duration_not_finite_number(d, sample_metadata):
     issues = validate_schedule(_one(_step(d)), sample_metadata)
     assert [i.kind for i in issues] == [ISSUE_BAD_DURATION]
-    assert issues[0].format_line() == "Step 1: duration must be a finite number"
+    assert issues[0].format_line() == "Trial 1 / Step 1: duration must be a finite number"
 
 
 def test_rate_change(sample_metadata):
@@ -110,7 +142,7 @@ def test_missing_variable(sample_metadata):
     assert len(issues) == 1
     assert issues[0].kind == ISSUE_MISSING_VARIABLE
     assert issues[0].variable == "elbow_torque"
-    assert issues[0].format_line() == "Step 1 / elbow_torque: choose None or a profile"
+    assert issues[0].format_line() == "Trial 1 / Step 1 / elbow_torque: choose None or a profile"
 
 
 def test_unknown_profile(sample_metadata):
@@ -119,7 +151,7 @@ def test_unknown_profile(sample_metadata):
     assert issues[0].kind == ISSUE_UNKNOWN_PROFILE
     assert issues[0].profile == "B"
     assert issues[0].format_line() == (
-        "Step 1 / elbow_torque: profile B is not in the loaded library"
+        "Trial 1 / Step 1 / elbow_torque: profile B is not in the loaded library"
     )
     issues = validate_schedule(_one(_step(force_x=3)), sample_metadata)
     assert [i.kind for i in issues] == [ISSUE_UNKNOWN_PROFILE]
@@ -131,14 +163,14 @@ def test_unknown_variable(sample_metadata):
     assert len(issues) == 1
     assert issues[0].kind == ISSUE_UNKNOWN_VARIABLE
     assert issues[0].format_line() == (
-        "Step 1 / old_var: variable is not in the loaded library"
+        "Trial 1 / Step 1 / old_var: variable is not in the loaded library"
     )
 
 
 def test_order_and_all(sample_metadata):
     s1 = ScheduleStep(0.105, {"zzz": "A", "force_y": "Q", "force_x": "A"})
     s2 = ScheduleStep(-1, {"force_x": "A", "force_y": None, "elbow_torque": "B", "aaa": None})
-    issues = validate_schedule(ExperimentSchedule(steps=(s1, s2)), sample_metadata)
+    issues = validate_schedule(ExperimentSchedule((Trial((s1, s2)),)), sample_metadata)
     assert [(i.step, i.kind, i.variable) for i in issues] == [
         (1, ISSUE_NON_INTEGRAL_DURATION, None),
         (1, ISSUE_UNKNOWN_PROFILE, "force_y"),
@@ -152,7 +184,7 @@ def test_order_and_all(sample_metadata):
 
 def test_no_mutation_and_non_letter_library(sample_metadata):
     sched = _one(_step(0.105, force_x="Z"))
-    snapshot = ExperimentSchedule(steps=tuple(sched.steps))
+    snapshot = ExperimentSchedule(tuple(sched.trials))
     validate_schedule(sched, sample_metadata)
     assert sched == snapshot
     meta = dataclasses.replace(
@@ -175,15 +207,13 @@ def test_issue_lines_with_trial():
     assert ScheduleIssue("k", "m", step=3).format_line() == "Step 3: m"
 
 
-def test_validate_trial_matches_flat_steps(sample_metadata):
+def test_validate_trial_matches_schedule_trial(sample_metadata):
     s1 = ScheduleStep(0.105, {"zzz": "A", "force_y": "Q", "force_x": "A"})
     s2 = ScheduleStep(-1, {"force_x": "A", "force_y": None, "elbow_torque": "B", "aaa": None})
-    flat = validate_schedule(ExperimentSchedule(steps=(s1, s2)), sample_metadata)
-    trial = validate_trial(Trial((s1, s2)), sample_metadata, 2)
-    assert [(i.kind, i.message, i.step, i.variable, i.profile) for i in trial] == [
-        (i.kind, i.message, i.step, i.variable, i.profile) for i in flat
-    ]
-    assert all(i.trial == 2 for i in trial)
+    whole = validate_schedule(ExperimentSchedule((Trial((s1, s2)),)), sample_metadata)
+    trial = validate_trial(Trial((s1, s2)), sample_metadata, 1)
+    assert whole == trial
+    assert all(i.trial == 1 for i in trial)
 
 
 def test_validate_trial_line_texts(sample_metadata):

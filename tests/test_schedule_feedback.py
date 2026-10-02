@@ -1,7 +1,8 @@
 """Schedule feedback widgets and copy helpers.
 
 Covers SCHED-04 display, D-02 terminology, D-13 complete issue list, D-14
-kept-steps copy, D-15 locked chip, D-16 semantics note and UI-SPEC copy.
+kept-trials copy, D-15 locked chip, D-16 semantics note, SCHED-08 trial-level
+copy (D-21, D-24: four-part footer, rest hint, timing note) and UI-SPEC copy.
 """
 
 from __future__ import annotations
@@ -22,13 +23,14 @@ from perturbation_ui.backend.schedule import (
 from perturbation_ui.widgets.tabs.schedule_feedback import (
     DURATION_HINT,
     ISSUE_NEXT,
+    REST_HINT,
     SEMANTICS_NOTE,
     ScheduleFooter,
     ScheduleIssuePanel,
     ScheduleLockedChip,
     ScheduleValidationChip,
     format_issue_count,
-    format_kept_steps,
+    format_kept_trials,
     format_summary,
     format_timing_note,
 )
@@ -54,24 +56,37 @@ def _panel(qtbot):
 def test_copy_issue_count_and_summary():
     assert format_issue_count(1) == "1 issue found:"
     assert format_issue_count(3) == "3 issues found:"
-    assert format_summary(1, 2.0) == "1 step · Total duration 2.0 s"
-    assert format_summary(0, 0.0) == "0 steps · Total duration 0.0 s"
-    assert format_summary(4, 12.0) == "4 steps · Total duration 12.0 s"
+    assert format_summary(1, 1, 2.0, 0.0) == (
+        "1 trial · 1 step · Total duration 2.0 s · Total rest 0.0 s"
+    )
+    assert format_summary(0, 0, 0.0, 0.0) == (
+        "0 trials · 0 steps · Total duration 0.0 s · Total rest 0.0 s"
+    )
+    assert format_summary(3, 6, 13.105, 10.0) == (
+        "3 trials · 6 steps · Total duration 13.105 s · Total rest 10.0 s"
+    )
 
 
-def test_copy_kept_steps():
-    assert format_kept_steps(1) == (
-        "Your 1 step is kept and will be checked against the next library you load."
+def test_copy_kept_trials():
+    assert format_kept_trials(1) == (
+        "Your 1 trial is kept and will be checked against the next library you load."
     )
-    assert format_kept_steps(3) == (
-        "Your 3 steps are kept and will be checked against the next library you load."
+    assert format_kept_trials(2) == (
+        "Your 2 trials are kept and will be checked against the next library you load."
     )
+
+
+def test_copy_issue_next_and_rest_hint():
+    assert ISSUE_NEXT == (
+        "Fix the marked trials and steps. The app never changes a schedule automatically."
+    )
+    assert REST_HINT == "Enter the rest time as a number of seconds, for example 2.0."
 
 
 def test_copy_timing_note_and_semantics(sample_metadata):
     assert format_timing_note(sample_metadata) == (
         "Waveforms in this library are 2.0 s long at 100 Hz. "
-        "Step durations must be a multiple of 0.01 s."
+        "Step durations and rest times must be a multiple of 0.01 s."
     )
     fast = dataclasses.replace(sample_metadata, sample_rate_hz=200.0)
     assert "multiple of 0.005 s." in format_timing_note(fast)
@@ -153,11 +168,20 @@ def test_footer_summary_and_hint(qtbot):
     footer = ScheduleFooter(parent)
     parent.show()
     assert footer.hint_visible() is False
-    footer.set_summary(2, 4.0)
-    assert footer.findChild(QLabel, "scheduleSummary").text() == "2 steps · Total duration 4.0 s"
+    assert footer.findChild(QLabel, "scheduleSummary").text() == (
+        "0 trials · 0 steps · Total duration 0.0 s · Total rest 0.0 s"
+    )
+    footer.set_summary(2, 3, 4.0, 1.5)
+    assert footer.findChild(QLabel, "scheduleSummary").text() == (
+        "2 trials · 3 steps · Total duration 4.0 s · Total rest 1.5 s"
+    )
     footer.show_hint()
     hint = footer.findChild(QLabel, "scheduleHint")
     assert footer.hint_visible() is True
+    assert hint.text() == DURATION_HINT
+    footer.show_hint(REST_HINT)
+    assert hint.text() == REST_HINT
+    footer.show_hint()
     assert hint.text() == DURATION_HINT
     footer.clear_hint()
     assert footer.hint_visible() is False
@@ -168,5 +192,5 @@ def test_terminology_no_forbidden_words():
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             low = node.value.lower()
-            for word in ("quick test", "trial", "run list", "protocol"):
+            for word in ("quick test", "run list", "protocol"):
                 assert word not in low, (word, node.value)

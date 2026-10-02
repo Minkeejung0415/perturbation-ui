@@ -7,6 +7,10 @@ duration stored as parsed, never rounded), D-14 (library change never repairs),
 D-15 (lock enforced at model level), S-03 (stale/missing markers), and the
 UI-SPEC "Table implementation" decision (QTableView + QAbstractTableModel +
 one QStyledItemDelegate with persistent editors).
+
+SCHED-08 (D-21, D-22, D-24): the model is a view of ONE trial of the editor's
+schedule, chosen with ``set_trial``; validation is whole-schedule and the cell
+markers are the targeted trial's issues.
 """
 
 from __future__ import annotations
@@ -27,7 +31,9 @@ from perturbation_ui.backend.schedule import (
     ISSUE_MISSING_VARIABLE,
     ISSUE_UNKNOWN_PROFILE,
     ISSUE_UNKNOWN_VARIABLE,
+    ExperimentSchedule,
     ScheduleEditor,
+    Trial,
 )
 from perturbation_ui.widgets.tabs.schedule_table import (
     CHOICES_ROLE,
@@ -45,9 +51,15 @@ ELBOW = 4  # column of the third variable of sample_metadata
 
 
 def _model(metadata):
-    model = ScheduleTableModel(ScheduleEditor())
+    model = ScheduleTableModel(ScheduleEditor(ExperimentSchedule((Trial(),))))
+    model.set_trial(0)
     model.set_metadata(metadata)
     return model
+
+
+def _steps(model):
+    """The targeted trial's steps."""
+    return model.editor.schedule.trials[model.trial_index].steps
 
 
 def _view(qtbot, model):
@@ -172,8 +184,8 @@ def test_set_profile_strict(sample_metadata):
     before = model.editor.schedule
     assert model.setData(model.index(0, ELBOW), "C") is True
     after = model.editor.schedule
-    assert after.steps[0].perturbations["elbow_torque"] == "C"
-    assert after.steps[0].perturbations["force_x"] is None
+    assert after.trials[0].steps[0].perturbations["elbow_torque"] == "C"
+    assert after.trials[0].steps[0].perturbations["force_x"] is None
     assert model.setData(model.index(0, ELBOW), "B") is False
     assert model.editor.schedule is after
     assert model.setData(model.index(0, ELBOW), None) is True
@@ -188,16 +200,16 @@ def test_duration_parsing_stores_as_typed(sample_metadata):
     model.add_step()
     idx = model.index(0, DURATION_COLUMN)
     assert model.setData(idx, "0.105") is True
-    assert model.editor.schedule.steps[0].duration_s == 0.105
+    assert _steps(model)[0].duration_s == 0.105
     kinds = [i.kind for i in _cell(model, 0, DURATION_COLUMN, ISSUES_ROLE)]
     assert ISSUE_NON_INTEGRAL_DURATION in kinds
     assert model.setData(idx, " 2.5 s ") is True
-    assert model.editor.schedule.steps[0].duration_s == 2.5
+    assert _steps(model)[0].duration_s == 2.5
     assert model.setData(idx, "0") is True
-    assert model.editor.schedule.steps[0].duration_s == 0.0
+    assert _steps(model)[0].duration_s == 0.0
     assert _cell(model, 0, DURATION_COLUMN, ISSUES_ROLE)
     assert model.setData(idx, "-1") is True
-    assert model.editor.schedule.steps[0].duration_s == -1.0
+    assert _steps(model)[0].duration_s == -1.0
     assert _cell(model, 0, DURATION_COLUMN, ISSUES_ROLE)
 
 
@@ -264,7 +276,7 @@ def test_library_change_never_repairs(sample_metadata):
     model.set_metadata(no_y)
     assert model.editor.schedule is before
     assert "force_y" not in [_header(model, c) for c in range(model.columnCount())]
-    assert "force_y" in model.editor.schedule.steps[0].perturbations
+    assert "force_y" in _steps(model)[0].perturbations
     assert any(i.kind == ISSUE_UNKNOWN_VARIABLE for i in model.issues)
 
     model.set_metadata(sample_metadata)
@@ -388,7 +400,7 @@ def test_commit_on_activated(qtbot, sample_metadata):
     combo = view.editor_at(0, ELBOW)
     combo.setCurrentIndex(2)
     combo.activated.emit(2)
-    assert model.editor.schedule.steps[0].perturbations["elbow_torque"] == "C"
+    assert _steps(model)[0].perturbations["elbow_torque"] == "C"
 
 
 def test_marker_entries(qtbot, sample_metadata):
@@ -411,7 +423,7 @@ def test_marker_entries(qtbot, sample_metadata):
     assert combo.property("invalid") is True
     combo.setCurrentIndex(1)
     combo.activated.emit(1)
-    assert model.editor.schedule.steps[0].perturbations["elbow_torque"] == "A"
+    assert _steps(model)[0].perturbations["elbow_torque"] == "A"
     combo = view.editor_at(0, ELBOW)
     assert [combo.itemText(i) for i in range(combo.count())] == ["None", "A", "C"]
     # missing key
@@ -431,12 +443,12 @@ def test_duration_editor_commit(qtbot, sample_metadata):
     edit = view.editor_at(0, DURATION_COLUMN)
     edit.setText("0.105")
     edit.editingFinished.emit()
-    assert model.editor.schedule.steps[0].duration_s == 0.105
+    assert _steps(model)[0].duration_s == 0.105
     assert view.editor_at(0, DURATION_COLUMN).text() == "0.105"
     edit = view.editor_at(0, DURATION_COLUMN)
     edit.setText("abc")
     edit.editingFinished.emit()
-    assert model.editor.schedule.steps[0].duration_s == 0.105
+    assert _steps(model)[0].duration_s == 0.105
     assert view.editor_at(0, DURATION_COLUMN).text() == "0.105"
 
 
@@ -550,3 +562,163 @@ def test_no_hardcoding_of_variables_or_profiles():
         if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value in banned
     ]
     assert hits == []
+
+
+# ---------------------------------------------------------------- trials (SCHED-08)
+
+
+def _two_trial_model(metadata):
+    """Trial 1 holds a 0.105 s step, trial 2 is valid."""
+    model = ScheduleTableModel(ScheduleEditor())
+    model.set_metadata(metadata)
+    model.add_trial()
+    model.add_step()
+    model.setData(model.index(0, DURATION_COLUMN), "0.105")
+    model.add_trial()
+    model.add_step()
+    return model
+
+
+def test_rows_come_from_the_targeted_trial(sample_metadata):
+    model = _two_trial_model(sample_metadata)
+    model.set_trial(0)
+    model.add_step()
+    assert model.rowCount() == 2
+    model.set_trial(1)
+    assert model.rowCount() == 1
+    assert model.trial_index == 1
+
+
+def test_no_trial_targeted(sample_metadata):
+    model = ScheduleTableModel(ScheduleEditor())
+    model.set_metadata(sample_metadata)
+    assert model.trial_index is None
+    assert model.rowCount() == 0
+    with pytest.raises(ValueError):
+        model.add_step()
+    model.add_trial()
+    model.set_trial(None)
+    assert model.trial_index is None
+    assert model.rowCount() == 0
+    assert model._steps() == ()
+
+
+def test_set_trial_out_of_range_changes_nothing(sample_metadata):
+    model = _two_trial_model(sample_metadata)
+    model.set_trial(0)
+    with pytest.raises(IndexError):
+        model.set_trial(5)
+    with pytest.raises(IndexError):
+        model.set_trial(-1)
+    assert model.trial_index == 0
+
+
+def test_set_trial_resets_without_changed(qtbot, sample_metadata):
+    model = _two_trial_model(sample_metadata)
+    model.set_trial(0)
+    changed = []
+    model.changed.connect(lambda: changed.append(True))
+    with qtbot.waitSignal(model.modelReset):
+        model.set_trial(1)
+    assert changed == []
+
+
+def test_set_trial_retargets_inside_the_reset(sample_metadata):
+    model = _two_trial_model(sample_metadata)
+    model.set_trial(0)
+    model.add_step()
+    seen = []
+    model.modelReset.connect(lambda: seen.append((model.trial_index, model.rowCount())))
+    model.set_trial(1)
+    assert seen == [(1, 1)]
+    seen.clear()
+    model.set_trial(0)
+    assert seen == [(0, 2)]
+
+
+def test_add_trial_retargets_inside_the_reset(sample_metadata):
+    model = _two_trial_model(sample_metadata)
+    seen = []
+    model.modelReset.connect(lambda: seen.append((model.trial_index, model.rowCount())))
+    assert model.add_trial() == 2
+    assert seen == [(2, 0)]
+    assert model.trial_index == 2
+
+
+def test_add_trial_requires_metadata():
+    model = ScheduleTableModel(ScheduleEditor())
+    with pytest.raises(ValueError):
+        model.add_trial()
+    assert model.editor.schedule.trials == ()
+
+
+def test_locked_add_trial_is_a_no_op(sample_metadata):
+    model = _two_trial_model(sample_metadata)
+    model.set_trial(0)
+    model.set_locked(True)
+    before = model.editor.schedule
+    resets = []
+    model.modelReset.connect(lambda: resets.append(True))
+    assert model.add_trial() == 0
+    assert resets == []
+    assert model.editor.schedule is before
+    assert model.trial_index == 0
+
+
+def test_cell_markers_reflect_only_the_targeted_trial(sample_metadata):
+    model = _two_trial_model(sample_metadata)
+    model.set_trial(0)
+    assert _cell(model, 0, DURATION_COLUMN, ISSUES_ROLE)
+    assert _cell(model, 0, 0) == "1 ✕"
+    model.set_trial(1)
+    for column in range(model.columnCount()):
+        assert _cell(model, 0, column, ISSUES_ROLE) == ()
+    assert _cell(model, 0, 0) == "1"
+    assert any(i.trial == 1 for i in model.issues)
+
+
+def test_trial_issues(sample_metadata):
+    model = _two_trial_model(sample_metadata)
+    assert model.trial_issues(1) == ()
+    first = model.trial_issues(0)
+    assert first
+    assert all(i.trial == 1 for i in first)
+    assert all(i in model.issues for i in first)
+
+
+def test_tooltips_show_trial_prefixed_lines(sample_metadata):
+    model = _two_trial_model(sample_metadata)
+    model.set_trial(0)
+    tip = _cell(model, 0, DURATION_COLUMN, Qt.ItemDataRole.ToolTipRole)
+    assert "Trial 1 / Step 1: 0.105 s is not a whole number of samples at 100 Hz" in tip
+
+
+def test_set_metadata_keeps_trial_index(sample_metadata):
+    model = _two_trial_model(sample_metadata)
+    model.set_trial(0)
+    model.set_metadata(None)
+    assert model.trial_index == 0
+    model.set_metadata(sample_metadata)
+    assert model.trial_index == 0
+
+
+def test_stale_trial_index_reads_as_zero_rows(sample_metadata):
+    editor = ScheduleEditor(ExperimentSchedule((Trial(),)))
+    model = ScheduleTableModel(editor)
+    model.set_metadata(sample_metadata)
+    model.set_trial(0)
+    editor._schedule = ExperimentSchedule()  # the trial vanished behind the model
+    assert model.rowCount() == 0
+    assert model.index(0, 0).data() is None
+
+
+def test_edits_land_in_the_targeted_trial_only(sample_metadata):
+    model = _two_trial_model(sample_metadata)
+    model.set_trial(1)
+    other = model.editor.schedule.trials[0]
+    model.setData(model.index(0, ELBOW), "C")
+    model.setData(model.index(0, DURATION_COLUMN), "3")
+    model.add_step()
+    assert model.editor.schedule.trials[0] is other
+    assert _steps(model)[0].perturbations["elbow_torque"] == "C"
+    assert len(_steps(model)) == 2
