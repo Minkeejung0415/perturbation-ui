@@ -137,7 +137,7 @@ Plans:
 
 **Goal:** In a new Schedule tab (between Perturbations and Live Monitor), a researcher builds an ordered Experiment Schedule on the spot. Each Schedule Step is a Perturbation Configuration (None or one of that variable's library profiles, for every discovered variable) plus a duration. The schedule is validated against the loaded library and held in a Qt-free model separate from the UI. The schedule is the single execution mechanism: there is no separate quick-test mode, no schedule save/load files, and no randomization, blocks or repeats.
 **Mode:** mvp
-**Requirements:** SCHED-01, SCHED-02, SCHED-03, SCHED-04, SCHED-05, SCHED-06, PERT-07, UISH-01
+**Requirements:** SCHED-01, SCHED-02, SCHED-03, SCHED-04, SCHED-05, SCHED-06, SCHED-08, PERT-07, UISH-01
 **Depends on:** Phase 3
 **Success Criteria**:
 
@@ -146,6 +146,7 @@ Plans:
 3. Validation rejects an empty schedule, a non-finite or <= 0 duration, a duration that is not a whole number of samples (`duration_s × sample_rate_hz` non-integral; rejected, never rounded) and an unknown profile, with step- and variable-specific messages and no auto-repair.
 4. When the library changes, the schedule is re-validated: steps are kept and unresolved profile references are flagged INVALID, never silently reset to None.
 5. The Perturbations tab is a library browser/previewer only; its selections never feed execution.
+6. (Gap closure, SCHED-08) The schedule is an ordered list of trials shown as collapsible sections; each trial holds its own step table (criteria 1–4 apply per trial) and its own rest time; trials can be added, deleted, duplicated and moved; each trial shows VALID/INVALID and the schedule is valid only if every trial is valid.
 
 **Plans:** 7/7 plans executed; gap closure pending (trial level, SCHED-08 — see 03.1-07-SUMMARY.md)
 
@@ -190,7 +191,7 @@ Plans:
 
 **Goal:** A functional mock experiment workflow exercises the entire state machine — IDLE → READY → ARMED → RUNNING → COMPLETE, plus ABORTED and ERROR — driven by one mock Schedule Executor (no real hardware/ROS 2; RUNNING is simulated, e.g. on a timer) that runs the Phase 4 execution plan step by step. The same executor handles a 1-step quick check and a 50-step protocol. Software safety gates are enforced even though physical hardware safety is deferred.
 **Mode:** mvp
-**Requirements:** STATE-01, STATE-02, STATE-03, STATE-04, STATE-05, STATE-06, SCHED-07
+**Requirements:** STATE-01, STATE-02, STATE-03, STATE-04, STATE-05, STATE-06, SCHED-07, SCHED-09
 **Success Criteria**:
 
 1. The app starts in IDLE; an invalid or not-yet-loaded library (Phase 2) keeps it at IDLE/ERROR — it can never reach READY. A successfully validated library moves it to READY.
