@@ -47,10 +47,10 @@ Requirements for the initial milestone (mock-data-only researcher UI). Each maps
 
 Terminology: **Perturbation Configuration** = one selection (None or a profile) for every variable; **Schedule Step** = one configuration + a duration; **Experiment Schedule / Protocol** = an ordered list of steps. A quick test is simply a short schedule — there is no separate quick-test mode.
 
-- [ ] **SCHED-01**: Researcher can build an ordered Experiment Schedule on the spot in a Schedule tab; each step has a duration (seconds) and, for every discovered variable, None or one of that variable's profiles (new steps default to None everywhere). No schedule save/load files.
+- [x] **SCHED-01**: Researcher can build an ordered Experiment Schedule on the spot in a Schedule tab; each step has a duration (seconds) and, for every discovered variable, None or one of that variable's profiles (new steps default to None everywhere). No schedule save/load files.
 - [ ] **SCHED-02**: Researcher can Add, Delete, Duplicate, Move Up and Move Down steps, and edit a step's duration and each variable's profile; no randomization, blocks, repeats or trial generation
 - [ ] **SCHED-03**: Schedule variable columns and per-cell profile choices are generated only from the loaded library's metadata — no hardcoded variable names, variable count or profile letters
-- [ ] **SCHED-04**: A schedule is validated before it can run — at least one step; every duration finite, > 0 and a whole number of samples (`duration_s × sample_rate_hz` integral; rejected, never rounded); every step covers every variable; every non-None profile exists for that variable in the currently loaded valid library — with step-/variable-specific issues and no auto-repair
+- [x] **SCHED-04**: A schedule is validated before it can run — at least one step; every duration finite, > 0 and a whole number of samples (`duration_s × sample_rate_hz` integral; rejected, never rounded); every step covers every variable; every non-None profile exists for that variable in the currently loaded valid library — with step-/variable-specific issues and no auto-repair
 - [ ] **SCHED-05**: When the loaded library changes (or becomes invalid/unloaded), the schedule is re-validated: steps are kept and unresolved profile references are flagged INVALID, never silently reset
 - [ ] **SCHED-06**: The schedule model is Qt-free and separate from the UI (UI holds and replaces an immutable schedule; widgets never store selections)
 - [ ] **SCHED-07**: One Schedule Executor runs every schedule — a 1-step quick check and a 50-step protocol use the same validation, compilation, execution and safety pipeline (no separate quick-test executor)
@@ -127,10 +127,10 @@ Which phases cover which requirements.
 | PERT-05 | Phase 3 | Complete |
 | PERT-06 | Phase 4 | Pending |
 | PERT-07 | Phase 3.1 | Pending |
-| SCHED-01 | Phase 3.1 | Pending |
+| SCHED-01 | Phase 3.1 | Complete |
 | SCHED-02 | Phase 3.1 | Pending |
 | SCHED-03 | Phase 3.1 | Pending |
-| SCHED-04 | Phase 3.1 | Pending |
+| SCHED-04 | Phase 3.1 | Complete |
 | SCHED-05 | Phase 3.1 | Pending |
 | SCHED-06 | Phase 3.1 | Pending |
 | SCHED-07 | Phase 5 | Pending |
