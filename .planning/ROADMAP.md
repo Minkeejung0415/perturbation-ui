@@ -21,7 +21,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 | 1 | Desktop Shell & Persistent Status Bar | 3/4 | Complete    | 2026-09-25 |
 | 2 | Setup Tab — Library Loading & Validation | 7/7 | Complete   | 2026-10-01 |
 | 3 | Perturbation Selection, Extraction & Preview | 7/7 | Complete   | 2026-10-02 |
-| 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 12/14 | In Progress|  |
+| 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 13/14 | In Progress|  |
 | 4 | Schedule Compilation → Prepared Execution Plan | Compile a valid schedule into an immutable execution plan | PERT-06 | 3 |
 | 5 | Experiment State Machine, Schedule Executor & Safety Gating | Run the compiled schedule through one mock Schedule Executor across IDLE→READY→ARMED→RUNNING→COMPLETE (+ ABORTED/ERROR), with safety gates | STATE-01..06, SCHED-07 | 5 |
 
@@ -148,7 +148,7 @@ Plans:
 5. The Perturbations tab is a library browser/previewer only; its selections never feed execution.
 6. (Gap closure, SCHED-08) The schedule is an ordered list of trials shown as collapsible sections; each trial holds its own step table (criteria 1–4 apply per trial) and its own rest time; trials can be added, deleted, duplicated and moved; each trial shows VALID/INVALID and the schedule is valid only if every trial is valid.
 
-**Plans:** 12/14 plans executed
+**Plans:** 13/14 plans executed
 
 Plans:
 **Wave 1** *(plans run in parallel — no shared files)*
@@ -194,7 +194,7 @@ Plans:
 
 **Wave 10** *(blocked on Wave 9 completion)*
 
-- [ ] 03.1-13-PLAN.md — TDD: trial lock presentation, explicit tab order, trial scrolling, per-trial step memory, fitted step-table height
+- [x] 03.1-13-PLAN.md — TDD: trial lock presentation, explicit tab order, trial scrolling, per-trial step memory, fitted step-table height
 
 **Wave 11** *(blocked on Wave 10 completion)*
 
