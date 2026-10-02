@@ -683,6 +683,8 @@ class ScheduleTableView(QTableView):
         self.setAlternatingRowColors(False)
         self.verticalHeader().hide()
         self.verticalHeader().setDefaultSectionSize(self._ROW_HEIGHT)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         header = self.horizontalHeader()
         header.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         header.setFixedHeight(self._HEADER_HEIGHT)
@@ -724,6 +726,14 @@ class ScheduleTableView(QTableView):
 
     def editor_at(self, row: int, column: int) -> QWidget | None:
         return self.indexWidget(self.model().index(row, column))
+
+    def fitted_height(self, max_rows: int = 8) -> int:
+        """Height that shows 1..max_rows rows exactly (T-12), plus the horizontal bar if needed."""
+        rows = min(max(self.model().rowCount(), 1), max_rows)
+        height = self._HEADER_HEIGHT + self._ROW_HEIGHT * rows + 2 * self.frameWidth()
+        if self.horizontalHeader().length() > self.viewport().width():
+            height += self.horizontalScrollBar().sizeHint().height()
+        return height
 
     def variable_column_width(self) -> int:
         """Equal share of the remaining width, never below the 136px minimum."""

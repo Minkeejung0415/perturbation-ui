@@ -359,7 +359,7 @@ def test_step_memory(qtbot, loaded_stub_backend, sample_metadata, monkeypatch):
     assert tab.trial_step_selection(0) == 2
 
     _expand(tab, 1)
-    assert tab.table_view.selected_row() == 0
+    assert tab.table_view.selected_row() == 2  # the last added step was selected
     tab.table_view.select_row(1)
     assert tab.trial_step_selection(1) == 1
 
@@ -442,3 +442,13 @@ def test_table_height_horizontal_scroll(
     bar = view.horizontalScrollBar().sizeHint().height()
     assert _container_height(tab) == 32 + 40 + frame + bar
     assert isinstance(view.editor_at(0, FIRST_VARIABLE_COLUMN), QComboBox)
+
+
+def test_step_selection_defaults_to_first_step(qtbot, loaded_stub_backend):
+    tab, _editor, _schedule = _locked_tab_with_two_trials(qtbot, loaded_stub_backend)
+    assert tab.trial_step_selection(0) is None
+
+    _toggle(tab, 0).click()
+
+    assert tab.table_view.selected_row() == 0
+    assert tab.trial_step_selection(0) == 0
