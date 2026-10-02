@@ -136,6 +136,23 @@ def test_mock_backend_imported_only_by_composition_root():
     )
 
 
+def test_selection_model_imported_only_by_perturbations_tab():
+    target = "perturbation_ui.backend.selection"
+    importers: set[str] = set()
+    for file_path in _iter_python_files(PACKAGE_ROOT):
+        rel = file_path.relative_to(SRC_ROOT.parent).as_posix()
+        if rel == "src/perturbation_ui/backend/selection.py":
+            continue
+        if any(n == target or n.startswith(target + ".") for n in _resolved_import_names(file_path)):
+            importers.add(rel)
+
+    expected = {"src/perturbation_ui/widgets/tabs/perturbations_tab.py"}
+    assert importers == expected, (
+        "backend.selection (browser selection) must never feed execution; unexpected importers: "
+        f"{sorted(importers - expected)}"
+    )
+
+
 def test_backend_package_is_qt_free():
     offenders: list[str] = []
     for file_path in _iter_python_files(PACKAGE_ROOT / "backend"):

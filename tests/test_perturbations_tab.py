@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSplitter,
     QStackedLayout,
+    QWidget,
 )
 
 import perturbation_ui.widgets.tabs.setup_tab as setup_tab_module
@@ -41,7 +42,7 @@ SOURCE_PATH = (
     / "perturbations_tab.py"
 )
 
-EMPTY_BODY = "Load a valid perturbation library in the Setup tab to choose perturbations."
+EMPTY_BODY = "Load a valid perturbation library in the Setup tab to browse and preview its perturbations."
 
 
 # --- helpers -----------------------------------------------------------------
@@ -129,6 +130,26 @@ def test_empty_state_invalid_heading(qtbot, stub_backend):
 
     assert _heading(tab) == "Library Invalid"
     assert _child(tab, QLabel, "perturbationsEmptyBody").text() == EMPTY_BODY
+
+
+def test_browser_only_no_preview_note_and_no_schedule_bridge(qtbot, loaded_stub_backend):
+    tab = _make_tab(qtbot, loaded_stub_backend)
+    tab.on_library_changed("VALID")
+
+    assert tab.findChild(QWidget, "perturbationsPreviewNote") is None
+    assert not [b for b in tab.findChildren(QPushButton) if "step" in b.text().lower()]
+
+
+def test_browser_copy_never_says_choose_to_run(qtbot, stub_backend, loaded_stub_backend):
+    banned = ("choose perturbations", "will run", "will be applied")
+    empty_tab = _make_tab(qtbot, stub_backend)
+    full_tab = _make_tab(qtbot, loaded_stub_backend)
+    full_tab.on_library_changed("VALID")
+    for tab in (empty_tab, full_tab):
+        texts = [lbl.text() for lbl in tab.findChildren(QLabel)]
+        texts += [w.toolTip() for w in tab.findChildren(QWidget)]
+        for text in texts:
+            assert not any(b in text.lower() for b in banned), text
 
 
 # --- library_change ----------------------------------------------------------
