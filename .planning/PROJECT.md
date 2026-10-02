@@ -110,6 +110,7 @@ ever applied to hardware.
 | No schedule save/load files: schedules are built on the spot in the Schedule tab, per session | 2026-10-02: user choice. Persisting protocols (e.g. YAML) is out of scope | — Out of scope |
 | Schedule is invalidated, not reset, when the library changes | 2026-10-02 (proposal accepted with the scheduler plan): steps are kept and unresolved profile references are flagged with step/variable-specific issues, never silently set to None. This differs from the Perturbations tab, which resets to None (D-09) | ✓ Accepted |
 | Keep the scheduler as Phase 3.1 (no renumbering); generate its CONTEXT.md from the scheduler spec | 2026-10-02: offered renumbering to Phase 4; the user ran `/gsd:plan-phase 03.1` instead, keeping 3.1. For CONTEXT, the user chose "Use the scheduler spec" (PRD express path) over discuss-phase | ✓ 03.1-CONTEXT.md |
+| Research Phase 3.1 first and produce its UI-SPEC inline (as in Phase 3) | 2026-10-02: user chose "Research first" and "Yes, inline" for the UI design contract (the `/gsd:ui-phase` command is not installed for Claude Code) | ◆ In progress |
 
 ## Evolution
 
