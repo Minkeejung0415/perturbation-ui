@@ -23,14 +23,18 @@ from perturbation_ui.backend.schedule import (
     add_step,
     add_trial,
     delete_step,
+    delete_trial,
     duplicate_step,
+    duplicate_trial,
     move_step,
+    move_trial,
     new_step,
     schedule_step_count,
     schedule_total_duration_s,
     schedule_total_rest_s,
     set_duration,
     set_profile,
+    set_rest,
     total_duration_s,
 )
 
@@ -304,3 +308,70 @@ def test_stale_preserved_on_trial():
     assert z.steps[0].perturbations["force_x"] == "Z"
     assert dict(z.steps[0].perturbations)["old_var"] == "B"
     assert total_duration_s(t) == 3.0
+
+
+# -- D-23, D-24 trial operations: delete_trial, duplicate_trial, move_trial, set_rest
+
+
+def _three_trials() -> ExperimentSchedule:
+    odd = Trial(
+        (
+            ScheduleStep(1.0, {"force_x": "Z"}),
+            ScheduleStep(2.0, {"force_y": "A"}),
+        ),
+        5.0,
+    )
+    return ExperimentSchedule((Trial(_three().steps, 1.0), odd, Trial((), 2.0)))
+
+
+def test_delete_trial_helper():
+    s = _three_trials()
+    out = delete_trial(s, 1)
+    assert len(out.trials) == 2 and out.trials == (s.trials[0], s.trials[2])
+    assert s == _three_trials() and len(s.trials) == 3
+    with pytest.raises(IndexError):
+        delete_trial(s, 3)
+
+
+def test_duplicate_trial_helper_keeps_stale_entries():
+    s = _three_trials()
+    out = duplicate_trial(s, 1)
+    assert len(out.trials) == 4
+    assert out.trials[2] == out.trials[1] == s.trials[1]
+    assert out.trials[2].rest_s == 5.0
+    assert out.trials[2].steps[0].perturbations["force_x"] == "Z"
+    assert len(s.trials) == 3
+    with pytest.raises(IndexError):
+        duplicate_trial(s, 3)
+
+
+def test_move_trial_helper():
+    s = _three_trials()
+    out = move_trial(s, 0, 1)
+    assert out.trials == (s.trials[1], s.trials[0], s.trials[2])
+    assert s == _three_trials()
+    with pytest.raises(IndexError):
+        move_trial(s, 0, -1)
+    with pytest.raises(IndexError):
+        move_trial(s, 2, 1)
+    with pytest.raises(ValueError):
+        move_trial(s, 0, 2)
+
+
+@pytest.mark.parametrize("value", [1.505, -1.0, 0.0])
+def test_set_rest_helper_stores_exactly(value):
+    s = _three_trials()
+    out = set_rest(s, 2, value)
+    assert out.trials[2].rest_s == value
+    assert out.trials[2].steps == s.trials[2].steps
+    assert out.trials[:2] == s.trials[:2]
+    assert s == _three_trials()
+
+
+def test_set_rest_helper_stores_nan():
+    s = _three_trials()
+    out = set_rest(s, 1, math.nan)
+    assert math.isnan(out.trials[1].rest_s)
+    assert out.trials[1].steps == s.trials[1].steps
+    with pytest.raises(IndexError):
+        set_rest(s, 3, 1.0)
