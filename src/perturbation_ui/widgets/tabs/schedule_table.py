@@ -1,5 +1,10 @@
 """Schedule step table: model over the Qt-free ScheduleEditor, delegate and view.
 
+SCHED-08 (D-21, D-22): the model is a view of ONE trial of the editor's schedule,
+chosen with ``set_trial``; every editor call passes that trial index. Validation
+is whole-schedule (``issues``); the cell markers are the targeted trial's issues
+and ``trial_issues`` serves the per-trial header chips.
+
 D-04: ``ScheduleTableModel`` is a view over ``ScheduleEditor``. ``data()``
 always reads ``editor.schedule`` and ``setData()`` routes through the editor, so
 no widget ever holds a selection. D-07/D-08: columns and per-variable choices
@@ -21,6 +26,8 @@ from __future__ import annotations
 import html
 import math
 import re
+
+from collections.abc import Callable
 
 from PySide6.QtCore import (
     QAbstractTableModel,
@@ -50,6 +57,7 @@ from perturbation_ui.backend.schedule import (
     ScheduleEditor,
     ScheduleIssue,
     ScheduleLockedError,
+    ScheduleStep,
     validate_schedule,
 )
 
@@ -127,6 +135,7 @@ class ScheduleTableModel(QAbstractTableModel):
     def __init__(self, editor: ScheduleEditor, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._editor = editor
+        self._trial: int | None = None
         self._metadata: LibraryMetadata | None = None
         self._issues: tuple[ScheduleIssue, ...] = ()
         self._cell_issues: dict[tuple[int, int], tuple[ScheduleIssue, ...]] = {}
@@ -148,7 +157,23 @@ class ScheduleTableModel(QAbstractTableModel):
 
     @property
     def issues(self) -> tuple[ScheduleIssue, ...]:
+        """Whole-schedule issues (every trial)."""
         return self._issues
+
+    @property
+    def trial_index(self) -> int | None:
+        """The targeted trial; None means no trial is open (0 rows)."""
+        return self._trial
+
+    def trial_issues(self, index: int) -> tuple[ScheduleIssue, ...]:
+        return tuple(i for i in self._issues if i.trial == index + 1)
+
+    def _steps(self) -> tuple[ScheduleStep, ...]:
+        """The targeted trial's steps; () for no trial or a stale index."""
+        trials = self._editor.schedule.trials
+        if self._trial is None or not 0 <= self._trial < len(trials):
+            return ()
+        return trials[self._trial].steps
 
     def variable_for_column(self, column: int) -> str | None:
         if self._metadata is None:
@@ -178,7 +203,7 @@ class ScheduleTableModel(QAbstractTableModel):
             }
         index: dict[tuple[int, int], list[ScheduleIssue]] = {}
         for issue in self._issues:
-            if issue.step is None:
+            if issue.step is None or self._trial is None or issue.trial != self._trial + 1:
                 continue
             row = issue.step - 1
             index.setdefault((row, STEP_COLUMN), []).append(issue)
@@ -196,7 +221,7 @@ class ScheduleTableModel(QAbstractTableModel):
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: N802
         if parent.isValid():
             return 0
-        return len(self._editor.schedule.steps)
+        return len(self._steps())
 
     def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: N802
         if parent.isValid():
@@ -231,7 +256,7 @@ class ScheduleTableModel(QAbstractTableModel):
         info = self._variable_info(column)
         if info is None:
             return "missing", None
-        perturbations = self._editor.schedule.steps[row].perturbations
+        perturbations = self._steps()[row].perturbations
         if info.name not in perturbations:
             return "missing", None
         value = perturbations[info.name]
@@ -245,7 +270,7 @@ class ScheduleTableModel(QAbstractTableModel):
         if not index.isValid() or index.row() >= self.rowCount():
             return None
         row, column = index.row(), index.column()
-        step = self._editor.schedule.steps[row]
+        step = self._steps()[row]
         if role == ISSUES_ROLE:
             return self._issues_at(row, column)
         if role == LOCKED_ROLE:
@@ -327,7 +352,7 @@ class ScheduleTableModel(QAbstractTableModel):
                 self.dataChanged.emit(index, index)
                 return False
             try:
-                self._editor.set_duration(row, parsed)
+                self._editor.set_duration(self._trial, row, parsed)
             except ScheduleLockedError:
                 return False
         else:
@@ -338,7 +363,7 @@ class ScheduleTableModel(QAbstractTableModel):
             if value is not None and value not in info.profiles:
                 return False
             try:
-                self._editor.set_profile(row, variable, value)
+                self._editor.set_profile(self._trial, row, variable, value)
             except ScheduleLockedError:
                 return False
         self._refresh_cells()
@@ -361,41 +386,76 @@ class ScheduleTableModel(QAbstractTableModel):
 
     # -- structural operations ----------------------------------------------
 
-    def _structural(self, call):
-        """Run an editor call; only on success reset the model and revalidate."""
+    def _structural(self, call, retarget: Callable[[object], int | None] | None = None):
+        """Run an editor call; only on success reset the model and revalidate.
+
+        The optional ``retarget`` picks the new trial index from the call's
+        result. It is applied between begin/endResetModel and before
+        revalidation so views and ``modelReset`` slots already see the new
+        target and its rows.
+        """
         result = call()
         self.beginResetModel()
+        if retarget is not None:
+            self._trial = retarget(result)
         self.revalidate()
         self.endResetModel()
         self.changed.emit()
         return result
 
+    def set_trial(self, index: int | None) -> None:
+        """Target one trial (or none). Viewing is not editing: no ``changed``."""
+        if index is not None and not 0 <= index < len(self._editor.schedule.trials):
+            raise IndexError(f"trial index {index} is out of range")
+        self.beginResetModel()
+        self._trial = index
+        self.revalidate()
+        self.endResetModel()
+
+    def add_trial(self) -> int | None:
+        """Append an empty trial and target it; returns the targeted index."""
+        if self._metadata is None:
+            raise ValueError("a valid library is required to add a trial")
+        try:
+            return self._structural(self._editor.add_trial, retarget=lambda new: new)
+        except ScheduleLockedError:
+            return self._trial
+
+    def _require_trial(self) -> int:
+        if self._trial is None:
+            raise ValueError("no trial is open")
+        return self._trial
+
     def add_step(self) -> int:
         if self._metadata is None:
             raise ValueError("a valid library is required to add a step")
+        trial = self._require_trial()
         metadata = self._metadata
         try:
-            return self._structural(lambda: self._editor.add_step(metadata))
+            return self._structural(lambda: self._editor.add_step(trial, metadata))
         except ScheduleLockedError:
             return max(self.rowCount() - 1, 0)
 
     def delete_step(self, row: int) -> int | None:
+        trial = self._require_trial()
         try:
-            self._structural(lambda: self._editor.delete_step(row))
+            self._structural(lambda: self._editor.delete_step(trial, row))
         except ScheduleLockedError:
             return row
         remaining = self.rowCount()
         return min(row, remaining - 1) if remaining else None
 
     def duplicate_step(self, row: int) -> int:
+        trial = self._require_trial()
         try:
-            return self._structural(lambda: self._editor.duplicate_step(row))
+            return self._structural(lambda: self._editor.duplicate_step(trial, row))
         except ScheduleLockedError:
             return row
 
     def move_step(self, row: int, delta: int) -> int:
+        trial = self._require_trial()
         try:
-            return self._structural(lambda: self._editor.move_step(row, delta))
+            return self._structural(lambda: self._editor.move_step(trial, row, delta))
         except ScheduleLockedError:
             return row
 
