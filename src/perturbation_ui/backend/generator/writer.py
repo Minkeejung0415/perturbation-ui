@@ -15,6 +15,7 @@ from pathlib import Path
 import yaml
 
 from perturbation_ui.backend.generator.draft import DraftLibrary, save_problems
+from perturbation_ui.backend.generator.provenance import SIDECAR_NAME, build_sidecar
 from perturbation_ui.backend.library import limits
 from perturbation_ui.backend.library.loader import load_library_zip
 
@@ -84,12 +85,20 @@ def build_library_members(draft: DraftLibrary) -> list[tuple[str, bytes]]:
         for row in zip(*columns, strict=True):
             lines.append(",".join(repr(cell) for cell in row))
         members.append((v.file, ("\n".join(lines) + "\n").encode("utf-8")))
+    sidecar = build_sidecar(draft)
+    if sidecar is not None:
+        members.append((SIDECAR_NAME, sidecar))
 
     errors: list[str] = []
     if len(manifest) > limits.MAX_MANIFEST_BYTES:
         errors.append(
             f"{limits.MANIFEST_FILENAME}: {_mb(len(manifest))} exceeds the "
             f"{_mib(limits.MAX_MANIFEST_BYTES)} limit for the manifest"
+        )
+    if sidecar is not None and len(sidecar) > limits.MAX_MANIFEST_BYTES:
+        errors.append(
+            f"{SIDECAR_NAME}: {_mb(len(sidecar))} exceeds the "
+            f"{_mib(limits.MAX_MANIFEST_BYTES)} limit for generator metadata"
         )
     for name, data in members[1:]:
         if len(data) > limits.MAX_ENTRY_UNCOMPRESSED_BYTES:
