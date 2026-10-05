@@ -22,7 +22,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 | 2 | Setup Tab — Library Loading & Validation | 7/7 | Complete   | 2026-10-01 |
 | 3 | Perturbation Selection, Extraction & Preview | 7/7 | Complete   | 2026-10-02 |
 | 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 13/14 | In Progress|  |
-| 3.2 | Signal Generator — quick generated perturbations (INSERTED) | Generate Sine/SVS/MVS/Square/syncMS waveforms into a new library ZIP and load it | GEN-01..07 | 5 |
+| 3.2 | Signal Generator — quick generated perturbations (INSERTED) | 3/11 | In Progress|  |
 | 4 | Schedule Compilation → Prepared Execution Plan | Compile a valid schedule into an immutable execution plan | PERT-06 | 3 |
 | 5 | Experiment State Machine, Schedule Executor & Safety Gating | Run the compiled schedule through one mock Schedule Executor across IDLE→READY→ARMED→RUNNING→COMPLETE (+ ABORTED/ERROR), with safety gates | STATE-01..06, SCHED-07 | 5 |
 
@@ -215,12 +215,12 @@ Plans:
 4. Each generated waveform is previewed and becomes the variable's next free profile letter. Profiles are immutable and can only be deleted, by explicit researcher action.
 5. Save & Load writes, via a save-as dialog, a library ZIP in the exact Phase 2 format. It loads through `BackendInterface.load_library` (with the Replace confirmation if a library is loaded) and comes back VALID with matching waveforms. The Perturbations and Schedule tabs react through `library_changed` exactly as for any library.
 
-**Plans:** 11 plans
+**Plans:** 3/11 plans executed
 
 Plans:
-- [ ] 03.2-01-PLAN.md — Sine generation core: strict validation, peak/RMS scaling, limit rejection; SciPy dependency (wave 1)
-- [ ] 03.2-02-PLAN.md — Draft library model (auto letters, delete-only) and atomic writer self-validated by the real loader (wave 1)
-- [ ] 03.2-03-PLAN.md — SetupTab load_path / load_path_replacing with the generated-library Replace confirmation (wave 1)
+- [x] 03.2-01-PLAN.md — Sine generation core: strict validation, peak/RMS scaling, limit rejection; SciPy dependency (wave 1)
+- [x] 03.2-02-PLAN.md — Draft library model (auto letters, delete-only) and atomic writer self-validated by the real loader (wave 1)
+- [x] 03.2-03-PLAN.md — SetupTab load_path / load_path_replacing with the generated-library Replace confirmation (wave 1)
 - [ ] 03.2-04-PLAN.md — Generator tab walking slice: variables, Sine, preview, Save & Load through Setup; seven-tab order (wave 2)
 - [ ] 03.2-05-PLAN.md — SVS (SOS zero-phase, best-of-N) and Square backend; generator architecture guards (wave 2)
 - [ ] 03.2-06-PLAN.md — MVS (on-bin, minimum crest factor) and syncMS backend (wave 3)
