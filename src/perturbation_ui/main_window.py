@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QFrame, QMainWindow, QTabWidget, QVBoxLayout, QWid
 
 from perturbation_ui.backend.interface import BackendInterface
 from perturbation_ui.widgets.status_banner import StatusBanner
+from perturbation_ui.widgets.tabs.generator_tab import GeneratorTab
 from perturbation_ui.widgets.tabs.live_monitor_tab import LiveMonitorTab
 from perturbation_ui.widgets.tabs.perturbations_tab import PerturbationsTab
 from perturbation_ui.widgets.tabs.results_tab import ResultsTab
@@ -20,6 +21,7 @@ from perturbation_ui.widgets.tabs.setup_tab import SetupTab
 # Module-level ordered tab registry. Setup is active by default (D-07).
 TAB_SPECS: list[tuple[type[QWidget], str]] = [
     (SetupTab, "Setup"),
+    (GeneratorTab, "Generator"),
     (PerturbationsTab, "Perturbations"),
     (ScheduleTab, "Schedule"),
     (LiveMonitorTab, "Live Monitor"),
@@ -67,7 +69,8 @@ class MainWindow(QMainWindow):
     def _build_tabs(self) -> None:
         """Populate `self.tabs` from the module-level `TAB_SPECS` registry.
 
-        Setup, Perturbations and Schedule take the backend. Setup's
+        Setup, Perturbations and Schedule take the backend; the Generator tab
+        takes none (it never touches the loaded library, D-01). Setup's
         `library_changed` drives both: the Perturbations tab resets its
         selections on every library change (D-09) and shows the empty state
         for a non-VALID library (D-11), while the Schedule tab re-validates its
