@@ -6,30 +6,44 @@ Decisions covered: D-01, D-04, D-05, D-06, D-07, D-08, D-21, D-22, D-23, D-27.
 from __future__ import annotations
 
 import pathlib
+import zipfile
 
 import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
+    QFileDialog,
     QLabel,
     QLineEdit,
     QListWidget,
+    QMessageBox,
     QPushButton,
     QTableWidget,
     QWidget,
 )
 
+import perturbation_ui.widgets.tabs.generator_tab as generator_tab_module
+import perturbation_ui.widgets.tabs.setup_tab as setup_tab_module
 from perturbation_ui.backend.generator.draft import (
     add_profile,
     add_variable,
     new_draft,
     set_timing,
 )
+from perturbation_ui.backend.generator.writer import LibraryWriteError
+from perturbation_ui.backend.mock_backend import MockBackend
+from perturbation_ui.main_window import MainWindow
 from perturbation_ui.widgets.tabs.detail_panel import DetailPanel
 from perturbation_ui.widgets.tabs.generator_form import SignalForm
+from perturbation_ui.widgets.tabs.perturbations_tab import PerturbationsTab
+from perturbation_ui.widgets.tabs.setup_tab import STATUS_VALID, SetupTab
 from perturbation_ui.widgets.tabs.generator_tab import (
+    LOAD_OUTCOME_DECLINED,
+    LOAD_OUTCOME_FAILED,
+    LOAD_OUTCOME_LOADED,
     GeneratorIssuePanel,
     GeneratorTab,
+    build_overwrite_confirmation,
     format_duration_setting,
     format_rate_setting,
 )
@@ -330,3 +344,226 @@ def test_generator_sources_avoid_forbidden_names():
         lowered = code.lower()
         for word in forbidden:
             assert word.lower() not in lowered, f"{name} mentions {word}"
+
+
+# --- Save & Load -------------------------------------------------------------
+
+SAMPLE_DIR = pathlib.Path(__file__).resolve().parent.parent / "examples" / "sample_library"
+DIALOG_FILTER = "Perturbation library (*.zip)"
+
+
+def _patch_save_dialog(monkeypatch, result):
+    calls: list[tuple] = []
+
+    def fake(*args, **kwargs):
+        calls.append(args)
+        return result
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", fake)
+    return calls
+
+
+def _click_save(tab):
+    _child(tab, QPushButton, "saveLoadButton").click()
+
+
+def _recorder(tab):
+    saved: list[str] = []
+    tab.library_saved.connect(saved.append)
+    return saved
+
+
+def _zip_sample(dest: pathlib.Path) -> pathlib.Path:
+    with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for path in sorted(p for p in SAMPLE_DIR.iterdir() if p.is_file()):
+            zf.write(path, arcname=path.name)
+    return dest
+
+
+def _window(qtbot):
+    window = MainWindow(MockBackend())
+    qtbot.addWidget(window)
+    window.resize(1280, 800)
+    return window, window.findChild(GeneratorTab), window.findChild(SetupTab)
+
+
+def _build_force_x(tab):
+    _add_variable(tab, "force_x", "N", "-20", "20")
+    _set_sine(tab, "2", "5")
+    _generate(tab)
+
+
+def _load_sample(monkeypatch, setup, tmp_path):
+    sample = _zip_sample(tmp_path / "sample_library.zip")
+    monkeypatch.setattr(
+        QFileDialog, "getOpenFileName", lambda *a, **k: (str(sample), DIALOG_FILTER)
+    )
+    _child(setup, QPushButton, "openLibraryButton").click()
+    _child(setup, QPushButton, "loadValidateButton").click()
+    assert setup.status == STATUS_VALID
+
+
+def test_save_on_empty_draft_lists_problem_and_opens_no_dialog(qtbot, monkeypatch):
+    tab = _tab(qtbot)
+    calls = _patch_save_dialog(monkeypatch, ("", ""))
+    _click_save(tab)
+    assert _child(tab, QLabel, "generatorIssueHeading").text() == "Library Not Saved"
+    assert "✕ Library: add at least one variable" in _issue_lines(tab)
+    assert _child(tab, QLabel, "generatorIssueNext").text() == (
+        "Fix the listed problems and click Save & Load again."
+    )
+    assert calls == []
+
+
+def test_save_lists_variable_without_profile(qtbot, monkeypatch):
+    tab = _tab(qtbot)
+    calls = _patch_save_dialog(monkeypatch, ("", ""))
+    _build_force_x(tab)
+    _add_variable(tab, "force_y", "N")
+    _click_save(tab)
+    assert "✕ force_y: generate at least one profile" in _issue_lines(tab)
+    assert calls == []
+
+
+def test_cancelled_dialog_writes_nothing_and_keeps_status(qtbot, monkeypatch):
+    tab = _tab(qtbot)
+    _build_force_x(tab)
+    before = _child(tab, QLabel, "generatorStatusLabel").text()
+    saved = _recorder(tab)
+    calls = _patch_save_dialog(monkeypatch, ("", ""))
+    _click_save(tab)
+    assert len(calls) == 1
+    assert saved == []
+    assert _child(tab, QLabel, "generatorStatusLabel").text() == before
+
+
+def test_end_to_end_save_and_load_without_library(qtbot, monkeypatch, tmp_path):
+    window, tab, setup = _window(qtbot)
+    emitted: list[str] = []
+    setup.library_changed.connect(emitted.append)
+    window.tabs.setCurrentWidget(tab)
+    _build_force_x(tab)
+    chosen = tmp_path / "generated_library"
+    _patch_save_dialog(monkeypatch, (str(chosen), DIALOG_FILTER))
+    _click_save(tab)
+    final = tmp_path / "generated_library.zip"
+    assert final.exists()
+    assert setup.status == STATUS_VALID
+    assert emitted == [STATUS_VALID]
+    assert _child(tab, QLabel, "generatorStatusLabel").text() == f"Saved to {final} and loaded"
+    assert _child(tab, QLabel, "generatorSourceLabel").text() == "Saved as generated_library.zip"
+    row = window.findChild(PerturbationsTab).row("force_x")
+    assert [row.combo.itemData(i) for i in range(row.combo.count())] == [None, "A"]
+    assert window.tabs.currentWidget() is tab
+
+
+def test_declined_replace_keeps_old_library(qtbot, monkeypatch, tmp_path):
+    window, tab, setup = _window(qtbot)
+    _load_sample(monkeypatch, setup, tmp_path)
+    _build_force_x(tab)
+    final = tmp_path / "mine.zip"
+    _patch_save_dialog(monkeypatch, (str(final), DIALOG_FILTER))
+    monkeypatch.setattr(setup_tab_module, "confirm_replace_generated", lambda *_: False)
+    _click_save(tab)
+    assert final.exists()
+    status = _child(tab, QLabel, "generatorStatusLabel").text()
+    assert status == f"Saved to {final} (not loaded)"
+    assert status.endswith("(not loaded)")
+    assert setup.status == STATUS_VALID
+    assert window.findChild(PerturbationsTab).row("force_x") is not None
+    names = [row.variable_name() for row in window.findChild(PerturbationsTab).rows()]
+    assert names != ["force_x"]  # the sample library is still the loaded one
+
+
+def test_accepted_replace_loads_new_library(qtbot, monkeypatch, tmp_path):
+    window, tab, setup = _window(qtbot)
+    _load_sample(monkeypatch, setup, tmp_path)
+    _build_force_x(tab)
+    final = tmp_path / "mine.zip"
+    _patch_save_dialog(monkeypatch, (str(final), DIALOG_FILTER))
+    monkeypatch.setattr(setup_tab_module, "confirm_replace_generated", lambda *_: True)
+    _click_save(tab)
+    assert _child(tab, QLabel, "generatorStatusLabel").text() == f"Saved to {final} and loaded"
+    names = [row.variable_name() for row in window.findChild(PerturbationsTab).rows()]
+    assert names == ["force_x"]
+
+
+def test_appended_suffix_onto_existing_file_asks_to_overwrite(qtbot, monkeypatch, tmp_path):
+    tab = _tab(qtbot)
+    _build_force_x(tab)
+    existing = tmp_path / "taken.zip"
+    existing.write_bytes(b"keep me")
+    _patch_save_dialog(monkeypatch, (str(tmp_path / "taken"), DIALOG_FILTER))
+    asked: list[str] = []
+
+    def decline(_parent, name):
+        asked.append(name)
+        return False
+
+    monkeypatch.setattr(generator_tab_module, "confirm_overwrite", decline)
+    saved = _recorder(tab)
+    _click_save(tab)
+    assert asked == ["taken.zip"]
+    assert existing.read_bytes() == b"keep me"
+    assert saved == []
+
+
+def test_overwrite_confirmation_copy_and_safe_default(qtbot):
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    box, affirm, dismiss = build_overwrite_confirmation(parent, "taken.zip")
+    assert box.windowTitle() == "Overwrite file?"
+    assert box.text() == "taken.zip already exists. Overwrite it?"
+    assert affirm.text() == "Overwrite"
+    assert dismiss.text() == "Cancel"
+    assert box.defaultButton() is dismiss
+    assert box.escapeButton() is dismiss
+    assert box.textFormat() == Qt.TextFormat.PlainText
+    assert box.icon() == QMessageBox.Icon.Question
+
+
+def test_write_error_is_listed_and_not_emitted(qtbot, monkeypatch, tmp_path):
+    tab = _tab(qtbot)
+    _build_force_x(tab)
+    line = (
+        "X: could not be written (file is in use). "
+        "Close any program using the file and try again."
+    )
+
+    def boom(draft, path):
+        raise LibraryWriteError([line])
+
+    monkeypatch.setattr(generator_tab_module, "write_library_zip", boom)
+    _patch_save_dialog(monkeypatch, (str(tmp_path / "x.zip"), DIALOG_FILTER))
+    saved = _recorder(tab)
+    _click_save(tab)
+    assert _child(tab, QLabel, "generatorIssueHeading").text() == "Library Not Saved"
+    assert "✕ " + line in _issue_lines(tab)
+    assert saved == []
+
+
+def test_second_save_suggests_previous_path(qtbot, monkeypatch, tmp_path):
+    tab = _tab(qtbot)
+    assert tab._suggested_save_path().endswith("generated_library.zip")
+    _build_force_x(tab)
+    calls = _patch_save_dialog(monkeypatch, (str(tmp_path / "one.zip"), DIALOG_FILTER))
+    _click_save(tab)
+    _click_save(tab)
+    assert calls[0][2].endswith("generated_library.zip")
+    assert calls[1][2] == str(tmp_path / "one.zip")
+
+
+def test_show_load_outcome_texts(qtbot):
+    tab = _tab(qtbot)
+    status = _child(tab, QLabel, "generatorStatusLabel")
+    tab.show_load_outcome("p.zip", LOAD_OUTCOME_LOADED)
+    assert status.text() == "Saved to p.zip and loaded"
+    tab.show_load_outcome("p.zip", LOAD_OUTCOME_DECLINED)
+    assert status.text() == "Saved to p.zip (not loaded)"
+    tab.show_load_outcome("p.zip", LOAD_OUTCOME_FAILED)
+    assert status.text() == "Saved to p.zip, but loading failed. See the Setup tab."
+
+
+def test_source_has_no_forced_overwrite_option():
+    text = (SRC_TABS / "generator_tab.py").read_text(encoding="utf-8")
+    assert "DontConfirmOverwrite" not in text
