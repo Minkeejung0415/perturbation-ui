@@ -15,18 +15,23 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any, ClassVar
 
 import numpy as np
+from scipy import signal as sps
 
 from perturbation_ui.backend.generator import validation
 from perturbation_ui.backend.generator.validation import GeneratorIssue, format_number
 from perturbation_ui.backend.preview import SEPARATOR
 
 AMPLITUDE_MODES = ("peak", "rms")
-SIGNAL_KINDS: dict[str, str] = {"sine": "Sine"}
+SIGNAL_KINDS: dict[str, str] = {"sine": "Sine", "svs": "SVS", "square": "Square"}
+
+# Candidate-search working set per batch: 4e6 float64 elements is about 32 MB per
+# array (T-03.2-15). Seeded results never depend on this value.
+_CHUNK_ELEMENTS = 4_000_000
 
 
 @dataclass(frozen=True)
@@ -35,6 +40,35 @@ class SineSpec:
     amplitude: float
     amplitude_mode: str = "peak"
     kind: ClassVar[str] = "sine"
+
+
+@dataclass(frozen=True)
+class SvsSpec:
+    f_low_hz: float
+    f_high_hz: float
+    order: int
+    amplitude: float
+    amplitude_mode: str = "peak"
+    seed: int | None = None
+    candidates: int = 100
+    kind: ClassVar[str] = "svs"
+
+
+@dataclass(frozen=True)
+class SquareSpec:
+    amplitude: float
+    frequency_hz: float
+    duty_percent: float
+    offset: float = 0.0
+    kind: ClassVar[str] = "square"
+
+
+class _SynthesisError(ValueError):
+    """A synthesizer produced an unusable waveform; carries the issue to report."""
+
+    def __init__(self, issue: GeneratorIssue) -> None:
+        super().__init__(issue.format_line())
+        self.issue = issue
 
 
 @dataclass(frozen=True)
@@ -120,13 +154,252 @@ def _params_sine(spec: SineSpec) -> dict[str, object]:
     return {"frequency_hz": float(spec.frequency_hz)}
 
 
+# --- SVS (D-15, D-19, D-25) -----------------------------------------------------
+
+
+def resolve_seed(seed: int | None) -> int:
+    """The given seed, or a fresh non-negative one drawn from OS entropy (D-19)."""
+    if seed is not None:
+        return int(seed)
+    return int(np.random.SeedSequence().entropy)
+
+
+def best_of(
+    n_candidates: int,
+    n_samples: int,
+    make_batch: Callable[[int], np.ndarray],
+    score: Callable[[np.ndarray], np.ndarray],
+    prefer_max: bool,
+) -> np.ndarray:
+    """Chunked best-of-N search; the first index wins ties (MATLAB max/min).
+
+    ``make_batch(m)`` returns the next ``m`` candidates as an ``(m, n_samples)``
+    array drawn in candidate-major order, so the winner never depends on the
+    chunk size. Only the running best row is kept.
+    """
+    best_row: np.ndarray | None = None
+    best_score = 0.0
+    remaining = n_candidates
+    step = max(1, _CHUNK_ELEMENTS // max(1, n_samples))
+    while remaining > 0:
+        count = min(remaining, step)
+        batch = make_batch(count)
+        scores = np.asarray(score(batch), dtype=np.float64)
+        index = int(np.argmax(scores) if prefer_max else np.argmin(scores))
+        value = float(scores[index])
+        better = best_row is None or (value > best_score if prefer_max else value < best_score)
+        if better:
+            best_row = np.array(batch[index], dtype=np.float64)
+            best_score = value
+        remaining -= count
+    if best_row is None:
+        raise ValueError("at least one candidate is required")
+    return best_row
+
+
+def _build_svs(
+    texts: Mapping[str, str], mode: str
+) -> tuple[SvsSpec | None, list[GeneratorIssue]]:
+    issues: list[GeneratorIssue] = []
+    low_text = texts.get("f_low", "")
+    if low_text.strip():
+        f_low, found = validation.parse_number(low_text, "Low cutoff", "f_low")
+        issues.extend(found)
+    else:
+        f_low = 0.0
+    f_high, found = validation.parse_number(texts.get("f_high", ""), "High cutoff", "f_high")
+    issues.extend(found)
+    order, found = validation.parse_whole(texts.get("order", ""), "Filter order", "order", 1)
+    issues.extend(found)
+    amplitude, found = validation.parse_number(texts.get("amplitude", ""), "Amplitude", "amplitude")
+    issues.extend(found)
+    if amplitude is not None:
+        issues.extend(validation.check_amplitude(amplitude))
+    seed, found = validation.parse_seed(texts.get("seed", ""))
+    issues.extend(found)
+    candidates, found = validation.parse_whole(
+        texts.get("candidates", ""), "Candidates", "candidates", 1
+    )
+    issues.extend(found)
+    if f_high is not None:
+        issues.extend(validation.check_frequency(f_high, "High cutoff", "f_high", None))
+        if f_low is not None and f_low > 0 and f_high > 0 and f_low >= f_high:
+            issues.extend(validation.validate_svs(f_low, f_high, 1, 1, None, None))
+    if f_low is not None and not math.isfinite(f_low):
+        issues.append(GeneratorIssue("Low cutoff", "must be a finite number", "f_low"))
+    if issues or None in (f_low, f_high, order, amplitude, candidates):
+        return None, issues
+    return SvsSpec(
+        float(f_low), float(f_high), int(order), float(amplitude), mode, seed, int(candidates)
+    ), []
+
+
+def _validate_svs(spec: SvsSpec, sample_rate_hz: float) -> list[GeneratorIssue]:
+    issues = validation.validate_svs(
+        spec.f_low_hz, spec.f_high_hz, spec.order, spec.candidates, sample_rate_hz, None
+    )
+    issues.extend(validation.check_amplitude(spec.amplitude))
+    if spec.seed is not None and (isinstance(spec.seed, bool) or spec.seed < 0):
+        issues.append(GeneratorIssue("Seed", "must be a whole number of 0 or more", "seed"))
+    return issues
+
+
+def _validate_svs_samples(
+    spec: SvsSpec, sample_rate_hz: float, n_samples: int
+) -> list[GeneratorIssue]:
+    return [
+        issue
+        for issue in validation.validate_svs(
+            spec.f_low_hz, spec.f_high_hz, spec.order, spec.candidates, None, n_samples
+        )
+        if issue.subject == "SVS"
+    ]
+
+
+def _synthesize_svs(spec: SvsSpec, t: np.ndarray, sample_rate_hz: float) -> np.ndarray:
+    n = int(t.shape[0])
+    nyquist = sample_rate_hz / 2.0
+    if spec.f_low_hz > 0:
+        sos = sps.butter(
+            spec.order,
+            [spec.f_low_hz / nyquist, spec.f_high_hz / nyquist],
+            btype="bandpass",
+            output="sos",
+        )
+        padlen = 3 * 2 * spec.order
+    else:
+        sos = sps.butter(spec.order, spec.f_high_hz / nyquist, btype="low", output="sos")
+        padlen = 3 * spec.order
+    rng = np.random.default_rng(resolve_seed(spec.seed))
+
+    def make_batch(count: int) -> np.ndarray:
+        noise = np.clip(rng.random((count, n)) - 0.5, -0.1, 0.1)
+        y = sps.sosfiltfilt(sos, noise, axis=-1, padlen=padlen)
+        peaks = np.max(np.abs(y), axis=1, keepdims=True)
+        if not bool(np.all(np.isfinite(peaks))) or bool(np.any(peaks == 0.0)):
+            message = "filter output is degenerate; change the cutoffs or order"
+            raise _SynthesisError(GeneratorIssue("SVS", message))
+        return y / peaks
+
+    def rms(batch: np.ndarray) -> np.ndarray:
+        return np.sqrt(np.mean(batch * batch, axis=1))
+
+    return best_of(spec.candidates, n, make_batch, rms, True)
+
+
+def _describe_svs(spec: SvsSpec, unit: str) -> str:
+    low = format_number(spec.f_low_hz) if spec.f_low_hz > 0 else "0"
+    return f"SVS {low}\u2013{format_number(spec.f_high_hz)} Hz" + _amplitude_text(spec, unit)
+
+
+def _params_svs(spec: SvsSpec) -> dict[str, object]:
+    return {
+        "f_low_hz": float(spec.f_low_hz),
+        "f_high_hz": float(spec.f_high_hz),
+        "order": int(spec.order),
+        "candidates": int(spec.candidates),
+    }
+
+
+# --- Square (D-17, D-29) --------------------------------------------------------
+
+
+def _build_square(
+    texts: Mapping[str, str], mode: str
+) -> tuple[SquareSpec | None, list[GeneratorIssue]]:
+    amplitude, issues = validation.parse_number(
+        texts.get("amplitude", ""), "Amplitude", "amplitude"
+    )
+    if amplitude is not None:
+        issues.extend(validation.check_amplitude(amplitude))
+    frequency, found = validation.parse_number(texts.get("frequency", ""), "Frequency", "frequency")
+    issues.extend(found)
+    duty, found = validation.parse_number(texts.get("duty", ""), "Duty cycle", "duty")
+    issues.extend(found)
+    offset_text = texts.get("offset", "")
+    if offset_text.strip():
+        offset, found = validation.parse_number(offset_text, "Offset", "offset")
+        issues.extend(found)
+    else:
+        offset = 0.0
+    if frequency is not None and duty is not None and offset is not None:
+        issues.extend(validation.validate_square(frequency, duty, offset, None))
+    if issues or None in (amplitude, frequency, duty, offset):
+        return None, issues
+    return SquareSpec(float(amplitude), float(frequency), float(duty), float(offset)), []
+
+
+def _validate_square(spec: SquareSpec, sample_rate_hz: float) -> list[GeneratorIssue]:
+    issues = validation.validate_square(
+        spec.frequency_hz, spec.duty_percent, spec.offset, sample_rate_hz
+    )
+    issues.extend(validation.check_amplitude(spec.amplitude))
+    return issues
+
+
+def _synthesize_square(spec: SquareSpec, t: np.ndarray) -> np.ndarray:
+    phase = np.mod(np.round(spec.frequency_hz * t, 9), 1.0)
+    return np.where(phase < spec.duty_percent / 100.0, 1.0, -1.0)
+
+
+def _finalize_square(spec: SquareSpec, unit_wave: np.ndarray) -> np.ndarray:
+    return spec.amplitude * unit_wave + spec.offset
+
+
+def _describe_square(spec: SquareSpec, unit: str) -> str:
+    suffix = f" {unit}" if unit else ""
+    text = (
+        f"Square {format_number(spec.frequency_hz)} Hz {format_number(spec.duty_percent)}%"
+        f"{SEPARATOR}amp {format_number(spec.amplitude)}{suffix}"
+    )
+    if spec.offset != 0:
+        text += f"{SEPARATOR}offset {format_number(spec.offset)}{suffix}"
+    return text
+
+
+def _params_square(spec: SquareSpec) -> dict[str, object]:
+    return {
+        "frequency_hz": float(spec.frequency_hz),
+        "duty_percent": float(spec.duty_percent),
+        "offset": float(spec.offset),
+    }
+
+
 _BUILDERS: dict[str, Callable[[Mapping[str, str], str], tuple[Any, list[GeneratorIssue]]]] = {
     "sine": _build_sine,
+    "svs": _build_svs,
+    "square": _build_square,
 }
-_VALIDATORS: dict[str, Callable[[Any, float], list[GeneratorIssue]]] = {"sine": _validate_sine}
-_SYNTHESIZERS: dict[str, Callable[[Any, np.ndarray], np.ndarray]] = {"sine": _synthesize_sine}
-_DESCRIBERS: dict[str, Callable[[Any, str], str]] = {"sine": _describe_sine}
-_PARAMS: dict[str, Callable[[Any], dict[str, object]]] = {"sine": _params_sine}
+_VALIDATORS: dict[str, Callable[[Any, float], list[GeneratorIssue]]] = {
+    "sine": _validate_sine,
+    "svs": _validate_svs,
+    "square": _validate_square,
+}
+_SYNTHESIZERS: dict[str, Callable[[Any, np.ndarray], np.ndarray]] = {
+    "sine": _synthesize_sine,
+    "square": _synthesize_square,
+}
+_DESCRIBERS: dict[str, Callable[[Any, str], str]] = {
+    "sine": _describe_sine,
+    "svs": _describe_svs,
+    "square": _describe_square,
+}
+_PARAMS: dict[str, Callable[[Any], dict[str, object]]] = {
+    "sine": _params_sine,
+    "svs": _params_svs,
+    "square": _params_square,
+}
+# Kinds whose rules also need the whole-sample count, whose synthesizer needs the
+# exact sample rate, or that replace peak/RMS scaling with their own final step.
+_COUNT_VALIDATORS: dict[str, Callable[[Any, float, int], list[GeneratorIssue]]] = {
+    "svs": _validate_svs_samples,
+}
+_FS_SYNTHESIZERS: dict[str, Callable[[Any, np.ndarray, float], np.ndarray]] = {
+    "svs": _synthesize_svs,
+}
+_FINALIZERS: dict[str, Callable[[Any, np.ndarray], np.ndarray]] = {
+    "square": _finalize_square,
+}
 
 
 # --- public API ---------------------------------------------------------------
@@ -144,7 +417,13 @@ def build_spec(
 
 
 def validate_spec(spec: Any, sample_rate_hz: float, duration_s: float) -> list[GeneratorIssue]:
-    return _VALIDATORS[spec.kind](spec, sample_rate_hz)
+    issues = _VALIDATORS[spec.kind](spec, sample_rate_hz)
+    counter = _COUNT_VALIDATORS.get(spec.kind)
+    if counter is not None:
+        count = validation.sample_count(sample_rate_hz, duration_s)
+        if count is not None:
+            issues.extend(counter(spec, sample_rate_hz, count))
+    return issues
 
 
 def describe(spec: Any, unit: str) -> str:
@@ -155,13 +434,13 @@ def format_profile_tooltip(provenance: Mapping[str, object]) -> str:
     kind = str(provenance.get("type", ""))
     text = SIGNAL_KINDS.get(kind, kind)
     params = provenance.get("params")
-    if isinstance(params, Mapping) and "order" in params:
-        text += f"{SEPARATOR}order {params['order']}"
     seed = provenance.get("seed")
     if seed is not None:
         text += f"{SEPARATOR}seed {seed}"
-        if isinstance(params, Mapping) and "candidates" in params:
-            text += f"{SEPARATOR}candidates {params['candidates']}"
+    if isinstance(params, Mapping) and "candidates" in params:
+        text += f"{SEPARATOR}candidates {params['candidates']}"
+    if isinstance(params, Mapping) and "order" in params:
+        text += f"{SEPARATOR}order {params['order']}"
     return text
 
 
@@ -182,10 +461,22 @@ def generate(
     count = validation.sample_count(sample_rate_hz, duration_s)
     if count is None:  # unreachable after validate_library_settings; never guess
         return None, [GeneratorIssue("Library", "sample count is not a whole number", "duration")]
+    if hasattr(spec, "seed") and spec.seed is None:  # blank seed: draw once, record it (D-19)
+        spec = replace(spec, seed=resolve_seed(None))
     t = generation_time_axis(count, sample_rate_hz)
-    raw = _SYNTHESIZERS[spec.kind](spec, t)
     try:
-        values = scale_amplitude(raw, spec.amplitude_mode, spec.amplitude)
+        if spec.kind in _FS_SYNTHESIZERS:
+            raw = _FS_SYNTHESIZERS[spec.kind](spec, t, sample_rate_hz)
+        else:
+            raw = _SYNTHESIZERS[spec.kind](spec, t)
+    except _SynthesisError as error:
+        return None, [error.issue]
+    mode = str(getattr(spec, "amplitude_mode", "peak"))
+    try:
+        if spec.kind in _FINALIZERS:
+            values = _FINALIZERS[spec.kind](spec, raw)
+        else:
+            values = scale_amplitude(raw, mode, spec.amplitude)
     except ValueError:
         label = SIGNAL_KINDS.get(spec.kind, spec.kind)
         message = "generated signal is all zeros and cannot be scaled"
@@ -198,9 +489,9 @@ def generate(
     provenance = MappingProxyType(
         {
             "type": spec.kind,
-            "amplitude_mode": str(spec.amplitude_mode),
+            "amplitude_mode": mode,
             "amplitude": float(spec.amplitude),
-            "seed": None,
+            "seed": getattr(spec, "seed", None),
             "params": _PARAMS[spec.kind](spec),
         }
     )

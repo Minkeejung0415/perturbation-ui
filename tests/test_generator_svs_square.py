@@ -107,8 +107,8 @@ def test_svs_independent_of_chunk_size(monkeypatch):
 
 
 def test_best_of_first_index_wins_ties():
-    def make_batch(start, count):
-        return np.tile(np.arange(4.0), (count, 1)) + start * 0
+    def make_batch(count):
+        return np.tile(np.arange(4.0), (count, 1))
 
     winner = s.best_of(5, 4, make_batch, lambda y: np.ones(len(y)), True)
     assert np.array_equal(winner, np.arange(4.0))
@@ -173,7 +173,7 @@ def test_svs_rejections(texts, duration, expected):
 
 
 def test_svs_all_problems_listed_together():
-    texts = {"f_low": "30", "f_high": "600", "order": "0", "amplitude": "1", "candidates": "0"}
+    texts = {"f_low": "30", "f_high": "20", "order": "0", "amplitude": "1", "candidates": "0"}
     spec, issues = s.build_spec("svs", texts, "peak")
     assert spec is None
     assert len(issues) >= 3
@@ -202,8 +202,12 @@ def test_square_levels_and_period():
     assert issues == []
     v = signal.values
     assert set(np.unique(v)) == {2.0, -2.0}
-    assert np.all(v[:500] == 2.0)
-    assert np.all(v[500:1000] == -2.0)
+    # t = (i+1)/fs: phase is 0 (high) at the last sample of each period, so the
+    # wave is high for samples 0..498, low for 499..998 and high again at 999.
+    assert np.all(v[:499] == 2.0)
+    assert np.all(v[499:999] == -2.0)
+    assert v[999] == 2.0
+    assert int(np.sum(v[:1000] > 0)) == 500
     assert np.array_equal(v[:1000], v[1000:])
 
 

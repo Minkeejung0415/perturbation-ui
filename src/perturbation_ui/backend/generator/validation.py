@@ -185,6 +185,58 @@ def check_amplitude(
     return []
 
 
+def validate_svs(
+    f_low: float,
+    f_high: float,
+    order: int,
+    candidates: int,
+    sample_rate_hz: float | None,
+    n_samples: int | None,
+) -> list[GeneratorIssue]:
+    """SVS rules (D-15, D-21); ``None`` for the rate or sample count skips those checks."""
+    issues = check_frequency(f_high, "High cutoff", "f_high", sample_rate_hz)
+    low_ok = _is_finite_real(f_low)
+    if not low_ok:
+        issues.append(GeneratorIssue("Low cutoff", "must be a finite number", "f_low"))
+    band_pass = low_ok and f_low > 0
+    if band_pass and _is_finite_real(f_high) and f_low >= f_high:
+        message = (
+            f"{format_number(f_low)} Hz must be below the high cutoff {format_number(f_high)} Hz"
+        )
+        issues.append(GeneratorIssue("Low cutoff", message, "f_low"))
+    order_ok = isinstance(order, int) and not isinstance(order, bool) and order >= 1
+    if not order_ok:
+        message = "must be a whole number of 1 or more"
+        issues.append(GeneratorIssue("Filter order", message, "order"))
+    if not (isinstance(candidates, int) and not isinstance(candidates, bool) and candidates >= 1):
+        message = "must be a whole number of 1 or more"
+        issues.append(GeneratorIssue("Candidates", message, "candidates"))
+    if order_ok and n_samples is not None:
+        total_order = 2 * order if band_pass else order
+        if n_samples <= 3 * total_order:
+            kind = "band-pass" if band_pass else "low-pass"
+            message = (
+                f"{n_samples} samples are too few for a {kind} filter of order "
+                f"{total_order} (needs more than {3 * total_order})"
+            )
+            issues.append(GeneratorIssue("SVS", message))
+    return issues
+
+
+def validate_square(
+    frequency: float, duty: float, offset: float, sample_rate_hz: float | None
+) -> list[GeneratorIssue]:
+    """Square rules (D-17): frequency below Nyquist, duty strictly inside (0, 100)."""
+    issues = check_frequency(frequency, "Frequency", "frequency", sample_rate_hz)
+    if not _is_finite_real(duty) or not 0 < duty < 100:
+        shown = format_number(duty) if isinstance(duty, (int, float)) else str(duty)
+        message = f"must be greater than 0 and less than 100 %, got {shown}"
+        issues.append(GeneratorIssue("Duty cycle", message, "duty"))
+    if not _is_finite_real(offset):
+        issues.append(GeneratorIssue("Offset", "must be a finite number", "offset"))
+    return issues
+
+
 # --- new variable -------------------------------------------------------------
 
 
