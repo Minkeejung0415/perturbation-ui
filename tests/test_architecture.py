@@ -177,14 +177,10 @@ _LIBRARY_BANNED_NAMES = {
 }
 
 
-def test_library_service_never_extracts_or_loads_unsafe_yaml():
-    library_files = _iter_python_files(PACKAGE_ROOT / "backend" / "library")
-    assert len(library_files) >= 6, (
-        f"library guard only discovered {len(library_files)} modules — the glob may be silently matching nothing"
-    )
-
+def _banned_name_offenders(files: list[pathlib.Path]) -> list[str]:
+    """Banned-name and unsafe ``yaml.load`` uses across ``files`` (AST walk, never text search)."""
     offenders: list[str] = []
-    for file_path in library_files:
+    for file_path in files:
         tree = ast.parse(file_path.read_text(encoding="utf-8"), filename=str(file_path))
         rel = file_path.relative_to(SRC_ROOT.parent).as_posix()
         for node in ast.walk(tree):
@@ -200,9 +196,86 @@ def test_library_service_never_extracts_or_loads_unsafe_yaml():
                 and not any(kw.arg == "Loader" for kw in node.keywords)
             ):
                 offenders.append(f"{rel}:{node.lineno} calls yaml.load without Loader=")
+    return offenders
+
+
+def test_library_service_never_extracts_or_loads_unsafe_yaml():
+    library_files = _iter_python_files(PACKAGE_ROOT / "backend" / "library")
+    assert len(library_files) >= 6, (
+        f"library guard only discovered {len(library_files)} modules — the glob may be silently matching nothing"
+    )
+
+    offenders = _banned_name_offenders(library_files)
 
     assert not offenders, (
         "library service must never extract archives, create temp files, or use a non-strict YAML loader:\n"
+        + "\n".join(offenders)
+    )
+
+
+_GENERATOR_ROOT = PACKAGE_ROOT / "backend" / "generator"
+_GENERATOR_FORBIDDEN = (
+    "perturbation_ui.widgets",
+    "perturbation_ui.backend.mock_backend",
+    "perturbation_ui.backend.selection",
+)
+
+
+def test_generator_package_is_qt_and_widget_free():
+    offenders: list[str] = []
+    for file_path in _iter_python_files(_GENERATOR_ROOT):
+        rel = file_path.relative_to(SRC_ROOT.parent).as_posix()
+        for name in _resolved_import_names(file_path):
+            if _top_level(name) == "PySide6":
+                offenders.append(f"{rel} imports PySide6")
+            elif any(name == bad or name.startswith(bad + ".") for bad in _GENERATOR_FORBIDDEN) or name.endswith(
+                ".mock_backend"
+            ):
+                offenders.append(f"{rel} imports {name}")
+    assert not offenders, "backend/generator must stay Qt-free and widget-free:\n" + "\n".join(sorted(offenders))
+
+
+def test_scipy_only_in_generator_backend():
+    importers = {
+        f.relative_to(SRC_ROOT.parent).as_posix()
+        for f in _iter_python_files(PACKAGE_ROOT)
+        if any(_top_level(name) == "scipy" for name in _resolved_import_names(f))
+    }
+    assert importers, "no src file imports scipy — the guard may be silently matching nothing"
+    allowed_prefix = "src/perturbation_ui/backend/generator/"
+    stray = sorted(f for f in importers if not f.startswith(allowed_prefix))
+    assert not stray, f"scipy may only be imported under backend/generator, found: {stray}"
+    ui_files = _iter_python_files(PACKAGE_ROOT / "widgets") + [PACKAGE_ROOT / "main_window.py"]
+    ui_hits = [
+        f.relative_to(SRC_ROOT.parent).as_posix()
+        for f in ui_files
+        if any(_top_level(name) == "scipy" for name in _resolved_import_names(f))
+    ]
+    assert not ui_hits, f"UI code must not import scipy: {ui_hits}"
+
+
+def test_library_never_imports_generator():
+    target = "perturbation_ui.backend.generator"
+    offenders = [
+        f.relative_to(SRC_ROOT.parent).as_posix()
+        for f in _iter_python_files(PACKAGE_ROOT / "backend" / "library")
+        if any(n == target or n.startswith(target + ".") for n in _resolved_import_names(f))
+    ]
+    assert not offenders, f"backend/library must never import backend.generator: {offenders}"
+
+
+def test_generator_guard_discovers_modules():
+    names = {f.name for f in _iter_python_files(_GENERATOR_ROOT)}
+    required = {"validation.py", "signals.py", "draft.py", "writer.py", "__init__.py"}
+    assert required <= names, f"generator guard is missing modules: {sorted(required - names)}"
+
+
+def test_generator_never_extracts_or_loads_unsafe_yaml():
+    files = _iter_python_files(_GENERATOR_ROOT)
+    assert files, "generator guard discovered no modules"
+    offenders = _banned_name_offenders(files)
+    assert not offenders, (
+        "generator must never extract archives, create temp files, or use a non-strict YAML loader:\n"
         + "\n".join(offenders)
     )
 
