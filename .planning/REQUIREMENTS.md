@@ -57,6 +57,16 @@ Terminology: **Perturbation Configuration** = one selection (None or a profile) 
 - [ ] **SCHED-08**: The Schedule tab holds an ordered list of trials; each trial is a collapsible section containing its own step table (all SCHED-01..06 behaviour per trial) and its own rest time (seconds; counted down after arming, before that trial starts). Researcher can Add, Delete, Duplicate, Move Up and Move Down trials and edit each trial's rest time. Each trial shows its own VALID/INVALID state; the schedule is valid only if every trial is valid. Library changes re-validate every trial and never reset any of them
 - [ ] **SCHED-09**: Trials execute one at a time: the researcher arms before every trial; once armed, that trial's rest countdown runs and the trial then starts automatically; each trial has its own recording; the status banner's trial number counts trials
 
+### Signal Generator
+
+- [ ] **GEN-01**: A Generator tab (next to Setup) lets a researcher build a new perturbation library, or open a valid library ZIP and extend it. They define variables (name, unit, optional min/max) and one library-level sample rate and duration (defaults 1000 Hz / 2.0 s; inherited and locked when extending; non-integral sample counts rejected, never rounded)
+- [ ] **GEN-02**: Sine, SVS (stochastic filtered noise), MVS (multisine), Square and syncMS signals generate from typed per-type parameters, following `docs/reference/matlab/generateSignal.m` (primary) and `MVS_SignalGenerator.m` (legacy) except where 03.2-CONTEXT overrides them
+- [ ] **GEN-03**: Amplitude is set per signal as a target peak or target RMS. Random types (SVS, MVS, syncMS) accept an optional seed, and the same seed and parameters reproduce the identical waveform
+- [ ] **GEN-04**: Invalid parameters, and waveforms exceeding the variable's declared min/max, are rejected at Generate with specific messages. Nothing is clipped, snapped or clamped
+- [ ] **GEN-05**: Each generated waveform is previewed and stored as that variable's next free profile letter (A–Z). Profiles are immutable and deleted only by explicit researcher action
+- [ ] **GEN-06**: Save & Load writes a library ZIP in the exact Phase 2 format to a path chosen in a save-as dialog (confirming overwrite), then loads it through the standard loader and validator (Replace confirmation if a library is loaded). Downstream tabs react via `library_changed`
+- [ ] **GEN-07**: Signal generation and library writing are Qt-free backend code covered by the architecture guard. A generated library round-trips through `load_library` as VALID with matching waveforms
+
 ### Setup
 
 - [x] **SETUP-01**: Setup tab lets the researcher configure an experiment/session
@@ -109,7 +119,7 @@ Which phases cover which requirements.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| UISH-01 | Phase 1 (5 tabs), Phase 3.1 (Schedule tab) | Complete |
+| UISH-01 | Phase 1 (5 tabs), Phase 3.1 (Schedule tab), Phase 3.2 (Generator tab) | Pending (3.2) |
 | UISH-02 | Phase 1 | Complete |
 | UISH-03 | Phase 1 | Complete |
 | SETUP-01 | Phase 2 | Complete |
@@ -138,6 +148,13 @@ Which phases cover which requirements.
 | SCHED-07 | Phase 5 | Pending |
 | SCHED-08 | Phase 3.1 | Pending |
 | SCHED-09 | Phase 5 | Pending |
+| GEN-01 | Phase 3.2 | Pending |
+| GEN-02 | Phase 3.2 | Pending |
+| GEN-03 | Phase 3.2 | Pending |
+| GEN-04 | Phase 3.2 | Pending |
+| GEN-05 | Phase 3.2 | Pending |
+| GEN-06 | Phase 3.2 | Pending |
+| GEN-07 | Phase 3.2 | Pending |
 | STATE-01 | Phase 5 | Pending |
 | STATE-02 | Phase 5 | Pending |
 | STATE-03 | Phase 5 | Pending |
@@ -152,4 +169,4 @@ Which phases cover which requirements.
 
 ---
 *Requirements defined: 2026-09-24*
-*Last updated: 2026-10-02 after adding the trial level (SCHED-08, SCHED-09) at the 03.1-07 human checkpoint*
+*Last updated: 2026-10-05 after adding the Signal Generator (GEN-01..07, Phase 3.2)*

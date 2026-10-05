@@ -22,6 +22,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 | 2 | Setup Tab — Library Loading & Validation | 7/7 | Complete   | 2026-10-01 |
 | 3 | Perturbation Selection, Extraction & Preview | 7/7 | Complete   | 2026-10-02 |
 | 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 13/14 | In Progress|  |
+| 3.2 | Signal Generator — quick generated perturbations (INSERTED) | Generate Sine/SVS/MVS/Square/syncMS waveforms into a new library ZIP and load it | GEN-01..07 | 5 |
 | 4 | Schedule Compilation → Prepared Execution Plan | Compile a valid schedule into an immutable execution plan | PERT-06 | 3 |
 | 5 | Experiment State Machine, Schedule Executor & Safety Gating | Run the compiled schedule through one mock Schedule Executor across IDLE→READY→ARMED→RUNNING→COMPLETE (+ ABORTED/ERROR), with safety gates | STATE-01..06, SCHED-07 | 5 |
 
@@ -200,12 +201,31 @@ Plans:
 
 - [ ] 03.1-14-PLAN.md — Multi-trial sample-library evidence + human verification of the trial-based Schedule tab
 
+### Phase 03.2: Signal Generator — quick generated perturbations (INSERTED)
+
+**Goal:** In a new Generator tab (next to Setup), a researcher builds a new perturbation library without hand-writing CSVs. They define the variables, set the library's sample rate and duration, and generate Sine / SVS (stochastic, filtered noise) / MVS (multisine) / Square / syncMS waveforms from typed parameters. Each waveform is previewed and kept as the variable's next profile letter. Save & Load writes a standard library `.zip` and loads it through the existing Phase 2 loader and validator; the Schedule then uses it like any library. Signal behavior follows `docs/reference/matlab/generateSignal.m` (primary) and `MVS_SignalGenerator.m` (legacy), except where 03.2-CONTEXT overrides them.
+**Mode:** mvp
+**Requirements:** GEN-01, GEN-02, GEN-03, GEN-04, GEN-05, GEN-06, GEN-07, UISH-01
+**Depends on:** Phase 03.1
+**Success Criteria**:
+
+1. A researcher can start a new library (with no library loaded) or open a valid library ZIP to extend. They define variables (name, unit, optional min/max) and one library-level sample rate and duration (defaults 1000 Hz, 2.0 s; locked when extending). A non-integral sample count is rejected, never rounded.
+2. Sine, SVS, MVS, Square and syncMS each generate from their own parameter set, with amplitude given per signal as a peak or RMS target. SVS, MVS and syncMS take an optional seed: the same seed and parameters give an identical waveform. SVS/MVS/syncMS reproduce the reference algorithms (filter, candidate selection, crest factor, spectrum) as verified by property tests.
+3. Invalid parameters (e.g. ≥ Nyquist, off-bin MVS frequency, bad cutoff order or duty cycle) and waveforms exceeding declared limits are rejected at Generate with specific messages. Nothing is clipped, snapped or clamped.
+4. Each generated waveform is previewed and becomes the variable's next free profile letter. Profiles are immutable and can only be deleted, by explicit researcher action.
+5. Save & Load writes, via a save-as dialog, a library ZIP in the exact Phase 2 format. It loads through `BackendInterface.load_library` (with the Replace confirmation if a library is loaded) and comes back VALID with matching waveforms. The Perturbations and Schedule tabs react through `library_changed` exactly as for any library.
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 03.2 to break down)
+
 ### Phase 4: Schedule Compilation → Prepared Execution Plan
 
 **Goal:** A valid Experiment Schedule compiles into one immutable, internally consistent prepared execution plan: a common time axis, per-variable concatenated sample arrays in deterministic (manifest) order, recorded step boundaries, and per-step `(variable, profile)` metadata. This is the object Phase 5's state machine arms and runs. All waveform data comes from memory, with no file I/O.
 **Mode:** mvp
 **Requirements:** PERT-06
-**Depends on:** Phase 03.1
+**Depends on:** Phase 03.2
 **Success Criteria**:
 
 1. Each schedule step contributes exactly `duration_s × sample_rate_hz` samples for every discovered variable, and the plan holds one concatenated array per variable plus a common time axis.
@@ -241,4 +261,4 @@ Plans:
 
 ---
 *Roadmap created: 2026-09-24*
-*Last updated: 2026-10-02 after inserting Phase 3.1 (Experiment Schedule) and re-scoping Phases 4–5 around the schedule*
+*Last updated: 2026-10-05 after inserting Phase 3.2 (Signal Generator)*
