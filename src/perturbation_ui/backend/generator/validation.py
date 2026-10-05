@@ -237,6 +237,73 @@ def validate_square(
     return issues
 
 
+def parse_frequency_list(text: str) -> tuple[tuple[float, ...] | None, list[GeneratorIssue]]:
+    """Parse comma separated MVS frequencies without changing their values."""
+    if not text.strip():
+        return None, [GeneratorIssue("Frequencies", "enter at least one frequency", "frequencies")]
+    values: list[float] = []
+    issues: list[GeneratorIssue] = []
+    for index, part in enumerate(text.split(","), 1):
+        token = part.strip()
+        if not token:
+            issues.append(GeneratorIssue("Frequencies", f"entry {index} is empty", "frequencies"))
+            continue
+        value = parse_decimal(token)
+        if value is None:
+            issues.append(GeneratorIssue("Frequencies", f'"{token}" is not a number', "frequencies"))
+        else:
+            values.append(value)
+    return (tuple(values) if not issues else None), issues
+
+
+def validate_mvs(
+    frequencies: Iterable[float], candidates: int, sample_rate_hz: float | None,
+    duration_s: float | None,
+) -> list[GeneratorIssue]:
+    issues: list[GeneratorIssue] = []
+    if not isinstance(candidates, int) or isinstance(candidates, bool) or candidates < 1:
+        issues.append(GeneratorIssue("Candidates", "must be a whole number of 1 or more", "candidates"))
+    seen: set[int] = set()
+    valid_timing = (
+        sample_rate_hz is not None and duration_s is not None
+        and _is_finite_real(sample_rate_hz) and sample_rate_hz > 0
+        and _is_finite_real(duration_s) and duration_s > 0
+    )
+    for frequency in frequencies:
+        shown = format_number(frequency) if _is_finite_real(frequency) else str(frequency)
+        if not _is_finite_real(frequency) or frequency <= 0:
+            issues.append(GeneratorIssue("Frequencies", f"{shown} Hz must be greater than 0", "frequencies"))
+            continue
+        if not valid_timing:
+            continue
+        assert sample_rate_hz is not None and duration_s is not None
+        nyquist = sample_rate_hz / 2
+        if frequency >= nyquist:
+            issues.append(GeneratorIssue("Frequencies", f"{shown} Hz is not below the Nyquist frequency {format_number(nyquist)} Hz", "frequencies"))
+            continue
+        if not is_whole_multiple(frequency, duration_s, 1):
+            issues.append(GeneratorIssue("Frequencies", f"{shown} Hz is not a multiple of {format_number(1 / duration_s)} Hz (1 / duration)", "frequencies"))
+            continue
+        bin_index = round(frequency * duration_s)
+        if bin_index in seen:
+            issues.append(GeneratorIssue("Frequencies", f"{shown} Hz is listed twice", "frequencies"))
+        seen.add(bin_index)
+    return issues
+
+
+def validate_syncms(sync_duration_s: float, sample_rate_hz: float, duration_s: float) -> list[GeneratorIssue]:
+    if not _is_finite_real(sync_duration_s) or sync_duration_s <= 0:
+        return [GeneratorIssue("Sync pulse", "must be a finite number greater than 0", "sync_dur")]
+    issues: list[GeneratorIssue] = []
+    if _is_finite_real(sample_rate_hz) and sample_rate_hz > 0 and not is_whole_multiple(sync_duration_s, sample_rate_hz, 1):
+        product = sample_rate_hz * sync_duration_s
+        issues.append(GeneratorIssue("Sync pulse", f"{format_number(sample_rate_hz)} Hz × {format_number(sync_duration_s)} s = {product:.15g} samples; must be a whole number", "sync_dur"))
+    if _is_finite_real(duration_s) and duration_s <= 2 * sync_duration_s:
+        from perturbation_ui.backend.preview import format_duration
+        issues.append(GeneratorIssue("Sync pulse", f"the library duration {format_duration(duration_s)} must be longer than 2 × {format_number(sync_duration_s)} s", "sync_dur"))
+    return issues
+
+
 # --- new variable -------------------------------------------------------------
 
 

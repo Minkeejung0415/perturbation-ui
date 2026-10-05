@@ -27,7 +27,11 @@ from perturbation_ui.backend.generator.validation import GeneratorIssue, format_
 from perturbation_ui.backend.preview import SEPARATOR
 
 AMPLITUDE_MODES = ("peak", "rms")
-SIGNAL_KINDS: dict[str, str] = {"sine": "Sine", "svs": "SVS", "square": "Square"}
+SIGNAL_KINDS: dict[str, str] = {"sine": "Sine", "svs": "SVS", "mvs": "MVS", "square": "Square", "syncms": "syncMS"}
+SYNCMS_COMPONENTS = 1000
+SYNCMS_F_RANGE = (0.01, 0.5)
+SYNCMS_AMP_RANGE = (-1.0, 1.0)
+SYNCMS_PHASE_RANGE = (0.0, math.pi)
 
 # Candidate-search working set per batch: 4e6 float64 elements is about 32 MB per
 # array (T-03.2-15). Seeded results never depend on this value.
@@ -61,6 +65,25 @@ class SquareSpec:
     duty_percent: float
     offset: float = 0.0
     kind: ClassVar[str] = "square"
+
+
+@dataclass(frozen=True)
+class MvsSpec:
+    frequencies_hz: tuple[float, ...]
+    amplitude: float
+    amplitude_mode: str = "peak"
+    seed: int | None = None
+    candidates: int = 1000
+    kind: ClassVar[str] = "mvs"
+
+
+@dataclass(frozen=True)
+class SyncMsSpec:
+    sync_duration_s: float
+    amplitude: float
+    amplitude_mode: str = "peak"
+    seed: int | None = None
+    kind: ClassVar[str] = "syncms"
 
 
 class _SynthesisError(ValueError):
@@ -365,15 +388,132 @@ def _params_square(spec: SquareSpec) -> dict[str, object]:
     }
 
 
+def _build_mvs(texts: Mapping[str, str], mode: str) -> tuple[MvsSpec | None, list[GeneratorIssue]]:
+    frequencies, issues = validation.parse_frequency_list(texts.get("frequencies", ""))
+    amplitude, found = validation.parse_number(texts.get("amplitude", ""), "Amplitude", "amplitude")
+    issues.extend(found)
+    if amplitude is not None:
+        issues.extend(validation.check_amplitude(amplitude))
+    seed, found = validation.parse_seed(texts.get("seed", ""))
+    issues.extend(found)
+    candidates, found = validation.parse_whole(texts.get("candidates", ""), "Candidates", "candidates", 1)
+    issues.extend(found)
+    if frequencies is not None:
+        issues.extend(validation.validate_mvs(frequencies, candidates or 0, None, None))
+    if issues or frequencies is None or amplitude is None or candidates is None:
+        return None, issues
+    return MvsSpec(frequencies, amplitude, mode, seed, candidates), []
+
+
+def _validate_mvs(spec: MvsSpec, sample_rate_hz: float) -> list[GeneratorIssue]:
+    issues = validation.check_amplitude(spec.amplitude)
+    if spec.seed is not None and (isinstance(spec.seed, bool) or spec.seed < 0):
+        issues.append(GeneratorIssue("Seed", "must be a whole number of 0 or more", "seed"))
+    return issues
+
+
+def _validate_mvs_timing(spec: MvsSpec, sample_rate_hz: float, duration_s: float) -> list[GeneratorIssue]:
+    return validation.validate_mvs(spec.frequencies_hz, spec.candidates, sample_rate_hz, duration_s)
+
+
+def _synthesize_mvs(spec: MvsSpec, t: np.ndarray, sample_rate_hz: float) -> np.ndarray:
+    n = len(t)
+    duration = n / sample_rate_hz
+    bins = [round(f * duration) for f in spec.frequencies_hz]
+    rng = np.random.default_rng(resolve_seed(spec.seed))
+
+    def make_batch(count: int) -> np.ndarray:
+        half = np.zeros((count, n // 2 + 1), dtype=np.complex128)
+        half[:, bins] = np.exp(2j * np.pi * rng.random((count, len(bins))))
+        return np.fft.irfft(half, n=n, axis=1)
+
+    def crest(batch: np.ndarray) -> np.ndarray:
+        return np.max(np.abs(batch), axis=1) / np.std(batch, axis=1, ddof=1)
+
+    winner = best_of(spec.candidates, n, make_batch, crest, False)
+    return np.roll(winner, -1)
+
+
+def _describe_mvs(spec: MvsSpec, unit: str) -> str:
+    frequencies = spec.frequencies_hz
+    if len(frequencies) == 1:
+        text = f"MVS 1 freq {format_number(frequencies[0])} Hz"
+    else:
+        text = f"MVS {len(frequencies)} freqs {format_number(min(frequencies))}–{format_number(max(frequencies))} Hz"
+    return text + _amplitude_text(spec, unit)
+
+
+def _params_mvs(spec: MvsSpec) -> dict[str, object]:
+    return {"frequencies_hz": list(spec.frequencies_hz), "candidates": spec.candidates}
+
+
+def _build_syncms(texts: Mapping[str, str], mode: str) -> tuple[SyncMsSpec | None, list[GeneratorIssue]]:
+    sync, issues = validation.parse_number(texts.get("sync_dur", ""), "Sync pulse", "sync_dur")
+    amplitude, found = validation.parse_number(texts.get("amplitude", ""), "Amplitude", "amplitude")
+    issues.extend(found)
+    if amplitude is not None:
+        issues.extend(validation.check_amplitude(amplitude))
+    seed, found = validation.parse_seed(texts.get("seed", ""))
+    issues.extend(found)
+    if sync is not None and (not math.isfinite(sync) or sync <= 0):
+        issues.append(GeneratorIssue("Sync pulse", "must be a finite number greater than 0", "sync_dur"))
+    if issues or sync is None or amplitude is None:
+        return None, issues
+    return SyncMsSpec(sync, amplitude, mode, seed), []
+
+
+def _validate_syncms(spec: SyncMsSpec, sample_rate_hz: float) -> list[GeneratorIssue]:
+    issues = validation.check_amplitude(spec.amplitude)
+    if spec.seed is not None and (isinstance(spec.seed, bool) or spec.seed < 0):
+        issues.append(GeneratorIssue("Seed", "must be a whole number of 0 or more", "seed"))
+    return issues
+
+
+def _validate_syncms_timing(spec: SyncMsSpec, sample_rate_hz: float, duration_s: float) -> list[GeneratorIssue]:
+    return validation.validate_syncms(spec.sync_duration_s, sample_rate_hz, duration_s)
+
+
+def _synthesize_syncms(spec: SyncMsSpec, t: np.ndarray, sample_rate_hz: float) -> np.ndarray:
+    n_pulse = round(spec.sync_duration_s * sample_rate_hz)
+    n_middle = len(t) - 2 * n_pulse
+    middle_time = generation_time_axis(n_middle, sample_rate_hz)
+    rng = np.random.default_rng(resolve_seed(spec.seed))
+    frequencies = rng.uniform(*SYNCMS_F_RANGE, SYNCMS_COMPONENTS)
+    amplitudes = rng.uniform(*SYNCMS_AMP_RANGE, SYNCMS_COMPONENTS)
+    phases = rng.uniform(*SYNCMS_PHASE_RANGE, SYNCMS_COMPONENTS)
+    middle = np.zeros(n_middle, dtype=np.float64)
+    for start in range(0, SYNCMS_COMPONENTS, 100):
+        stop = min(start + 100, SYNCMS_COMPONENTS)
+        angles = 2 * np.pi * frequencies[start:stop, None] * middle_time + phases[start:stop, None]
+        middle += np.sum(amplitudes[start:stop, None] * np.sin(angles), axis=0)
+    peak = float(np.max(np.abs(middle)))
+    if not math.isfinite(peak) or peak == 0:
+        raise _SynthesisError(GeneratorIssue("syncMS", "middle signal is all zeros and cannot be scaled"))
+    middle /= peak
+    return np.concatenate((np.ones(n_pulse), middle, np.ones(n_pulse)))
+
+
+def _describe_syncms(spec: SyncMsSpec, unit: str) -> str:
+    return f"syncMS sync {format_number(spec.sync_duration_s)} s" + _amplitude_text(spec, unit)
+
+
+def _params_syncms(spec: SyncMsSpec) -> dict[str, object]:
+    return {"sync_duration_s": float(spec.sync_duration_s)}
+
+
 _BUILDERS: dict[str, Callable[[Mapping[str, str], str], tuple[Any, list[GeneratorIssue]]]] = {
     "sine": _build_sine,
     "svs": _build_svs,
+    "mvs": _build_mvs,
     "square": _build_square,
+    "syncms": _build_syncms,
 }
 _VALIDATORS: dict[str, Callable[[Any, float], list[GeneratorIssue]]] = {
     "sine": _validate_sine,
     "svs": _validate_svs,
+    "mvs": _validate_mvs,
     "square": _validate_square,
+    "syncms": _validate_syncms,
 }
 _SYNTHESIZERS: dict[str, Callable[[Any, np.ndarray], np.ndarray]] = {
     "sine": _synthesize_sine,
@@ -382,12 +522,16 @@ _SYNTHESIZERS: dict[str, Callable[[Any, np.ndarray], np.ndarray]] = {
 _DESCRIBERS: dict[str, Callable[[Any, str], str]] = {
     "sine": _describe_sine,
     "svs": _describe_svs,
+    "mvs": _describe_mvs,
     "square": _describe_square,
+    "syncms": _describe_syncms,
 }
 _PARAMS: dict[str, Callable[[Any], dict[str, object]]] = {
     "sine": _params_sine,
     "svs": _params_svs,
+    "mvs": _params_mvs,
     "square": _params_square,
+    "syncms": _params_syncms,
 }
 # Kinds whose rules also need the whole-sample count, whose synthesizer needs the
 # exact sample rate, or that replace peak/RMS scaling with their own final step.
@@ -396,6 +540,12 @@ _COUNT_VALIDATORS: dict[str, Callable[[Any, float, int], list[GeneratorIssue]]] 
 }
 _FS_SYNTHESIZERS: dict[str, Callable[[Any, np.ndarray, float], np.ndarray]] = {
     "svs": _synthesize_svs,
+    "mvs": _synthesize_mvs,
+    "syncms": _synthesize_syncms,
+}
+_TIMING_VALIDATORS: dict[str, Callable[[Any, float, float], list[GeneratorIssue]]] = {
+    "mvs": _validate_mvs_timing,
+    "syncms": _validate_syncms_timing,
 }
 _FINALIZERS: dict[str, Callable[[Any, np.ndarray], np.ndarray]] = {
     "square": _finalize_square,
@@ -418,6 +568,9 @@ def build_spec(
 
 def validate_spec(spec: Any, sample_rate_hz: float, duration_s: float) -> list[GeneratorIssue]:
     issues = _VALIDATORS[spec.kind](spec, sample_rate_hz)
+    timing_validator = _TIMING_VALIDATORS.get(spec.kind)
+    if timing_validator is not None:
+        issues.extend(timing_validator(spec, sample_rate_hz, duration_s))
     counter = _COUNT_VALIDATORS.get(spec.kind)
     if counter is not None:
         count = validation.sample_count(sample_rate_hz, duration_s)
