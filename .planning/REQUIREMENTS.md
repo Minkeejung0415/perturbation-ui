@@ -30,7 +30,7 @@ Requirements for the initial milestone (mock-data-only researcher UI). Each maps
 
 ### UI Shell
 
-- [x] **UISH-01**: Desktop app has top-level tabs: Setup, Perturbations, Schedule, Live Monitor, Safety, Results (Schedule added 2026-10-02; the original 5-tab shell shipped in Phase 1)
+- [x] **UISH-01**: Desktop app has top-level tabs: Setup, Generator, Perturbations, Schedule, Live Monitor, Safety, Results (Schedule added 2026-10-02; the original 5-tab shell shipped in Phase 1)
 - [x] **UISH-02**: A persistent status area is visible across all tabs, showing hardware state, controller state, recording state, experiment state, trial number, and an ABORT control (stubbed/disabled until a real backend is connected)
 - [x] **UISH-03**: UI is built entirely against an abstract backend interface, with zero direct ROS 2/rclpy dependencies, so the mock backend can later be swapped for a real backend without rewriting the UI
 
