@@ -16,8 +16,10 @@ import pathlib
 from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QWidget
 
 from perturbation_ui.main_window import MainWindow
+from perturbation_ui.widgets.tabs.perturbations_tab import PerturbationsTab
 from perturbation_ui.widgets.tabs.schedule_tab import ScheduleTab
 from perturbation_ui.widgets.tabs.schedule_table import DURATION_COLUMN
+from perturbation_ui.widgets.tabs.setup_tab import SetupTab
 
 SRC_ROOT = pathlib.Path(__file__).parent.parent / "src" / "perturbation_ui"
 
@@ -31,7 +33,12 @@ def _window(qtbot, backend):
     window.resize(1280, 800)
     window.show()
     qtbot.waitExposed(window)
-    return window, window.tabs.widget(0), window.tabs.widget(1), window.tabs.widget(2)
+    return (
+        window,
+        window.findChild(SetupTab),
+        window.findChild(PerturbationsTab),
+        window.findChild(ScheduleTab),
+    )
 
 
 def _visible(widget, cls, name) -> bool:
@@ -97,7 +104,7 @@ def test_e2e_build_and_flag(qtbot, loaded_stub_backend, sample_metadata):
     window, setup, _perturbations, schedule = _window(qtbot, loaded_stub_backend)
     assert isinstance(schedule, ScheduleTab)
     setup.library_changed.emit("VALID")
-    window.tabs.setCurrentIndex(2)
+    window.tabs.setCurrentWidget(schedule)
 
     _add(schedule, 2)
     _choose(schedule, 1, "elbow_torque", "D")
@@ -123,7 +130,7 @@ def test_e2e_build_and_flag(qtbot, loaded_stub_backend, sample_metadata):
 def test_e2e_cleared(qtbot, loaded_stub_backend):
     window, setup, perturbations, schedule = _window(qtbot, loaded_stub_backend)
     setup.library_changed.emit("VALID")
-    window.tabs.setCurrentIndex(2)
+    window.tabs.setCurrentWidget(schedule)
     _add(schedule, 2)
     before = schedule.schedule_editor.schedule
 
@@ -143,13 +150,13 @@ def test_e2e_cleared(qtbot, loaded_stub_backend):
 def test_browser_never_feeds_schedule(qtbot, loaded_stub_backend):
     window, setup, perturbations, schedule = _window(qtbot, loaded_stub_backend)
     setup.library_changed.emit("VALID")
-    window.tabs.setCurrentIndex(2)
+    window.tabs.setCurrentWidget(schedule)
     _add(schedule)
     _type_duration(schedule, 0, "1.0")
     before = schedule.schedule_editor.schedule
     snapshot = dataclasses.replace(before)
 
-    window.tabs.setCurrentIndex(1)
+    window.tabs.setCurrentWidget(perturbations)
     _activate(perturbations.row("force_x"), "C")
     assert perturbations.row("force_x").combo.currentData() == "C"
 

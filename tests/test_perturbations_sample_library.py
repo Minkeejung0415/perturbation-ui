@@ -21,6 +21,8 @@ from PySide6.QtWidgets import QFileDialog, QLabel, QPushButton
 
 from perturbation_ui.backend.mock_backend import MockBackend
 from perturbation_ui.main_window import MainWindow
+from perturbation_ui.widgets.tabs.perturbations_tab import PerturbationsTab
+from perturbation_ui.widgets.tabs.setup_tab import SetupTab
 
 SAMPLE_DIR = Path(__file__).resolve().parent.parent / "examples" / "sample_library"
 MANIFEST = yaml.safe_load((SAMPLE_DIR / "manifest.yaml").read_text(encoding="utf-8"))
@@ -65,8 +67,8 @@ def loaded(qtbot, monkeypatch, tmp_path):
     window = MainWindow(MockBackend())
     qtbot.addWidget(window)
     window.show()
-    setup = window.tabs.widget(0)
-    tab = window.tabs.widget(1)
+    setup = window.findChild(SetupTab)
+    tab = window.findChild(PerturbationsTab)
     _child(setup, QPushButton, "openLibraryButton").click()
     load_button = _child(setup, QPushButton, "loadValidateButton")
     load_button.click()

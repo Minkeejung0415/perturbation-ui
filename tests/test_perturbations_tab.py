@@ -32,6 +32,7 @@ from perturbation_ui.backend.library.models import LibraryLoadResult
 from perturbation_ui.backend.mock_backend import MockBackend
 from perturbation_ui.main_window import MainWindow
 from perturbation_ui.widgets.tabs.perturbations_tab import PerturbationsTab
+from perturbation_ui.widgets.tabs.setup_tab import SetupTab
 
 SOURCE_PATH = (
     pathlib.Path(__file__).parent.parent
@@ -88,7 +89,7 @@ def _patch_dialog(monkeypatch, result):
 def _window(qtbot, backend):
     window = MainWindow(backend)
     qtbot.addWidget(window)
-    return window, window.tabs.widget(0), window.tabs.widget(1)
+    return window, window.findChild(SetupTab), window.findChild(PerturbationsTab)
 
 
 # --- empty -------------------------------------------------------------------
