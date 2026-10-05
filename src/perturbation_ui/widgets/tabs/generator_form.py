@@ -65,6 +65,43 @@ PAGE_SPECS: tuple[PageSpec, ...] = (
         has_amplitude_mode=True,
         hint="A single sine wave, sin(2π·f·t).",
     ),
+    PageSpec(
+        "svs", "SVS",
+        (
+            FieldSpec("f_low", "Low cutoff (Hz)", "0"),
+            FieldSpec("f_high", "High cutoff (Hz)", "20.0"),
+            FieldSpec("order", "Filter order", "4"),
+            FieldSpec("amplitude", "Amplitude ({unit})", "1.0"),
+            FieldSpec("seed", "Seed (optional)", "", "The same seed and parameters always give the same waveform. If left empty, a random seed is drawn and recorded with the profile.", "Random"),
+            FieldSpec("candidates", "Candidates", "100", "How many random signals to try; the one with the highest RMS is kept."),
+        ), True, "Filtered random noise (Butterworth, zero-phase). Low cutoff 0 gives a low-pass filter. As in the reference, the noise is clipped at ±0.1 before filtering.",
+    ),
+    PageSpec(
+        "mvs", "MVS",
+        (
+            FieldSpec("frequencies", "Frequencies (Hz)", "0.5, 1.0, 2.0", placeholder="e.g. 0.5, 1, 2.5"),
+            FieldSpec("amplitude", "Amplitude ({unit})", "1.0"),
+            FieldSpec("seed", "Seed (optional)", "", "The same seed and parameters always give the same waveform. If left empty, a random seed is drawn and recorded with the profile.", "Random"),
+            FieldSpec("candidates", "Candidates", "1000", "How many random-phase signals to try; the one with the lowest crest factor is kept."),
+        ), True, "Separate frequencies with commas. Each must be a multiple of {bin_hz} Hz (1 / duration) and below {nyquist_hz} Hz.",
+    ),
+    PageSpec(
+        "square", "Square",
+        (
+            FieldSpec("amplitude", "Amplitude (±{unit})", "1.0"),
+            FieldSpec("frequency", "Frequency (Hz)", "1.0"),
+            FieldSpec("duty", "Duty cycle (%)", "50"),
+            FieldSpec("offset", "Offset ({unit})", "0.0"),
+        ), False, "Each period starts high. The offset is added after the amplitude, and limits are checked on the result.",
+    ),
+    PageSpec(
+        "syncms", "syncMS",
+        (
+            FieldSpec("sync_dur", "Sync pulse (s)", "2.0"),
+            FieldSpec("amplitude", "Amplitude ({unit})", "1.0"),
+            FieldSpec("seed", "Seed (optional)", "", "The same seed and parameters always give the same waveform. If left empty, a random seed is drawn and recorded with the profile.", "Random"),
+        ), True, "A sync pulse at the start and the end with a random multisine (0.01–0.5 Hz) between them. The library duration must be longer than 2 × the sync pulse.",
+    ),
 )
 
 
@@ -103,7 +140,10 @@ class _Page:
             edit.setProperty("signalType", spec.kind)
             edit.setProperty("param", field.param)
             edit.setProperty("invalid", False)
-            edit.setFixedWidth(120)
+            if field.param == "frequencies":
+                edit.setMinimumWidth(240)
+            else:
+                edit.setFixedWidth(120)
             if field.tooltip:
                 edit.setToolTip(field.tooltip)
             if field.placeholder:
@@ -263,5 +303,8 @@ class SignalForm(QWidget):
         if self._rate and self._duration:
             bin_hz = format_number(1.0 / self._duration)
             nyquist = format_number(self._rate / 2.0)
-        hint = hint.replace("{bin_hz}", bin_hz).replace("{nyquist_hz}", nyquist)
+        if not (self._rate and self._duration) and self.current_kind() == "mvs":
+            hint = "Separate frequencies with commas. Each must be a multiple of 1 / duration and below the Nyquist frequency."
+        else:
+            hint = hint.replace("{bin_hz}", bin_hz).replace("{nyquist_hz}", nyquist)
         self._hint.setText(hint)
