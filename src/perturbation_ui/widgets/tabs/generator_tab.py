@@ -12,12 +12,14 @@ clipped, snapped or rounded: a problem is listed and nothing is added.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 
-from PySide6.QtCore import QModelIndex, QRect, QSize, Qt, Signal
+from PySide6.QtCore import QModelIndex, QRect, QSize, QStandardPaths, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QFileDialog,
     QFrame,
     QGridLayout,
     QGroupBox,
@@ -27,6 +29,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QSplitter,
@@ -44,6 +47,11 @@ from perturbation_ui.backend.generator import draft as draft_model
 from perturbation_ui.backend.generator import signals, validation
 from perturbation_ui.backend.generator.draft import DraftLibrary, DraftProfile, DraftVariable
 from perturbation_ui.backend.generator.validation import GeneratorIssue, format_number
+from perturbation_ui.backend.generator.writer import (
+    LibraryWriteError,
+    ensure_zip_suffix,
+    write_library_zip,
+)
 from perturbation_ui.backend.preview import format_duration, format_rate
 from perturbation_ui.widgets.tabs.detail_panel import DetailPanel
 from perturbation_ui.widgets.tabs.generator_form import SignalForm
@@ -100,6 +108,22 @@ NEXT_SAVE = "Fix the listed problems and click Save & Load again."
 RATE_HINT = "Enter the sample rate as a number of hertz, for example 1000."
 DURATION_HINT = "Enter the duration as a number of seconds, for example 2.0."
 STATUS_ADDED = "Added {variable} profile {letter} · {description}"
+STATUS_SAVED = "Saved to {path}"
+STATUS_SAVED_LOADED = "Saved to {path} and loaded"
+STATUS_SAVED_NOT_LOADED = "Saved to {path} (not loaded)"
+STATUS_SAVED_LOAD_FAILED = "Saved to {path}, but loading failed. See the Setup tab."
+SAVE_DIALOG_TITLE = "Save perturbation library (.zip)"
+DIALOG_FILTER = "Perturbation library (*.zip)"
+DEFAULT_SAVE_NAME = "generated_library.zip"
+OVERWRITE_TITLE = "Overwrite file?"
+OVERWRITE_BODY = "{name} already exists. Overwrite it?"
+OVERWRITE_TEXT = "Overwrite"
+OVERWRITE_CANCEL_TEXT = "Cancel"
+
+# Outcome of handing a saved library to the Setup tab (reported back by the main window).
+LOAD_OUTCOME_LOADED = "loaded"
+LOAD_OUTCOME_DECLINED = "declined"
+LOAD_OUTCOME_FAILED = "failed"
 
 # --- field names carried by GeneratorIssue.field -----------------------------------
 _SETTINGS_FIELDS = {"sample_rate": "sampleRateEdit", "duration": "durationEdit"}
@@ -155,6 +179,33 @@ def format_rate_setting(value: float) -> str:
 def format_duration_setting(value: float) -> str:
     """Duration text that parses back to exactly ``value`` ("2.0", "1.953125")."""
     return repr(float(value))
+
+
+def build_overwrite_confirmation(
+    parent: QWidget, file_name: str
+) -> tuple[QMessageBox, QPushButton, QPushButton]:
+    """Construct (without exec) the overwrite confirmation; Cancel is the safe default.
+
+    Shown only when ``.zip`` was appended to a name whose ``.zip`` file already
+    exists, a case the native save dialog cannot warn about (D-03).
+    """
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.setWindowTitle(OVERWRITE_TITLE)
+    box.setText(OVERWRITE_BODY.format(name=file_name))
+    affirm = box.addButton(OVERWRITE_TEXT, QMessageBox.ButtonRole.AcceptRole)
+    dismiss = box.addButton(OVERWRITE_CANCEL_TEXT, QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(dismiss)
+    box.setEscapeButton(dismiss)
+    return box, affirm, dismiss
+
+
+def confirm_overwrite(parent: QWidget, file_name: str) -> bool:
+    """Ask before overwriting an existing file; True only on Overwrite."""
+    box, affirm, _ = build_overwrite_confirmation(parent, file_name)
+    box.exec()
+    return box.clickedButton() is affirm
 
 
 # --- small widget helpers ----------------------------------------------------------
@@ -308,6 +359,7 @@ class GeneratorTab(QScrollArea):
 
         self._draft: DraftLibrary = draft_model.new_draft()
         self._last_save_path: str | None = None
+        self._saved_name: str | None = None
         self._written_timing: tuple[float, float] | None = None
         self._pending_variable: str | None = None
         self._pending_letter: str | None = None
@@ -551,6 +603,7 @@ class GeneratorTab(QScrollArea):
         self._status_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._summary_label = _plain_label("", "generatorSummaryLabel")
         self._save_load_button = _make_button("saveLoadButton", SAVE_LOAD_LABEL, SAVE_LOAD_TOOLTIP)
+        self._save_load_button.clicked.connect(self._on_save_load_clicked)
         layout.addWidget(self._status_label, 1)
         layout.addWidget(self._summary_label)
         layout.addWidget(self._save_load_button)
@@ -835,6 +888,8 @@ class GeneratorTab(QScrollArea):
         )
 
     def _source_text(self) -> str:
+        if self._saved_name is not None:
+            return SOURCE_SAVED.format(name=self._saved_name)
         return SOURCE_NEW
 
     # --- selection handlers ----------------------------------------------------------
@@ -959,3 +1014,64 @@ class GeneratorTab(QScrollArea):
                 variable=var.name, letter=letter, description=generated.description
             )
         )
+
+    # --- Save & Load -----------------------------------------------------------------
+
+    def _suggested_save_path(self) -> str:
+        if self._last_save_path:
+            return self._last_save_path
+        if self._draft.source_path:
+            return self._draft.source_path
+        folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+        return str(Path(folder) / DEFAULT_SAVE_NAME)
+
+    def _on_save_load_clicked(self) -> None:
+        if self._busy:
+            return
+        problems = [
+            issue.format_line()
+            for issue in validation.validate_library_settings(
+                self._draft.sample_rate_hz, self._draft.duration_s
+            )
+        ]
+        problems.extend(draft_model.save_problems(self._draft))
+        if problems:
+            self._show_issues(LIBRARY_NOT_SAVED, problems, NEXT_SAVE)
+            return
+
+        # Native overwrite confirmation stays on (D-03): no DontConfirm option.
+        path, _ = QFileDialog.getSaveFileName(
+            self, SAVE_DIALOG_TITLE, self._suggested_save_path(), DIALOG_FILTER
+        )
+        if not path:
+            return
+        final = ensure_zip_suffix(path)
+        if final != path and Path(final).exists():
+            if not confirm_overwrite(self, Path(final).name):
+                return
+
+        self._begin_work()
+        try:
+            write_library_zip(self._draft, final)
+        except LibraryWriteError as exc:
+            self._show_issues(LIBRARY_NOT_SAVED, list(exc.lines), NEXT_SAVE)
+            return
+        finally:
+            self._end_work()
+
+        self._hide_issues()
+        self._last_save_path = final
+        self._saved_name = Path(final).name
+        self._source_label.setText(self._source_text())
+        self._source_label.setToolTip(final)
+        self._set_status(STATUS_SAVED.format(path=final))
+        self.library_saved.emit(final)
+
+    def show_load_outcome(self, path: str, outcome: str) -> None:
+        """Report what the Setup tab did with the library saved at ``path``."""
+        templates = {
+            LOAD_OUTCOME_LOADED: STATUS_SAVED_LOADED,
+            LOAD_OUTCOME_DECLINED: STATUS_SAVED_NOT_LOADED,
+            LOAD_OUTCOME_FAILED: STATUS_SAVED_LOAD_FAILED,
+        }
+        self._set_status(templates[outcome].format(path=path))

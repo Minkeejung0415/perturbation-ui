@@ -10,13 +10,18 @@ from PySide6.QtWidgets import QFrame, QMainWindow, QTabWidget, QVBoxLayout, QWid
 
 from perturbation_ui.backend.interface import BackendInterface
 from perturbation_ui.widgets.status_banner import StatusBanner
-from perturbation_ui.widgets.tabs.generator_tab import GeneratorTab
+from perturbation_ui.widgets.tabs.generator_tab import (
+    LOAD_OUTCOME_DECLINED,
+    LOAD_OUTCOME_FAILED,
+    LOAD_OUTCOME_LOADED,
+    GeneratorTab,
+)
 from perturbation_ui.widgets.tabs.live_monitor_tab import LiveMonitorTab
 from perturbation_ui.widgets.tabs.perturbations_tab import PerturbationsTab
 from perturbation_ui.widgets.tabs.results_tab import ResultsTab
 from perturbation_ui.widgets.tabs.safety_tab import SafetyTab
 from perturbation_ui.widgets.tabs.schedule_tab import ScheduleTab
-from perturbation_ui.widgets.tabs.setup_tab import SetupTab
+from perturbation_ui.widgets.tabs.setup_tab import STATUS_VALID, SetupTab
 
 # Module-level ordered tab registry. Setup is active by default (D-07).
 TAB_SPECS: list[tuple[type[QWidget], str]] = [
@@ -86,3 +91,20 @@ class MainWindow(QMainWindow):
             self.tabs.addTab(widget, label)
         built[SetupTab].library_changed.connect(built[PerturbationsTab].on_library_changed)
         built[SetupTab].library_changed.connect(built[ScheduleTab].on_library_changed)
+        self._setup_tab = built[SetupTab]
+        self._generator_tab = built[GeneratorTab]
+        built[GeneratorTab].library_saved.connect(self._on_generated_library_saved)
+
+    def _on_generated_library_saved(self, path: str) -> None:
+        """Load a Generator-saved library through Setup and report the outcome back.
+
+        A Qt slot's return value is discarded, so the outcome flows back by this
+        explicit call. Setup asks before replacing a VALID library (D-27).
+        """
+        if not self._setup_tab.load_path_replacing(path):
+            outcome = LOAD_OUTCOME_DECLINED
+        elif self._setup_tab.status == STATUS_VALID:
+            outcome = LOAD_OUTCOME_LOADED
+        else:
+            outcome = LOAD_OUTCOME_FAILED
+        self._generator_tab.show_load_outcome(path, outcome)

@@ -470,9 +470,8 @@ def test_declined_replace_keeps_old_library(qtbot, monkeypatch, tmp_path):
     assert status == f"Saved to {final} (not loaded)"
     assert status.endswith("(not loaded)")
     assert setup.status == STATUS_VALID
-    assert window.findChild(PerturbationsTab).row("force_x") is not None
-    names = [row.variable_name() for row in window.findChild(PerturbationsTab).rows()]
-    assert names != ["force_x"]  # the sample library is still the loaded one
+    names = [row.variable_name for row in window.findChild(PerturbationsTab).rows()]
+    assert len(names) > 1  # the multi-variable sample library is still loaded
 
 
 def test_accepted_replace_loads_new_library(qtbot, monkeypatch, tmp_path):
@@ -484,7 +483,7 @@ def test_accepted_replace_loads_new_library(qtbot, monkeypatch, tmp_path):
     monkeypatch.setattr(setup_tab_module, "confirm_replace_generated", lambda *_: True)
     _click_save(tab)
     assert _child(tab, QLabel, "generatorStatusLabel").text() == f"Saved to {final} and loaded"
-    names = [row.variable_name() for row in window.findChild(PerturbationsTab).rows()]
+    names = [row.variable_name for row in window.findChild(PerturbationsTab).rows()]
     assert names == ["force_x"]
 
 
