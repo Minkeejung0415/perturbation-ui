@@ -26,6 +26,8 @@ from PySide6.QtWidgets import QComboBox, QFileDialog, QLabel, QLineEdit, QPushBu
 import perturbation_ui.widgets.tabs.setup_tab as setup_tab_module
 from perturbation_ui.backend.mock_backend import MockBackend
 from perturbation_ui.main_window import MainWindow
+from perturbation_ui.widgets.tabs.schedule_tab import ScheduleTab
+from perturbation_ui.widgets.tabs.setup_tab import SetupTab
 from perturbation_ui.widgets.tabs.schedule_table import (
     CHOICES_ROLE,
     DURATION_COLUMN,
@@ -156,8 +158,8 @@ class _Session:
     def __init__(self, window, monkeypatch):
         self.window = window
         self.monkeypatch = monkeypatch
-        self.setup = window.tabs.widget(0)
-        self.schedule = window.tabs.widget(2)
+        self.setup = window.findChild(SetupTab)
+        self.schedule = window.findChild(ScheduleTab)
 
     def replace_with(self, archive: Path) -> None:
         """Setup's Replace Library flow (confirmation accepted), then Load & Validate."""
@@ -184,7 +186,7 @@ def session(qtbot, monkeypatch, tmp_path):
     _child(s.setup, QPushButton, "openLibraryButton").click()
     _child(s.setup, QPushButton, "loadValidateButton").click()
     assert s.schedule.table_model.metadata is not None, "sample library failed to load"
-    window.tabs.setCurrentIndex(2)
+    window.tabs.setCurrentWidget(s.schedule)
     s.archive = archive
     return s
 
