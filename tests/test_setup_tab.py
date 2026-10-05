@@ -14,6 +14,9 @@ from __future__ import annotations
 
 import pathlib
 
+import pytest
+from PySide6.QtCore import Qt
+
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
@@ -758,3 +761,73 @@ def test_library_changed_payload_never_validating(qtbot, monkeypatch, make_libra
 
     assert emissions
     assert set(emissions) <= {"VALID", "INVALID", "NOT LOADED"}
+
+
+# --- Generated library loading (Plan 03.2-03, D-03 / D-27) -----------------------
+
+
+def test_generated_replace_confirmation_box_contract(qtbot):
+    box, affirm, dismiss = setup_tab_module.build_replace_generated_confirmation(None, "lib.zip")
+    qtbot.addWidget(box)
+
+    assert box.windowTitle() == "Replace library?"
+    assert box.text() == (
+        "The library was saved to lib.zip. Replace the loaded library with it? "
+        "Session fields are kept."
+    )
+    assert affirm.text() == "Replace Library"
+    assert dismiss.text() == "Keep Current Library"
+    assert box.defaultButton() is dismiss
+    assert box.escapeButton() is dismiss
+    assert box.textFormat() == Qt.TextFormat.PlainText
+
+
+def test_generated_replace_confirmation_file_name_is_literal(qtbot):
+    box, _affirm, _dismiss = setup_tab_module.build_replace_generated_confirmation(
+        None, "<b>x</b>.zip"
+    )
+    qtbot.addWidget(box)
+
+    assert "<b>x</b>.zip" in box.text()
+    assert box.textFormat() == Qt.TextFormat.PlainText
+
+
+def test_confirm_replace_generated_true_only_when_affirm_clicked(qtbot, monkeypatch):
+    for click_affirm in (True, False):
+        built: dict = {}
+        real_build = setup_tab_module.build_replace_generated_confirmation
+
+        def spy_build(parent, name, _real=real_build, _built=built):
+            box, affirm, dismiss = _real(parent, name)
+            qtbot.addWidget(box)
+            _built["buttons"] = (affirm, dismiss)
+            return box, affirm, dismiss
+
+        monkeypatch.setattr(setup_tab_module, "build_replace_generated_confirmation", spy_build)
+
+        def fake_exec(box, _built=built, _affirm=click_affirm):
+            affirm, dismiss = _built["buttons"]
+            (affirm if _affirm else dismiss).click()
+            return 0
+
+        monkeypatch.setattr(QMessageBox, "exec", fake_exec)
+        assert setup_tab_module.confirm_replace_generated(None, "lib.zip") is click_affirm
+
+
+def test_existing_replace_confirmation_unchanged(qtbot):
+    box, _affirm, _dismiss = setup_tab_module.build_replace_confirmation(None)
+    qtbot.addWidget(box)
+
+    assert box.text() == setup_tab_module.REPLACE_CONFIRM_BODY
+
+
+def test_status_property_read_only(qtbot, monkeypatch, make_library_zip):
+    tab = _make_tab(qtbot, MockBackend())
+    assert tab.status == "NOT LOADED"
+
+    _choose_file(monkeypatch, tab, make_library_zip())
+    _load(tab)
+    assert tab.status == "VALID"
+
+    with pytest.raises(AttributeError):
+        tab.status = "INVALID"
