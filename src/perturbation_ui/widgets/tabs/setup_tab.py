@@ -13,6 +13,7 @@ Profile IDs are always displayed from library metadata through
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, Signal
@@ -507,6 +508,25 @@ class SetupTab(QScrollArea):
             self._render_invalid(result)
         self._finish_validating()
         self.library_changed.emit(self._status)
+
+    def load_path(self, path: str) -> None:
+        """Load a library archive programmatically, exactly as Load & Validate would."""
+        self._path_edit.setText(path)
+        self._update_controls()
+        self._on_load_clicked()
+
+    def load_path_replacing(self, path: str) -> bool:
+        """Load `path`, asking first when a VALID library would be replaced.
+
+        Returns False when a load is already in progress or the researcher keeps
+        the current library; True once the load was attempted.
+        """
+        if self._validating:
+            return False
+        if self._status == STATUS_VALID and not confirm_replace_generated(self, Path(path).name):
+            return False
+        self.load_path(path)
+        return True
 
     def _on_replace_clicked(self) -> None:
         if self._validating or self._status != STATUS_VALID:
