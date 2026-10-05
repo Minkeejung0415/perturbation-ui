@@ -14,6 +14,9 @@ from __future__ import annotations
 
 import pathlib
 
+import pytest
+from PySide6.QtCore import Qt
+
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
@@ -758,3 +761,167 @@ def test_library_changed_payload_never_validating(qtbot, monkeypatch, make_libra
 
     assert emissions
     assert set(emissions) <= {"VALID", "INVALID", "NOT LOADED"}
+
+
+# --- Generated library loading (Plan 03.2-03, D-03 / D-27) -----------------------
+
+
+def test_generated_replace_confirmation_box_contract(qtbot):
+    box, affirm, dismiss = setup_tab_module.build_replace_generated_confirmation(None, "lib.zip")
+    qtbot.addWidget(box)
+
+    assert box.windowTitle() == "Replace library?"
+    assert box.text() == (
+        "The library was saved to lib.zip. Replace the loaded library with it? "
+        "Session fields are kept."
+    )
+    assert affirm.text() == "Replace Library"
+    assert dismiss.text() == "Keep Current Library"
+    assert box.defaultButton() is dismiss
+    assert box.escapeButton() is dismiss
+    assert box.textFormat() == Qt.TextFormat.PlainText
+
+
+def test_generated_replace_confirmation_file_name_is_literal(qtbot):
+    box, _affirm, _dismiss = setup_tab_module.build_replace_generated_confirmation(
+        None, "<b>x</b>.zip"
+    )
+    qtbot.addWidget(box)
+
+    assert "<b>x</b>.zip" in box.text()
+    assert box.textFormat() == Qt.TextFormat.PlainText
+
+
+def test_confirm_replace_generated_true_only_when_affirm_clicked(qtbot, monkeypatch):
+    for click_affirm in (True, False):
+        built: dict = {}
+        real_build = setup_tab_module.build_replace_generated_confirmation
+
+        def spy_build(parent, name, _real=real_build, _built=built):
+            box, affirm, dismiss = _real(parent, name)
+            qtbot.addWidget(box)
+            _built["buttons"] = (affirm, dismiss)
+            return box, affirm, dismiss
+
+        monkeypatch.setattr(setup_tab_module, "build_replace_generated_confirmation", spy_build)
+
+        def fake_exec(box, _built=built, _affirm=click_affirm):
+            affirm, dismiss = _built["buttons"]
+            (affirm if _affirm else dismiss).click()
+            return 0
+
+        monkeypatch.setattr(QMessageBox, "exec", fake_exec)
+        assert setup_tab_module.confirm_replace_generated(None, "lib.zip") is click_affirm
+
+
+def test_existing_replace_confirmation_unchanged(qtbot):
+    box, _affirm, _dismiss = setup_tab_module.build_replace_confirmation(None)
+    qtbot.addWidget(box)
+
+    assert box.text() == setup_tab_module.REPLACE_CONFIRM_BODY
+
+
+def test_status_property_read_only(qtbot, monkeypatch, make_library_zip):
+    tab = _make_tab(qtbot, MockBackend())
+    assert tab.status == "NOT LOADED"
+
+    _choose_file(monkeypatch, tab, make_library_zip())
+    _load(tab)
+    assert tab.status == "VALID"
+
+    with pytest.raises(AttributeError):
+        tab.status = "INVALID"
+
+
+def _patch_confirm_generated(monkeypatch, answer: bool):
+    calls: list[tuple] = []
+
+    def fake(*args):
+        calls.append(args)
+        return answer
+
+    monkeypatch.setattr(setup_tab_module, "confirm_replace_generated", fake)
+    return calls
+
+
+def _invalid_zip(make_library_zip, valid_library_files):
+    files = dict(valid_library_files)
+    files["force_x.csv"] = "A,B\nnan,1.0\n0.1,1.1\n0.2,1.2\n0.3,1.3\n"
+    return make_library_zip(files, name="bad.zip")
+
+
+def test_load_path_valid_behaves_like_manual_load(qtbot, make_library_zip):
+    backend = MockBackend()
+    tab = _make_tab(qtbot, backend)
+    emissions = _record_library_changes(tab)
+    path = make_library_zip()
+
+    tab.load_path(str(path))
+
+    assert _child(tab, QLineEdit, "libraryPathEdit").text() == str(path)
+    assert tab.status == "VALID"
+    assert emissions == ["VALID"]
+    assert backend.get_library_metadata() is not None
+
+
+def test_load_path_invalid_emits_invalid(qtbot, make_library_zip, valid_library_files):
+    tab = _make_tab(qtbot, MockBackend())
+    emissions = _record_library_changes(tab)
+
+    tab.load_path(str(_invalid_zip(make_library_zip, valid_library_files)))
+
+    assert tab.status == "INVALID"
+    assert emissions == ["INVALID"]
+
+
+def test_load_path_replacing_nothing_loaded_skips_dialog(qtbot, monkeypatch, make_library_zip):
+    calls = _patch_confirm_generated(monkeypatch, False)
+    tab = _make_tab(qtbot, MockBackend())
+
+    assert tab.load_path_replacing(str(make_library_zip())) is True
+
+    assert calls == []
+    assert tab.status == "VALID"
+
+
+def test_load_path_replacing_keep_leaves_library(qtbot, monkeypatch, make_library_zip):
+    backend = MockBackend()
+    tab = _make_tab(qtbot, backend)
+    tab.load_path(str(make_library_zip(name="first.zip")))
+    emissions = _record_library_changes(tab)
+    calls = _patch_confirm_generated(monkeypatch, False)
+
+    result = tab.load_path_replacing(str(make_library_zip(name="second.zip")))
+
+    assert result is False
+    assert backend.get_library_metadata().source_name == "first.zip"
+    assert emissions == []
+    assert calls == [(tab, "second.zip")]
+
+
+def test_load_path_replacing_confirmed_replaces(qtbot, monkeypatch, make_library_zip):
+    backend = MockBackend()
+    tab = _make_tab(qtbot, backend)
+    tab.load_path(str(make_library_zip(name="first.zip")))
+    emissions = _record_library_changes(tab)
+    _patch_confirm_generated(monkeypatch, True)
+
+    result = tab.load_path_replacing(str(make_library_zip(name="second.zip")))
+
+    assert result is True
+    assert backend.get_library_metadata().source_name == "second.zip"
+    assert emissions == ["VALID"]
+
+
+def test_load_path_replacing_while_validating_returns_false(qtbot, monkeypatch, make_library_zip):
+    calls = _patch_confirm_generated(monkeypatch, True)
+    backend = MockBackend()
+    tab = _make_tab(qtbot, backend)
+    emissions = _record_library_changes(tab)
+    tab._validating = True
+
+    assert tab.load_path_replacing(str(make_library_zip())) is False
+
+    assert calls == []
+    assert emissions == []
+    assert backend.get_library_metadata() is None
