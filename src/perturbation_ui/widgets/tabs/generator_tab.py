@@ -50,6 +50,7 @@ from perturbation_ui.backend.generator.validation import GeneratorIssue, format_
 from perturbation_ui.backend.generator.writer import (
     LibraryWriteError,
     ensure_zip_suffix,
+    open_for_extend,
     write_library_zip,
 )
 from perturbation_ui.backend.preview import format_duration, format_rate
@@ -71,6 +72,12 @@ SAMPLE_RATE_CAPTION = "Sample rate (Hz)"
 DURATION_CAPTION = "Duration (s)"
 SOURCE_NEW = "New library (not saved yet)"
 SOURCE_SAVED = "Saved as {name}"
+SOURCE_EXTENDING = "Extending {name}"
+SOURCE_DIRTY_SUFFIX = " · unsaved changes"
+SETTINGS_LOCKED_NOTE = "Delete all profiles to change the sample rate or duration."
+OPEN_DIALOG_TITLE = "Open perturbation library to extend (.zip)"
+LIBRARY_NOT_OPENED = "Library Not Opened"
+OPEN_NEXT_TEXT = "Only a valid library can be extended. Fix the library ZIP or choose another one."
 TABLE_HEADERS = ["Variable", "Unit", "Min", "Max", "Profiles"]
 EMPTY_CELL = "—"
 NAME_CAPTION = "Name"
@@ -204,6 +211,54 @@ def build_overwrite_confirmation(
 def confirm_overwrite(parent: QWidget, file_name: str) -> bool:
     """Ask before overwriting an existing file; True only on Overwrite."""
     box, affirm, _ = build_overwrite_confirmation(parent, file_name)
+    box.exec()
+    return box.clickedButton() is affirm
+
+
+def _confirmation(parent: QWidget, title: str, body: str, accept: str, keep: str) -> tuple[QMessageBox, QPushButton, QPushButton]:
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.setWindowTitle(title)
+    box.setText(body)
+    affirm = box.addButton(accept, QMessageBox.ButtonRole.AcceptRole)
+    dismiss = box.addButton(keep, QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(dismiss)
+    box.setEscapeButton(dismiss)
+    return box, affirm, dismiss
+
+
+def build_delete_profile_confirmation(parent: QWidget, letter: str, variable: str, description: str, from_file: bool) -> tuple[QMessageBox, QPushButton, QPushButton]:
+    body = f"Profile {letter} of {variable} ({description}) will be removed from the draft. This cannot be undone."
+    if from_file:
+        body += " The original file is not changed unless you save over it."
+    return _confirmation(parent, f"Delete profile {letter}?", body, "Delete Profile", "Keep Profile")
+
+
+def confirm_delete_profile(parent: QWidget, letter: str, variable: str, description: str, from_file: bool) -> bool:
+    box, affirm, _ = build_delete_profile_confirmation(parent, letter, variable, description, from_file)
+    box.exec()
+    return box.clickedButton() is affirm
+
+
+def build_delete_variable_confirmation(parent: QWidget, name: str, profile_count: int) -> tuple[QMessageBox, QPushButton, QPushButton]:
+    noun = "profile" if profile_count == 1 else "profiles"
+    return _confirmation(parent, f"Delete variable {name}?", f"{name} and its {profile_count} {noun} will be removed from the draft. This cannot be undone.", "Delete Variable", "Keep Variable")
+
+
+def confirm_delete_variable(parent: QWidget, name: str, profile_count: int) -> bool:
+    box, affirm, _ = build_delete_variable_confirmation(parent, name, profile_count)
+    box.exec()
+    return box.clickedButton() is affirm
+
+
+def build_discard_draft_confirmation(parent: QWidget, variable_count: int, profile_count: int) -> tuple[QMessageBox, QPushButton, QPushButton]:
+    body = f"The current draft has unsaved changes ({variable_count} variables, {profile_count} profiles). Discard them and continue?"
+    return _confirmation(parent, "Discard draft?", body, "Discard Draft", "Keep Draft")
+
+
+def confirm_discard_draft(parent: QWidget, variable_count: int, profile_count: int) -> bool:
+    box, affirm, _ = build_discard_draft_confirmation(parent, variable_count, profile_count)
     box.exec()
     return box.clickedButton() is affirm
 
@@ -365,6 +420,7 @@ class GeneratorTab(QScrollArea):
         self._pending_letter: str | None = None
         self._previous_selection: tuple[str | None, str | None] = (None, None)
         self._busy = False
+        self._dirty = False
 
         content = QWidget()
         content.setObjectName("generatorContent")
@@ -389,6 +445,12 @@ class GeneratorTab(QScrollArea):
         source_row = QHBoxLayout()
         source_row.setSpacing(8)
         self._source_label = _plain_label(SOURCE_NEW, "generatorSourceLabel")
+        self._new_button = _make_button("newLibraryButton", "New Library", "Start an empty library draft (1000 Hz, 2.0 s, no variables)")
+        self._extend_button = _make_button("openExtendButton", "Open Library ZIP to Extend…", "Open a valid library ZIP and add new profiles to it. The original file is not changed unless you save over it.")
+        self._new_button.clicked.connect(self._on_new_library_clicked)
+        self._extend_button.clicked.connect(self._on_open_extend_clicked)
+        source_row.addWidget(self._new_button)
+        source_row.addWidget(self._extend_button)
         source_row.addWidget(self._source_label)
         source_row.addStretch(1)
         layout.addLayout(source_row)
@@ -408,8 +470,17 @@ class GeneratorTab(QScrollArea):
         edit_row.addStretch(1)
         layout.addLayout(edit_row)
 
+        self._settings_note = _plain_label("", "generatorSettingsNote", wrap=True)
+        self._settings_issues = _plain_label("", "generatorSettingsIssues", wrap=True)
+        self._settings_hint = _plain_label("", "generatorSettingsHint", wrap=True)
+        for label in (self._settings_note, self._settings_issues, self._settings_hint):
+            label.hide()
+            layout.addWidget(label)
+
         self._rate_edit.textChanged.connect(self._on_settings_text_changed)
         self._duration_edit.textChanged.connect(self._on_settings_text_changed)
+        self._rate_edit.editingFinished.connect(lambda: self._on_settings_committed("sample_rate"))
+        self._duration_edit.editingFinished.connect(lambda: self._on_settings_committed("duration"))
         return group
 
     def _build_splitter(self) -> QSplitter:
@@ -489,6 +560,9 @@ class GeneratorTab(QScrollArea):
         )
         self._add_variable_button.clicked.connect(self._on_add_variable_clicked)
         buttons.addWidget(self._add_variable_button)
+        self._delete_variable_button = _make_button("deleteVariableButton", "Delete Variable", "Remove the selected variable and all its profiles from the draft")
+        self._delete_variable_button.clicked.connect(self._on_delete_variable_clicked)
+        buttons.addWidget(self._delete_variable_button)
         buttons.addStretch(1)
         layout.addLayout(buttons)
         return group
@@ -538,6 +612,9 @@ class GeneratorTab(QScrollArea):
         self._profile_stack.addWidget(self._no_profiles_label)
         self._profile_stack.addWidget(self._profile_list)
         layout.addWidget(stack_host)
+        self._delete_profile_button = _make_button("deleteProfileButton", "Delete Profile", "Remove the selected profile from the draft")
+        self._delete_profile_button.clicked.connect(self._on_delete_profile_clicked)
+        layout.addWidget(self._delete_profile_button, alignment=Qt.AlignmentFlag.AlignRight)
         return group
 
     def _build_right_column(self) -> QWidget:
@@ -706,6 +783,32 @@ class GeneratorTab(QScrollArea):
             return
         self._update_timing_views()
 
+    def _on_settings_committed(self, which: str) -> None:
+        if self._settings_locked():
+            return
+        edit = self._rate_edit if which == "sample_rate" else self._duration_edit
+        if validation.parse_decimal(edit.text()) is None:
+            committed = self._draft.sample_rate_hz if which == "sample_rate" else self._draft.duration_s
+            edit.setText(format_rate_setting(committed) if which == "sample_rate" else format_duration_setting(committed))
+            self._settings_hint.setText(RATE_HINT if which == "sample_rate" else DURATION_HINT)
+            self._settings_hint.show()
+            _set_invalid(edit, False)
+            self._update_timing_views()
+            return
+        self._settings_hint.hide()
+        rate = validation.parse_decimal(self._rate_edit.text())
+        duration = validation.parse_decimal(self._duration_edit.text())
+        if rate is None or duration is None:
+            return
+        issues = validation.validate_library_settings(rate, duration)
+        self._settings_issues.setText("\n".join(ISSUE_PREFIX + issue.message for issue in issues))
+        self._settings_issues.setVisible(bool(issues))
+        self._mark_settings_invalid({issue.field for issue in issues if issue.field})
+        if not issues and (rate, duration) != (self._draft.sample_rate_hz, self._draft.duration_s):
+            self._apply_draft(draft_model.set_timing(self._draft, rate, duration))
+            self._mark_dirty()
+        self._update_timing_views()
+
     def _update_timing_views(self) -> None:
         rate, duration = self._effective_timing()
         count = validation.sample_count(rate, duration)
@@ -747,6 +850,7 @@ class GeneratorTab(QScrollArea):
         self._previous_selection = (None, None)
 
         self._sync_settings_edits()
+        self._update_settings_lock()
         target = pending_variable or previous[0]
         self._rebuild_variable_table(target)
         keep_letter = pending_letter
@@ -756,6 +860,7 @@ class GeneratorTab(QScrollArea):
         self._retarget(keep_letter)
         self._summary_label.setText(self._format_summary())
         self._source_label.setText(self._source_text())
+        self._delete_variable_button.setEnabled(self._selected_variable() is not None)
 
     def _sync_settings_edits(self) -> None:
         timing = (self._draft.sample_rate_hz, self._draft.duration_s)
@@ -772,6 +877,14 @@ class GeneratorTab(QScrollArea):
             edit.setReadOnly(locked)
             edit.style().unpolish(edit)
             edit.style().polish(edit)
+
+    def _update_settings_lock(self) -> None:
+        if self._draft.timing_locked:
+            name = Path(self._draft.source_path).name if self._draft.source_path else "the opened library"
+            self._settings_note.setText(f"Inherited from {name}. Sample rate and duration cannot change when extending a library.")
+        else:
+            self._settings_note.setText(SETTINGS_LOCKED_NOTE)
+        self._settings_note.setVisible(self._settings_locked())
 
     def _rebuild_variable_table(self, select_name: str | None) -> None:
         table = self._variable_table
@@ -836,10 +949,14 @@ class GeneratorTab(QScrollArea):
         self._update_target(var)
         self._update_timing_views()
         self._update_preview()
+        self._delete_variable_button.setEnabled(var is not None)
+        self._delete_profile_button.setEnabled(self._selected_letter() is not None)
 
     def _profile_tooltip(self, profile: DraftProfile) -> str:
         if profile.provenance:
             return signals.format_profile_tooltip(profile.provenance)
+        if profile.from_file and self._draft.source_path:
+            return f"Profile {profile.letter} from {Path(self._draft.source_path).name}"
         return ""
 
     def _update_target(self, var: DraftVariable | None) -> None:
@@ -889,8 +1006,17 @@ class GeneratorTab(QScrollArea):
 
     def _source_text(self) -> str:
         if self._saved_name is not None:
-            return SOURCE_SAVED.format(name=self._saved_name)
+            return SOURCE_SAVED.format(name=self._saved_name) + (SOURCE_DIRTY_SUFFIX if self._dirty else "")
+        if self._draft.source_path:
+            return SOURCE_EXTENDING.format(name=Path(self._draft.source_path).name) + (SOURCE_DIRTY_SUFFIX if self._dirty else "")
         return SOURCE_NEW
+
+    def _mark_dirty(self) -> None:
+        self._dirty = True
+        self._source_label.setText(self._source_text())
+
+    def _confirm_discard_if_dirty(self) -> bool:
+        return not self._dirty or confirm_discard_draft(self, len(self._draft.variables), self._draft.profile_count)
 
     # --- selection handlers ----------------------------------------------------------
 
@@ -899,6 +1025,81 @@ class GeneratorTab(QScrollArea):
 
     def _on_profile_selected(self) -> None:
         self._update_preview()
+        self._delete_profile_button.setEnabled(self._selected_letter() is not None)
+
+    def _on_new_library_clicked(self) -> None:
+        if not self._confirm_discard_if_dirty():
+            return
+        self._dirty = False
+        self._saved_name = None
+        self._last_save_path = None
+        self._written_timing = None
+        self._settings_issues.hide()
+        self._settings_hint.hide()
+        self._hide_issues()
+        self._mark_settings_invalid(set())
+        self._apply_draft(draft_model.new_draft())
+        self._source_label.setToolTip("")
+        self._set_status("")
+
+    def _on_open_extend_clicked(self) -> None:
+        if not self._confirm_discard_if_dirty():
+            return
+        path, _ = QFileDialog.getOpenFileName(self, OPEN_DIALOG_TITLE, "", DIALOG_FILTER)
+        if not path:
+            return
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        QApplication.processEvents()
+        try:
+            draft, lines = open_for_extend(path)
+        finally:
+            QApplication.restoreOverrideCursor()
+        if draft is None:
+            self._show_issues(LIBRARY_NOT_OPENED, lines, OPEN_NEXT_TEXT)
+            return
+        self._hide_issues()
+        self._dirty = False
+        self._saved_name = None
+        self._last_save_path = None
+        self._written_timing = None
+        self._settings_issues.hide()
+        self._settings_hint.hide()
+        self._mark_settings_invalid(set())
+        first = draft.variables[0] if draft.variables else None
+        self._apply_draft(draft, select_variable=first.name if first else None, select_letter=first.letters[0] if first and first.letters else None)
+        self._source_label.setToolTip(path)
+        self._set_status(f"Opened {Path(path).name}: {len(draft.variables)} variables, {draft.profile_count} profiles")
+
+    def _on_delete_variable_clicked(self) -> None:
+        var = self._selected_variable()
+        if var is None:
+            return
+        if var.profiles and not confirm_delete_variable(self, var.name, len(var.profiles)):
+            return
+        row = self._variable_table.currentRow()
+        updated = draft_model.delete_variable(self._draft, var.name)
+        next_name = updated.variables[min(row, len(updated.variables) - 1)].name if updated.variables else None
+        self._apply_draft(updated, select_variable=next_name)
+        self._mark_dirty()
+        self._hide_issues()
+        self._set_status(f"Deleted variable {var.name}")
+
+    def _on_delete_profile_clicked(self) -> None:
+        var = self._selected_variable()
+        letter = self._selected_letter()
+        if var is None or letter is None:
+            return
+        profile = var.profile(letter)
+        if not confirm_delete_profile(self, letter, var.name, profile.description, profile.from_file):
+            return
+        row = self._profile_list.currentRow()
+        updated = draft_model.delete_profile(self._draft, var.name, letter)
+        letters = updated.variable(var.name).letters
+        next_letter = letters[min(row, len(letters) - 1)] if letters else None
+        self._apply_draft(updated, select_variable=var.name, select_letter=next_letter)
+        self._mark_dirty()
+        self._hide_issues()
+        self._set_status(f"Deleted {var.name} profile {letter}")
 
     # --- Add Variable ----------------------------------------------------------------
 
@@ -933,6 +1134,7 @@ class GeneratorTab(QScrollArea):
             new_variable.max_value,
         )
         self._apply_draft(updated, select_variable=new_variable.name)
+        self._mark_dirty()
         for edit in (self._name_edit, self._unit_edit, self._min_edit, self._max_edit):
             edit.clear()
         self._name_edit.setFocus()
@@ -1009,6 +1211,7 @@ class GeneratorTab(QScrollArea):
         )
         self._hide_issues()
         self._apply_draft(updated, select_variable=var.name, select_letter=letter)
+        self._mark_dirty()
         self._set_status(
             STATUS_ADDED.format(
                 variable=var.name, letter=letter, description=generated.description
@@ -1062,6 +1265,7 @@ class GeneratorTab(QScrollArea):
         self._hide_issues()
         self._last_save_path = final
         self._saved_name = Path(final).name
+        self._dirty = False
         self._source_label.setText(self._source_text())
         self._source_label.setToolTip(final)
         self._set_status(STATUS_SAVED.format(path=final))
