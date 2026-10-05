@@ -152,3 +152,181 @@ def test_parse_sidecar_skips_bad_entries_keeps_good() -> None:
 def test_provenance_module_is_qt_free_and_strict() -> None:
     src = Path(provenance.__file__).read_text(encoding="utf-8")
     assert "Loader=StrictSafeLoader" in src
+
+
+# ---------------------------------------------------------------- extend
+
+from perturbation_ui.backend.generator.draft import (  # noqa: E402
+    delete_profile,
+    profile_capacity_problem,
+)
+from perturbation_ui.backend.generator.writer import open_for_extend  # noqa: E402
+from tests.conftest import VALID_FILES  # noqa: E402
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def _zip_sample(tmp_path: Path, name: str = "sample.zip") -> Path:
+    src = REPO / "examples" / "sample_library"
+    out = tmp_path / name
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+        for f in sorted(src.iterdir()):
+            zf.write(f, f.name)
+    return out
+
+
+def _rewrite(src: Path, dst: Path, replace: dict[str, bytes]) -> Path:
+    with zipfile.ZipFile(src) as zf:
+        files = {n: zf.read(n) for n in zf.namelist()}
+    files.update(replace)
+    with zipfile.ZipFile(dst, "w") as zf:
+        for n, d in files.items():
+            zf.writestr(n, d)
+    return dst
+
+
+def test_open_for_extend_sample_library(tmp_path: Path) -> None:
+    path = _zip_sample(tmp_path)
+    draft, lines = open_for_extend(path)
+    assert lines == [] and draft is not None
+    result, loaded = load_library_zip(path)
+    assert loaded is not None
+    md = loaded.metadata
+    assert draft.timing_locked is True
+    assert draft.sample_rate_hz == md.sample_rate_hz
+    assert draft.duration_s == md.duration_s
+    assert draft.library_version == md.library_version
+    assert draft.source_path == str(path)
+    assert [v.name for v in draft.variables] == [v.name for v in md.variables]
+    for dv, mv in zip(draft.variables, md.variables, strict=True):
+        assert (dv.file, dv.unit, dv.min_value, dv.max_value) == (
+            mv.file,
+            mv.unit,
+            mv.min_value,
+            mv.max_value,
+        )
+        assert dv.letters == mv.profiles
+        for p in dv.profiles:
+            assert p.from_file is True
+            assert p.description == FROM_FILE_DESCRIPTION
+            assert p.provenance is None
+            assert np.array_equal(p.values, loaded.waveforms[(dv.name, p.letter)])
+
+
+def test_open_for_extend_top_level_folder(make_library_zip) -> None:
+    path = make_library_zip(prefix="lib/")
+    draft, lines = open_for_extend(path)
+    assert draft is not None and lines == []
+    assert [v.name for v in draft.variables] == ["force_x", "force_y"]
+
+
+def test_open_for_extend_invalid_returns_loader_lines(make_library_zip) -> None:
+    files = dict(VALID_FILES)
+    files["force_x.csv"] = "A,B\n0.0,nan\n0.1,1.1\n0.2,1.2\n0.3,1.3\n"
+    path = make_library_zip(files)
+    draft, lines = open_for_extend(path)
+    assert draft is None
+    expected = [i.format_line() for i in load_library_zip(path)[0].issues]
+    assert expected and lines == expected
+
+
+def test_open_for_extend_missing_csv(make_library_zip) -> None:
+    files = {k: v for k, v in VALID_FILES.items() if k != "force_y.csv"}
+    path = make_library_zip(files)
+    draft, lines = open_for_extend(path)
+    assert draft is None
+    assert lines == [i.format_line() for i in load_library_zip(path)[0].issues]
+
+
+def test_open_for_extend_missing_path(tmp_path: Path) -> None:
+    path = tmp_path / "nope.zip"
+    draft, lines = open_for_extend(path)
+    assert draft is None
+    assert lines == [i.format_line() for i in load_library_zip(path)[0].issues]
+    assert lines and "file not found" in lines[0]
+
+
+def test_extend_add_save_reload_bit_exact(tmp_path: Path) -> None:
+    path = _zip_sample(tmp_path)
+    original = path.read_bytes()
+    draft, _ = open_for_extend(path)
+    assert draft is not None
+    draft = delete_profile(draft, "force_x", "B")
+    new_values = np.linspace(-1, 1, len(draft.variables[0].profiles[0].values))
+    draft, letter = add_profile(draft, "force_x", new_values, "new", _prov())
+    assert letter == "B"
+    out = write_library_zip(draft, tmp_path / "extended.zip")
+    assert path.read_bytes() == original
+    _, old = load_library_zip(path)
+    result, new = load_library_zip(out)
+    assert result.ok and new is not None and old is not None
+    for (name, letter_), arr in old.waveforms.items():
+        if (name, letter_) == ("force_x", "B"):
+            continue
+        assert np.array_equal(new.waveforms[(name, letter_)], arr)
+    assert np.array_equal(new.waveforms[("force_x", "B")], new_values)
+    assert new.metadata.library_version == old.metadata.library_version
+    for ov, nv in zip(old.metadata.variables, new.metadata.variables, strict=True):
+        assert (ov.file, ov.unit, ov.min_value, ov.max_value) == (
+            nv.file,
+            nv.unit,
+            nv.min_value,
+            nv.max_value,
+        )
+
+
+def test_reopen_generated_library_restores_provenance(tmp_path: Path) -> None:
+    out = write_library_zip(_draft(), tmp_path / "gen.zip")
+    draft, lines = open_for_extend(out)
+    assert draft is not None and lines == []
+    p = draft.variable("force_x").profile("A")
+    assert p.description == "first"
+    assert p.provenance is not None and p.provenance["type"] == "sine"
+    assert p.provenance["amplitude"] == 2.5
+
+
+def test_sidecar_entries_for_unknown_pairs_dropped(tmp_path: Path) -> None:
+    out = write_library_zip(_draft(), tmp_path / "gen.zip")
+    with zipfile.ZipFile(out) as zf:
+        doc = yaml.safe_load(zf.read(SIDECAR_NAME))
+    doc["profiles"].append({"variable": "ghost", "profile": "A", "description": "x", "params": {}})
+    doc["profiles"].append({"variable": "force_x", "profile": "F", "description": "x", "params": {}})
+    hacked = _rewrite(out, tmp_path / "hacked.zip", {SIDECAR_NAME: yaml.safe_dump(doc).encode()})
+    draft, _ = open_for_extend(hacked)
+    assert draft is not None
+    assert draft.variable("force_x").letters == ("A", "B")
+    assert [v.name for v in draft.variables] == ["force_x", "force_y"]
+
+
+def test_hostile_sidecar_ignored(tmp_path: Path) -> None:
+    out = write_library_zip(_draft(), tmp_path / "gen.zip")
+    hacked = _rewrite(
+        out, tmp_path / "hostile.zip", {SIDECAR_NAME: b"!!python/object/apply:os.system ['echo hi']"}
+    )
+    draft, lines = open_for_extend(hacked)
+    assert draft is not None and lines == []
+    p = draft.variable("force_x").profile("A")
+    assert p.description == FROM_FILE_DESCRIPTION and p.provenance is None
+
+
+def test_delete_from_file_profile_then_save(tmp_path: Path) -> None:
+    path = _zip_sample(tmp_path)
+    draft, _ = open_for_extend(path)
+    assert draft is not None
+    draft = delete_profile(draft, "force_y", "C")
+    out = write_library_zip(draft, tmp_path / "out.zip")
+    result, loaded = load_library_zip(out)
+    assert result.ok and loaded is not None
+    assert ("force_y", "C") not in loaded.waveforms
+
+
+def test_extend_full_variable_reports_capacity(tmp_path: Path) -> None:
+    n = 4
+    d = set_timing(new_draft(), 1000.0, n / 1000.0)
+    d = add_variable(d, "v", "N")
+    for i in range(26):
+        d, _ = add_profile(d, "v", np.full(n, float(i)), "x")
+    out = write_library_zip(d, tmp_path / "full.zip")
+    draft, lines = open_for_extend(out)
+    assert draft is not None, lines
+    assert profile_capacity_problem(draft.variable("v")) is not None
