@@ -14,9 +14,20 @@ from pathlib import Path
 
 import yaml
 
-from perturbation_ui.backend.generator.draft import DraftLibrary, save_problems
-from perturbation_ui.backend.generator.provenance import SIDECAR_NAME, build_sidecar
+from perturbation_ui.backend.generator.draft import (
+    DraftLibrary,
+    DraftProfile,
+    DraftVariable,
+    save_problems,
+)
+from perturbation_ui.backend.generator.provenance import (
+    FROM_FILE_DESCRIPTION,
+    SIDECAR_NAME,
+    build_sidecar,
+    parse_sidecar,
+)
 from perturbation_ui.backend.library import limits
+from perturbation_ui.backend.library.archive import inspect_archive, read_members
 from perturbation_ui.backend.library.loader import load_library_zip
 
 INTERNAL_ERROR_LINE = (
@@ -160,3 +171,67 @@ def write_library_zip(draft: DraftLibrary, path: str | os.PathLike[str]) -> Path
         tmp.unlink(missing_ok=True)
         raise
     return target
+
+
+def open_for_extend(
+    path: str | os.PathLike[str],
+) -> tuple[DraftLibrary | None, list[str]]:
+    """Open an existing library ZIP as a locked-timing draft to extend (D-10).
+
+    The archive goes through the unchanged strict `load_library_zip` first; on
+    any problem no draft is returned, only the loader's own issue lines. Every
+    existing waveform is kept exactly (never resampled or modified) and marked
+    `from_file`. Descriptions and provenance come from a readable generator.yaml
+    sidecar, else "(from file)". Other archive members are not carried over.
+    The app's loaded library is not touched.
+    """
+    result, loaded = load_library_zip(path)
+    if not result.ok or loaded is None:
+        return None, [i.format_line() for i in result.issues]
+
+    sidecar: dict = {}
+    try:
+        listing, _ = inspect_archive(path)
+        if listing is not None:
+            member = listing.manifest_dir + SIDECAR_NAME
+            if member in listing.names:
+                data, issues = read_members(path, [member])
+                if not issues and member in data:
+                    sidecar = parse_sidecar(data[member])
+    except Exception:  # noqa: BLE001 - the sidecar is optional metadata
+        sidecar = {}
+
+    metadata = loaded.metadata
+    variables = []
+    for info in metadata.variables:
+        profiles = []
+        for letter in info.profiles:
+            description, provenance = sidecar.get((info.name, letter), (FROM_FILE_DESCRIPTION, None))
+            profiles.append(
+                DraftProfile(
+                    letter,
+                    loaded.waveforms[(info.name, letter)],
+                    description,
+                    provenance,
+                    from_file=True,
+                )
+            )
+        variables.append(
+            DraftVariable(
+                info.name,
+                info.unit,
+                info.file,
+                info.min_value,
+                info.max_value,
+                tuple(sorted(profiles, key=lambda p: p.letter)),
+            )
+        )
+    draft = DraftLibrary(
+        sample_rate_hz=metadata.sample_rate_hz,
+        duration_s=metadata.duration_s,
+        variables=tuple(variables),
+        library_version=metadata.library_version,
+        source_path=str(path),
+        timing_locked=True,
+    )
+    return draft, []
