@@ -59,6 +59,9 @@ RELOAD_LABEL = "Reload / Validate Again"
 REPLACE_LABEL = "Replace Library"
 REPLACE_CONFIRM_TITLE = "Replace library?"
 REPLACE_CONFIRM_BODY = "Clear the loaded library and choose a different library ZIP? Session fields are kept."
+GENERATED_REPLACE_BODY = (
+    "The library was saved to {name}. Replace the loaded library with it? Session fields are kept."
+)
 KEEP_LIBRARY_LABEL = "Keep Current Library"
 DIALOG_TITLE = "Open perturbation library (.zip)"
 DIALOG_FILTER = "Perturbation library (*.zip)"
@@ -161,6 +164,33 @@ def build_replace_confirmation(parent: QWidget) -> tuple[QMessageBox, QPushButto
 def confirm_replace_library(parent: QWidget) -> bool:
     """Ask before discarding the loaded library; True only if Replace Library was clicked."""
     box, affirm, _ = build_replace_confirmation(parent)
+    box.exec()
+    return box.clickedButton() is affirm
+
+
+def build_replace_generated_confirmation(
+    parent: QWidget, file_name: str
+) -> tuple[QMessageBox, QPushButton, QPushButton]:
+    """Construct (without exec) the confirmation for replacing a VALID library with a saved one.
+
+    The file name is shown as plain text so a library archive name cannot inject
+    rich text; dismiss is the safe default and the Escape button.
+    """
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.setWindowTitle(REPLACE_CONFIRM_TITLE)
+    box.setText(GENERATED_REPLACE_BODY.format(name=file_name))
+    affirm = box.addButton(REPLACE_LABEL, QMessageBox.ButtonRole.AcceptRole)
+    dismiss = box.addButton(KEEP_LIBRARY_LABEL, QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(dismiss)
+    box.setEscapeButton(dismiss)
+    return box, affirm, dismiss
+
+
+def confirm_replace_generated(parent: QWidget, file_name: str) -> bool:
+    """Ask before replacing the loaded library with a saved one; True only on Replace Library."""
+    box, affirm, _ = build_replace_generated_confirmation(parent, file_name)
     box.exec()
     return box.clickedButton() is affirm
 
@@ -367,6 +397,11 @@ class SetupTab(QScrollArea):
         box.addWidget(self._violation_list)
         box.addWidget(helper)
         return panel
+
+    @property
+    def status(self) -> str:
+        """Current Library Status chip value (read-only)."""
+        return self._status
 
     # --- state rendering ---------------------------------------------------------
 
