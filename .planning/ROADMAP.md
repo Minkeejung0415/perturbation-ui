@@ -215,10 +215,20 @@ Plans:
 4. Each generated waveform is previewed and becomes the variable's next free profile letter. Profiles are immutable and can only be deleted, by explicit researcher action.
 5. Save & Load writes, via a save-as dialog, a library ZIP in the exact Phase 2 format. It loads through `BackendInterface.load_library` (with the Replace confirmation if a library is loaded) and comes back VALID with matching waveforms. The Perturbations and Schedule tabs react through `library_changed` exactly as for any library.
 
-**Plans:** 0 plans
+**Plans:** 11 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 03.2 to break down)
+- [ ] 03.2-01-PLAN.md — Sine generation core: strict validation, peak/RMS scaling, limit rejection; SciPy dependency (wave 1)
+- [ ] 03.2-02-PLAN.md — Draft library model (auto letters, delete-only) and atomic writer self-validated by the real loader (wave 1)
+- [ ] 03.2-03-PLAN.md — SetupTab load_path / load_path_replacing with the generated-library Replace confirmation (wave 1)
+- [ ] 03.2-04-PLAN.md — Generator tab walking slice: variables, Sine, preview, Save & Load through Setup; seven-tab order (wave 2)
+- [ ] 03.2-05-PLAN.md — SVS (SOS zero-phase, best-of-N) and Square backend; generator architecture guards (wave 2)
+- [ ] 03.2-06-PLAN.md — MVS (on-bin, minimum crest factor) and syncMS backend (wave 3)
+- [ ] 03.2-07-PLAN.md — Open-to-extend backend and generator.yaml provenance sidecar (wave 2)
+- [ ] 03.2-08-PLAN.md — Draft management UI: settings validation/lock, delete profile/variable, New Library / discard (wave 3)
+- [ ] 03.2-09-PLAN.md — Open Library ZIP to Extend UI and save over the original (wave 4)
+- [ ] 03.2-10-PLAN.md — SVS, MVS, Square, syncMS parameter pages in the signal form (wave 4)
+- [ ] 03.2-11-PLAN.md — End-to-end sample-library evidence and human verification (wave 5)
 
 ### Phase 4: Schedule Compilation → Prepared Execution Plan
 
