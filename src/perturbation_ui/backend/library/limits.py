@@ -35,6 +35,12 @@ PROFILE_ID_PATTERN = r"^[A-Z]$"
 # (D-20); products further than this relative tolerance from N are rejected.
 SAMPLE_COUNT_REL_TOL = 1e-9
 
+# Compiled-plan memory guard (Phase 4): 8 bytes x (variables + 1 time axis) x
+# total samples over all trials. Documented scale of 12 variables x 1 kHz x
+# 60 s x 50 trials is about 300 MB; exceeding the cap is rejected, never
+# truncated.
+MAX_PLAN_BYTES = 1024 * 1024 * 1024
+
 # Exact, case-sensitive manifest file name (D-18).
 MANIFEST_FILENAME = "manifest.yaml"
 
