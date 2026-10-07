@@ -23,7 +23,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 | 3 | Perturbation Selection, Extraction & Preview | 7/7 | Complete   | 2026-10-02 |
 | 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 13/14 | In Progress|  |
 | 3.2 | Signal Generator — quick generated perturbations (INSERTED) | 11/11 | Complete | 2026-10-07 |
-| 4 | Schedule Compilation → Prepared Execution Plan | 1/2 | In Progress|  |
+| 4 | Schedule Compilation → Prepared Execution Plan | 2/2 | Complete   | 2026-10-07 |
 | 5 | Experiment State Machine, Schedule Executor & Safety Gating | Run the compiled schedule through one mock Schedule Executor across IDLE→READY→ARMED→RUNNING→COMPLETE (+ ABORTED/ERROR), with safety gates | STATE-01..06, SCHED-07 | 5 |
 
 **Coverage:** 25/25 v1 requirements mapped ✓
@@ -242,14 +242,14 @@ Plans:
 2. Within a step, a selected profile's waveform plays once from its start: it is zero-padded when the step is longer than the waveform and truncated when shorter. "None" contributes all zeros of the step's length and is never omitted.
 3. Step start/end sample indices and per-step `(variable, profile)` metadata are recorded. The plan is immutable: recompiling (e.g. after an edit) produces a new object, never a mutation, and needs no I/O beyond data loaded in Phase 2.
 
-**Plans:** 1/2 plans executed
+**Plans:** 2/2 plans complete
 
 Plans:
 **Wave 1**
 - [x] 04-01-PLAN.md — TDD walking slice: Qt-free `backend/compiler.py` `compile_schedule` -> immutable `ExecutionPlan` of `TrialPlan`s (validate first, manifest order, pad/truncate/None, read-only copies, provenance) proven end to end on the sample library
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 04-02-PLAN.md — TDD: reject zero-outside-limits (D-09), inconsistent libraries and oversized plans (`limits.MAX_PLAN_BYTES`); float edge cases, zero-variable library, compiler I/O-free AST guard
+- [x] 04-02-PLAN.md — TDD: reject zero-outside-limits (D-09), inconsistent libraries and oversized plans (`limits.MAX_PLAN_BYTES`); float edge cases, zero-variable library, compiler I/O-free AST guard
 
 ---
 
