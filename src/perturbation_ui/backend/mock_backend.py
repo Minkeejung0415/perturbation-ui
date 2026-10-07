@@ -64,6 +64,15 @@ class MockBackend:
     def clear_library(self) -> None:
         self._library = None
 
+    def set_working_library(self, draft) -> LibraryLoadResult:
+        from perturbation_ui.backend.generator.working import prepare_working_library
+
+        if self.get_experiment_state() in ("ARMED", "RUNNING"):
+            raise ValueError("Cannot change the library while armed or running")
+        library = prepare_working_library(draft)
+        self._library = library
+        return LibraryLoadResult(True, (), library.metadata)
+
     def get_waveform(self, variable: str, profile: str) -> np.ndarray:
         if self._library is None:
             raise KeyError((variable, profile))

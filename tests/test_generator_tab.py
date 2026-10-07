@@ -141,10 +141,42 @@ def test_add_variable_selects_row_and_enables_generate(qtbot):
         "Target: force_x (N) · next profile A"
     )
     assert _child(tab, QPushButton, "generateButton").isEnabled()
-    for name in ("variableNameEdit", "variableUnitEdit", "variableMinEdit", "variableMaxEdit"):
+    assert _child(tab, QLineEdit, "variableNameEdit").text() == "force_x"
+    for name in ("variableUnitEdit", "variableMinEdit", "variableMaxEdit"):
         assert _child(tab, QLineEdit, name).text() == ""
     assert _visible(tab, QTableWidget, "generatorVariableTable")
     assert not _visible(tab, QWidget, "generatorNoVariablesPage")
+
+
+def test_editing_selected_name_starts_new_variable(qtbot):
+    tab = _tab(qtbot)
+    _add_variable(tab, "force_x", "N")
+    _add_variable(tab, "force_y", "N")
+    table = _child(tab, QTableWidget, "generatorVariableTable")
+    table.selectRow(0)
+    name = _child(tab, QLineEdit, "variableNameEdit")
+    assert name.text() == "force_x"
+    name.setCursorPosition(len(name.text()))
+    qtbot.keyClicks(name, "_new")
+    assert name.text() == "force_x_new"
+    assert table.currentRow() == -1
+    assert not table.selectedItems()
+    assert tab._selected_variable() is None
+    assert not _child(tab, QPushButton, "generateButton").isEnabled()
+    assert "New variable" in _child(tab, QLabel, "generatorStatusLabel").text()
+    before = tab.draft
+    tab._on_generate_clicked()
+    assert tab.draft is before
+    tab._refresh_views()
+    assert tab._selected_variable() is None
+    assert name.text() == "force_x_new"
+    _child(tab, QLineEdit, "variableUnitEdit").setText("N")
+    _child(tab, QPushButton, "addVariableButton").click()
+    assert tab._selected_variable().name == "force_x_new"
+    assert name.text() == "force_x_new"
+    assert _child(tab, QPushButton, "generateButton").isEnabled()
+    table.selectRow(1)
+    assert name.text() == "force_y"
 
 
 def test_invalid_variable_lists_every_problem_and_adds_nothing(qtbot):
@@ -457,7 +489,7 @@ def test_end_to_end_save_and_load_without_library(qtbot, monkeypatch, tmp_path):
     assert window.tabs.currentWidget() is tab
 
 
-def test_declined_replace_keeps_old_library(qtbot, monkeypatch, tmp_path):
+def test_save_shared_library_needs_no_replace_confirmation(qtbot, monkeypatch, tmp_path):
     window, tab, setup = _window(qtbot)
     _load_sample(monkeypatch, setup, tmp_path)
     _build_force_x(tab)
@@ -467,8 +499,7 @@ def test_declined_replace_keeps_old_library(qtbot, monkeypatch, tmp_path):
     _click_save(tab)
     assert final.exists()
     status = _child(tab, QLabel, "generatorStatusLabel").text()
-    assert status == f"Saved to {final} (not loaded)"
-    assert status.endswith("(not loaded)")
+    assert status == f"Saved to {final} and loaded"
     assert setup.status == STATUS_VALID
     names = [row.variable_name for row in window.findChild(PerturbationsTab).rows()]
     assert len(names) > 1  # the multi-variable sample library is still loaded
@@ -484,7 +515,7 @@ def test_accepted_replace_loads_new_library(qtbot, monkeypatch, tmp_path):
     _click_save(tab)
     assert _child(tab, QLabel, "generatorStatusLabel").text() == f"Saved to {final} and loaded"
     names = [row.variable_name for row in window.findChild(PerturbationsTab).rows()]
-    assert names == ["force_x"]
+    assert names == ["force_x", "force_y", "elbow_torque"]
 
 
 def test_appended_suffix_onto_existing_file_asks_to_overwrite(qtbot, monkeypatch, tmp_path):

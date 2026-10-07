@@ -152,6 +152,17 @@ class PerturbationsTab(QWidget):
     def on_library_changed(self, status: str) -> None:
         self.refresh_from_backend(status)
 
+    def on_working_library_changed(self) -> None:
+        """Keep still-valid choices when editing the current session library."""
+        selected = self._model.selections() if self._model is not None else ()
+        focused = self._focused
+        self.refresh_from_backend(STATUS_VALID)
+        for name, profile in selected:
+            if name in self._rows and profile in self._model.profiles_for(name):
+                self._on_profile_activated(name, profile)
+        if focused in self._rows:
+            self._set_focus(focused)
+
     def refresh_from_backend(self, status: str | None = None) -> None:
         metadata = self.backend.get_library_metadata()
         self._clear_rows()

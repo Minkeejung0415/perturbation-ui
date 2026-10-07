@@ -2,8 +2,8 @@
 
 A researcher defines variables, chooses one sample rate and duration, generates
 waveforms from typed parameters, previews each and keeps it as the variable's
-next profile letter. The tab owns an in-memory draft (`DraftLibrary`) and never
-touches the loaded library (D-01); every validation decision and all signal
+next profile letter. The tab edits an in-memory draft (`DraftLibrary`) and
+publishes session changes through the main window; validation and all signal
 synthesis live in the Qt-free `backend.generator` package, so the tab only
 collects text and renders the issues it gets back (D-05, D-21). Nothing is
 clipped, snapped or rounded: a problem is listed and nothing is added.
@@ -403,6 +403,7 @@ class GeneratorTab(QScrollArea):
     """Generator: define variables, generate and preview profiles, build a library draft."""
 
     library_saved = Signal(str)
+    working_library_changed = Signal(object, bool)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -421,6 +422,7 @@ class GeneratorTab(QScrollArea):
         self._previous_selection: tuple[str | None, str | None] = (None, None)
         self._busy = False
         self._dirty = False
+        self._creating_variable = False
 
         content = QWidget()
         content.setObjectName("generatorContent")
@@ -533,22 +535,23 @@ class GeneratorTab(QScrollArea):
         layout.addWidget(stack_host)
 
         self._name_edit = _make_edit("variableNameEdit", NAME_PLACEHOLDER)
+        self._name_edit.textEdited.connect(self._on_variable_name_edited)
         self._name_edit.setMinimumWidth(160)
         self._unit_edit = _make_edit("variableUnitEdit", UNIT_PLACEHOLDER, 96)
         self._min_edit = _make_edit("variableMinEdit", LIMIT_PLACEHOLDER, 120)
         self._max_edit = _make_edit("variableMaxEdit", LIMIT_PLACEHOLDER, 120)
         form = QGridLayout()
-        form.setHorizontalSpacing(8)
+        form.setHorizontalSpacing(16)
         form.setVerticalSpacing(8)
         form.addWidget(_caption(NAME_CAPTION, self._name_edit), 0, 0)
-        form.addWidget(self._name_edit, 0, 1)
-        form.addWidget(_caption(UNIT_CAPTION, self._unit_edit), 0, 2)
-        form.addWidget(self._unit_edit, 0, 3)
-        form.addWidget(_caption(MIN_CAPTION, self._min_edit), 1, 0)
-        form.addWidget(self._min_edit, 1, 1, Qt.AlignmentFlag.AlignLeft)
-        form.addWidget(_caption(MAX_CAPTION, self._max_edit), 1, 2)
-        form.addWidget(self._max_edit, 1, 3)
-        form.setColumnStretch(1, 1)
+        form.addWidget(_caption(UNIT_CAPTION, self._unit_edit), 0, 1)
+        form.addWidget(self._name_edit, 1, 0)
+        form.addWidget(self._unit_edit, 1, 1)
+        form.addWidget(_caption(MIN_CAPTION, self._min_edit), 2, 0)
+        form.addWidget(_caption(MAX_CAPTION, self._max_edit), 2, 1)
+        form.addWidget(self._min_edit, 3, 0, Qt.AlignmentFlag.AlignLeft)
+        form.addWidget(self._max_edit, 3, 1)
+        form.setColumnStretch(0, 1)
         layout.addLayout(form)
 
         layout.addWidget(_plain_label(NAME_HINT, "variableNameHint", wrap=True))
@@ -908,7 +911,7 @@ class GeneratorTab(QScrollArea):
                         item.setToolTip(var.name)
                     table.setItem(row, column, item)
             names = [v.name for v in variables]
-            if names:
+            if names and (select_name is not None or not self._creating_variable):
                 row = names.index(select_name) if select_name in names else 0
                 table.setCurrentCell(row, 0)
                 table.selectRow(row)
@@ -921,6 +924,11 @@ class GeneratorTab(QScrollArea):
     def _retarget(self, select_letter: str | None) -> None:
         """Re-point the profile list, target line, form context and preview."""
         var = self._selected_variable()
+        if var is not None:
+            if self._creating_variable:
+                self._set_status("")
+            self._creating_variable = False
+            self._name_edit.setText(var.name)
         lst = self._profile_list
         lst.blockSignals(True)
         try:
@@ -1014,6 +1022,24 @@ class GeneratorTab(QScrollArea):
     def _mark_dirty(self) -> None:
         self._dirty = True
         self._source_label.setText(self._source_text())
+        self.working_library_changed.emit(self._draft, True)
+
+    def adopt_library(self, draft: DraftLibrary) -> None:
+        """Display the library selected in Setup without publishing it again."""
+        self._creating_variable = False
+        self._name_edit.clear()
+        self._dirty = False
+        self._saved_name = None
+        self._last_save_path = None
+        self._written_timing = None
+        self._hide_issues()
+        self._apply_draft(draft)
+
+    def mark_saved(self, path: str) -> None:
+        self._last_save_path = path
+        self._saved_name = Path(path).name
+        self._dirty = False
+        self._source_label.setText(self._source_text())
 
     def _confirm_discard_if_dirty(self) -> bool:
         return not self._dirty or confirm_discard_draft(self, len(self._draft.variables), self._draft.profile_count)
@@ -1023,6 +1049,20 @@ class GeneratorTab(QScrollArea):
     def _on_variable_selected(self) -> None:
         self._retarget(None)
 
+    def _on_variable_name_edited(self, text: str) -> None:
+        variable = self._selected_variable()
+        if variable is not None and text == variable.name:
+            return
+        self._creating_variable = True
+        self._variable_table.blockSignals(True)
+        try:
+            self._variable_table.clearSelection()
+            self._variable_table.setCurrentCell(-1, -1)
+        finally:
+            self._variable_table.blockSignals(False)
+        self._retarget(None)
+        self._set_status("New variable: enter a name and click Add Variable before generating a signal.")
+
     def _on_profile_selected(self) -> None:
         self._update_preview()
         self._delete_profile_button.setEnabled(self._selected_letter() is not None)
@@ -1030,6 +1070,8 @@ class GeneratorTab(QScrollArea):
     def _on_new_library_clicked(self) -> None:
         if not self._confirm_discard_if_dirty():
             return
+        self._creating_variable = False
+        self._name_edit.clear()
         self._dirty = False
         self._saved_name = None
         self._last_save_path = None
@@ -1039,6 +1081,7 @@ class GeneratorTab(QScrollArea):
         self._hide_issues()
         self._mark_settings_invalid(set())
         self._apply_draft(draft_model.new_draft())
+        self.working_library_changed.emit(self._draft, False)
         self._source_label.setToolTip("")
         self._set_status("")
 
@@ -1069,6 +1112,7 @@ class GeneratorTab(QScrollArea):
         self._apply_draft(draft, select_variable=first.name if first else None, select_letter=first.letters[0] if first and first.letters else None)
         self._source_label.setToolTip(path)
         self._set_status(f"Opened {Path(path).name}: {len(draft.variables)} variables, {draft.profile_count} profiles")
+        self.working_library_changed.emit(self._draft, False)
 
     def _on_delete_variable_clicked(self) -> None:
         var = self._selected_variable()
@@ -1135,7 +1179,7 @@ class GeneratorTab(QScrollArea):
         )
         self._apply_draft(updated, select_variable=new_variable.name)
         self._mark_dirty()
-        for edit in (self._name_edit, self._unit_edit, self._min_edit, self._max_edit):
+        for edit in (self._unit_edit, self._min_edit, self._max_edit):
             edit.clear()
         self._name_edit.setFocus()
 

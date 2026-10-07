@@ -515,6 +515,22 @@ class SetupTab(QScrollArea):
         self._update_controls()
         self._on_load_clicked()
 
+    def show_working_library(self, metadata, path: str | None, dirty: bool) -> None:
+        """Render session changes; the source archive is untouched."""
+        self._path_edit.setText(path or "")
+        self._render_valid(metadata)
+        if dirty or not path:
+            self._summary_strip.setText(self._summary_strip.text() + " · Unsaved changes (session only)")
+        self._update_controls()
+
+    def show_empty_library(self) -> None:
+        self._path_edit.clear()
+        self._variable_table.setRowCount(0)
+        self._summary_strip.clear()
+        self._set_status(STATUS_NOT_LOADED)
+        self._show_region(self._empty_label)
+        self._update_controls()
+
     def load_path_replacing(self, path: str) -> bool:
         """Load `path`, asking first when a VALID library would be replaced.
 

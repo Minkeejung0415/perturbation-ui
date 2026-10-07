@@ -30,6 +30,7 @@ from perturbation_ui.backend.library.models import LibraryLoadResult, LibraryMet
 
 if TYPE_CHECKING:
     import numpy as np
+    from perturbation_ui.backend.generator.draft import DraftLibrary
 
 
 @runtime_checkable
@@ -70,6 +71,10 @@ class BackendInterface(Protocol):
 
     def clear_library(self) -> None:
         """Drop any currently loaded library."""
+        ...
+
+    def set_working_library(self, draft: "DraftLibrary") -> LibraryLoadResult:
+        """Validate and publish an in-memory library without writing files."""
         ...
 
     def get_waveform(self, variable: str, profile: str) -> np.ndarray:

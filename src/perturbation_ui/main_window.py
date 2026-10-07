@@ -9,9 +9,10 @@ from __future__ import annotations
 from PySide6.QtWidgets import QFrame, QMainWindow, QTabWidget, QVBoxLayout, QWidget
 
 from perturbation_ui.backend.interface import BackendInterface
+from perturbation_ui.backend.generator.draft import new_draft
+from perturbation_ui.backend.generator.writer import open_for_extend
 from perturbation_ui.widgets.status_banner import StatusBanner
 from perturbation_ui.widgets.tabs.generator_tab import (
-    LOAD_OUTCOME_DECLINED,
     LOAD_OUTCOME_FAILED,
     LOAD_OUTCOME_LOADED,
     GeneratorTab,
@@ -21,7 +22,7 @@ from perturbation_ui.widgets.tabs.perturbations_tab import PerturbationsTab
 from perturbation_ui.widgets.tabs.results_tab import ResultsTab
 from perturbation_ui.widgets.tabs.safety_tab import SafetyTab
 from perturbation_ui.widgets.tabs.schedule_tab import ScheduleTab
-from perturbation_ui.widgets.tabs.setup_tab import STATUS_VALID, SetupTab
+from perturbation_ui.widgets.tabs.setup_tab import STATUS_VALID, STATUS_NOT_LOADED, SetupTab
 
 # Module-level ordered tab registry. Setup is active by default (D-07).
 TAB_SPECS: list[tuple[type[QWidget], str]] = [
@@ -75,7 +76,7 @@ class MainWindow(QMainWindow):
         """Populate `self.tabs` from the module-level `TAB_SPECS` registry.
 
         Setup, Perturbations and Schedule take the backend; the Generator tab
-        takes none (it never touches the loaded library, D-01). Setup's
+        publishes working-library changes through this window. Setup's
         `library_changed` drives both: the Perturbations tab resets its
         selections on every library change (D-09) and shows the empty state
         for a non-VALID library (D-11), while the Schedule tab re-validates its
@@ -93,18 +94,46 @@ class MainWindow(QMainWindow):
         built[SetupTab].library_changed.connect(built[ScheduleTab].on_library_changed)
         self._setup_tab = built[SetupTab]
         self._generator_tab = built[GeneratorTab]
+        self._perturbations_tab = built[PerturbationsTab]
+        self._schedule_tab = built[ScheduleTab]
+        self._setup_tab.library_changed.connect(self._on_setup_library_changed)
+        self._generator_tab.working_library_changed.connect(self._on_working_library_changed)
         built[GeneratorTab].library_saved.connect(self._on_generated_library_saved)
+
+    def _on_setup_library_changed(self, status: str) -> None:
+        if status == STATUS_VALID:
+            draft, issues = open_for_extend(self._setup_tab._path_edit.text())
+            if draft is not None:
+                self._generator_tab.adopt_library(draft)
+        else:
+            self._generator_tab.adopt_library(new_draft())
+
+    def _on_working_library_changed(self, draft, dirty: bool) -> None:
+        if not draft.variables:
+            self.backend.clear_library()
+            self._setup_tab.show_empty_library()
+            self._perturbations_tab.on_library_changed(STATUS_NOT_LOADED)
+            self._schedule_tab.on_library_changed(STATUS_NOT_LOADED)
+            return
+        result = self.backend.set_working_library(draft)
+        self._setup_tab.show_working_library(result.metadata, draft.source_path, dirty)
+        if dirty:
+            self._perturbations_tab.on_working_library_changed()
+        else:
+            self._perturbations_tab.on_library_changed(STATUS_VALID)
+        self._schedule_tab.on_library_changed(STATUS_VALID)
 
     def _on_generated_library_saved(self, path: str) -> None:
         """Load a Generator-saved library through Setup and report the outcome back.
 
-        A Qt slot's return value is discarded, so the outcome flows back by this
-        explicit call. Setup asks before replacing a VALID library (D-27).
+        Saving persists the already shared library; no second replacement
+        confirmation is needed.
         """
-        if not self._setup_tab.load_path_replacing(path):
-            outcome = LOAD_OUTCOME_DECLINED
-        elif self._setup_tab.status == STATUS_VALID:
+        self._setup_tab.load_path(path)
+        if self._setup_tab.status == STATUS_VALID:
             outcome = LOAD_OUTCOME_LOADED
         else:
             outcome = LOAD_OUTCOME_FAILED
         self._generator_tab.show_load_outcome(path, outcome)
+        if outcome == LOAD_OUTCOME_LOADED:
+            self._generator_tab.mark_saved(path)

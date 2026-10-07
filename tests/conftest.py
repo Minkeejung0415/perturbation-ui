@@ -133,6 +133,13 @@ class StubBackend:
     def get_library_metadata(self) -> LibraryMetadata | None:
         return self.metadata
 
+    def set_working_library(self, draft):
+        from perturbation_ui.backend.generator.working import prepare_working_library
+        library = prepare_working_library(draft)
+        self.metadata = library.metadata
+        self.waveforms = dict(library.waveforms)
+        return LibraryLoadResult(True, (), self.metadata)
+
     def clear_library(self) -> None:
         self.clear_calls += 1
         self.metadata = None
