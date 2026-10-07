@@ -32,9 +32,10 @@ ever applied to hardware.
 - [x] Application extracts the correct full time-series waveform for each (variable, profile) selection — Validated in Phase 3: Perturbation Selection, Extraction & Preview
 - [x] Researcher can preview a selected waveform (small per-row preview + larger detail view) with metadata (unit, sample rate, duration) — Validated in Phase 3: Perturbation Selection, Extraction & Preview
 
+- [x] A valid Experiment Schedule compiles into an immutable, in-memory prepared buffer ready for later real-time execution (no execution yet) — Validated in Phase 4: Schedule Compilation → Prepared Execution Plan
+
 ### Active
 
-- [ ] Selected waveforms are prepared into a buffer ready for later real-time execution (no execution yet)
 - [ ] Experiment state machine exists (IDLE, READY, ARMED, RUNNING, COMPLETE, ABORTED, ERROR); Phase 1 only needs IDLE/READY to reflect library-load status
 
 ### Out of Scope
@@ -119,6 +120,8 @@ ever applied to hardware.
 | Add a Signal Generator as Phase 3.2 (after 3.1, before Phase 4) | 2026-10-05: user request, so quick perturbations need no hand-made CSV. The user chose to insert it before Phase 4 rather than append it as Phase 6 | ✓ Roadmap updated; 03.2-CONTEXT.md |
 | The generator creates a new library ZIP (Phase 2 format) and loads it through the normal validator. It never adds profiles to the loaded library in memory | 2026-10-05: user correction ("we are creating the new csv file which can be used as a new library"). Generated and hand-made libraries are trusted identically. "Add to Schedule" became Save & Load, then the Schedule as usual | ✓ 03.2 D-01..D-04 |
 | Signal behavior follows generateSignal.m (primary) and MVS_SignalGenerator.m (legacy), kept in docs/reference/matlab/ | 2026-10-05: user-provided references. Overrides: MATLAB time axis t = dt..duration kept; amplitude per signal as peak/RMS; periodic Square (amplitude/frequency/duty/offset); off-bin MVS frequencies rejected; optional seeds; SciPy added for Butterworth/filtfilt; syncMS included | ✓ 03.2 D-12..D-20 |
+| Phase 4 design decisions delegated to Claude, following the existing code | 2026-10-07: the user said "you do it corresponding to the current structure". Outcome: each Trial compiles to its own TrialPlan, the whole schedule compiles all or nothing, and rest is metadata only. Arrays are read-only copies in manifest order. A zero from None or padding outside the declared limits is rejected. The compiler is backend-only, with no UI or BackendInterface change | ✓ 04-CONTEXT D-01..D-13 |
+| Phase 4 branch stacked on the unmerged Phase 3.2 branch | 2026-10-07: main is 242 commits behind and lacks Phases 2–3.2, so forking from origin/main would lose `schedule.py` and the library code. The user chose a new branch off the current HEAD | ✓ gsd/phase-04-schedule-compilation-prepared-execution-plan |
 
 ## Evolution
 
@@ -138,4 +141,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-10-02 after Phase 3 completion*
+*Last updated: 2026-10-07 after Phase 4 completion*
