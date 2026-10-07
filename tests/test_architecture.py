@@ -286,3 +286,35 @@ def test_guard_covers_every_ui_module():
         f"architecture guard only discovered {len(discovered)} modules under "
         f"{PACKAGE_ROOT} — the glob may be silently matching nothing"
     )
+
+
+_COMPILER_BANNED_TOP_LEVEL = {"PySide6", "os", "io", "pathlib", "zipfile", "csv", "yaml", "shutil", "tempfile"}
+_COMPILER_BANNED_PREFIXES = (
+    "perturbation_ui.widgets",
+    "perturbation_ui.main_window",
+    "perturbation_ui.backend.mock_backend",
+    "perturbation_ui.backend.selection",
+    "perturbation_ui.backend.generator",
+    "perturbation_ui.backend.library.loader",
+    "perturbation_ui.backend.library.archive",
+    "perturbation_ui.backend.library.manifest",
+    "perturbation_ui.backend.library.waveforms",
+)
+
+
+def test_compiler_is_io_free():
+    compiler = PACKAGE_ROOT / "backend" / "compiler.py"
+    assert compiler.exists(), "backend/compiler.py is missing"
+    offenders: list[str] = []
+    for name in _resolved_import_names(compiler):
+        top = _top_level(name)
+        if (
+            top in _COMPILER_BANNED_TOP_LEVEL
+            or top in _BANNED_ROS2_TOP_LEVEL
+            or any(name == bad or name.startswith(bad + ".") for bad in _COMPILER_BANNED_PREFIXES)
+        ):
+            offenders.append(f"imports {name}")
+    for node in ast.walk(ast.parse(compiler.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open":
+            offenders.append(f"calls open() at line {node.lineno}")
+    assert not offenders, "backend/compiler.py must stay Qt-free and I/O-free:\n" + "\n".join(sorted(offenders))
