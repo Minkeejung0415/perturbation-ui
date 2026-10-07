@@ -25,7 +25,7 @@ Requirements for the initial milestone (mock-data-only researcher UI). Each maps
 - [x] **PERT-03**: Researcher sees a small waveform preview per variable row reflecting its current selection
 - [x] **PERT-04**: Researcher sees a larger detail waveform preview for the currently selected variable/profile
 - [x] **PERT-05**: Waveform preview displays metadata — unit, sample rate, duration
-- [ ] **PERT-06**: A valid Experiment Schedule compiles into an immutable prepared execution plan containing: a common time axis, deterministic (manifest) variable ordering, one concatenated sample array per variable (each step contributes exactly `duration_s × sample_rate_hz` samples; a selected waveform plays once, zero-padded when the step is longer and truncated when shorter; "None" is an all-zero segment, never omitted), recorded step boundaries, and per-step `(variable, profile)` metadata. Recompiling produces a new object rather than mutating the existing one.
+- [x] **PERT-06**: A valid Experiment Schedule compiles into an immutable prepared execution plan containing: a common time axis, deterministic (manifest) variable ordering, one concatenated sample array per variable (each step contributes exactly `duration_s × sample_rate_hz` samples; a selected waveform plays once, zero-padded when the step is longer and truncated when shorter; "None" is an all-zero segment, never omitted), recorded step boundaries, and per-step `(variable, profile)` metadata. Recompiling produces a new object rather than mutating the existing one.
 - [x] **PERT-07**: The Perturbations tab is a library browser/previewer only — its selections never feed execution (the Experiment Schedule is the single execution mechanism)
 
 ### UI Shell
@@ -137,7 +137,7 @@ Which phases cover which requirements.
 | PERT-03 | Phase 3 | Complete |
 | PERT-04 | Phase 3 | Complete |
 | PERT-05 | Phase 3 | Complete |
-| PERT-06 | Phase 4 | Pending |
+| PERT-06 | Phase 4 | Complete |
 | PERT-07 | Phase 3.1 | Complete |
 | SCHED-01 | Phase 3.1 | Complete |
 | SCHED-02 | Phase 3.1 | Complete |
