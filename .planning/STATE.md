@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
-stopped_at: Phase 3.2 plan 11 human verification checkpoint
-last_updated: "2026-10-05"
-last_activity: 2026-10-05 -- Phase 03.2 plans 06, 08, 09, 10 completed; plan 11 automated evidence green
+status: phase-complete
+stopped_at: Phase 3.2 complete
+last_updated: "2026-10-07"
+last_activity: 2026-10-07 -- Phase 03.2 complete; human verification approved
 progress:
   total_phases: 7
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 43
-  completed_plans: 40
-  percent: 93
+  completed_plans: 41
+  percent: 95
 ---
 
 # Project State
@@ -25,10 +25,10 @@ See: .planning/PROJECT.md (updated 2026-09-24)
 
 ## Current Position
 
-Phase: 03.2 (signal-generator-quick-generated-perturbations) — EXECUTING
+Phase: 03.2 (signal-generator-quick-generated-perturbations) — COMPLETE
 Plan: 11 of 11
-Status: Human verification pending for Phase 03.2 plan 11
-Last activity: 2026-10-05 -- Full automated suite green; human Generator tab review pending
+Status: Phase 03.2 complete (915 tests passing)
+Last activity: 2026-10-07 -- Human Generator tab review approved; shared session library correction committed
 
 ## Roadmap Status
 
@@ -84,13 +84,14 @@ Last activity: 2026-10-05 -- Full automated suite green; human Generator tab rev
 - [Phase 03.1]: Plan 03.1-05: every Schedule toolbar action requires a valid library and no lock; an editor injected already locked is presented locked
 - [Phase 03.1]: Plan 03.1-06: one Setup library_changed signal drives both Perturbations (reset, D-09) and Schedule (re-validate, never reset, D-14); six tabs in D-06 order
 - [Phase 03.1]: 03.1-07 human checkpoint: Schedule becomes an ordered list of Trials (collapsible sections, each with the existing step table and a per-trial rest time); folded into 03.1 as gap closure (SCHED-08, D-21..D-26)
+- [Phase 03.2]: 03.2-11 human review: Generator and Setup share one in-memory session library (no separate draft, no second Replace confirmation after Save & Load); editing a selected variable name starts a new variable
 - [Phase 03.1]: Execution recorded for Phase 4/5 (SCHED-09): arm before every trial, then the trial's rest countdown, then auto-start; one recording per trial
 
 ## Session
 
-**Stopped at:** Phase 3.2 plan 11 human Generator tab verification checkpoint
-**Resume file:** .planning/phases/03.2-signal-generator-quick-generated-perturbations/03.2-11-PLAN.md
-**Next step:** Collect the plan 11 human checklist result, then complete its SUMMARY and phase verification. Phase 03.1 plan 14 remains open separately.
+**Stopped at:** Phase 3.2 complete
+**Resume file:** None
+**Next step:** Phase 03.1 plan 14 (human verification) remains open; then plan Phase 4.
 
 ## Notes
 

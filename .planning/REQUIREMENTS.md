@@ -59,13 +59,13 @@ Terminology: **Perturbation Configuration** = one selection (None or a profile) 
 
 ### Signal Generator
 
-- [ ] **GEN-01**: A Generator tab (next to Setup) lets a researcher build a new perturbation library, or open a valid library ZIP and extend it. They define variables (name, unit, optional min/max) and one library-level sample rate and duration (defaults 1000 Hz / 2.0 s; inherited and locked when extending; non-integral sample counts rejected, never rounded)
-- [ ] **GEN-02**: Sine, SVS (stochastic filtered noise), MVS (multisine), Square and syncMS signals generate from typed per-type parameters, following `docs/reference/matlab/generateSignal.m` (primary) and `MVS_SignalGenerator.m` (legacy) except where 03.2-CONTEXT overrides them
-- [ ] **GEN-03**: Amplitude is set per signal as a target peak or target RMS. Random types (SVS, MVS, syncMS) accept an optional seed, and the same seed and parameters reproduce the identical waveform
-- [ ] **GEN-04**: Invalid parameters, and waveforms exceeding the variable's declared min/max, are rejected at Generate with specific messages. Nothing is clipped, snapped or clamped
-- [ ] **GEN-05**: Each generated waveform is previewed and stored as that variable's next free profile letter (A–Z). Profiles are immutable and deleted only by explicit researcher action
-- [ ] **GEN-06**: Save & Load writes a library ZIP in the exact Phase 2 format to a path chosen in a save-as dialog (confirming overwrite), then loads it through the standard loader and validator (Replace confirmation if a library is loaded). Downstream tabs react via `library_changed`
-- [ ] **GEN-07**: Signal generation and library writing are Qt-free backend code covered by the architecture guard. A generated library round-trips through `load_library` as VALID with matching waveforms
+- [x] **GEN-01**: A Generator tab (next to Setup) lets a researcher build a new perturbation library, or open a valid library ZIP and extend it. They define variables (name, unit, optional min/max) and one library-level sample rate and duration (defaults 1000 Hz / 2.0 s; inherited and locked when extending; non-integral sample counts rejected, never rounded)
+- [x] **GEN-02**: Sine, SVS (stochastic filtered noise), MVS (multisine), Square and syncMS signals generate from typed per-type parameters, following `docs/reference/matlab/generateSignal.m` (primary) and `MVS_SignalGenerator.m` (legacy) except where 03.2-CONTEXT overrides them
+- [x] **GEN-03**: Amplitude is set per signal as a target peak or target RMS. Random types (SVS, MVS, syncMS) accept an optional seed, and the same seed and parameters reproduce the identical waveform
+- [x] **GEN-04**: Invalid parameters, and waveforms exceeding the variable's declared min/max, are rejected at Generate with specific messages. Nothing is clipped, snapped or clamped
+- [x] **GEN-05**: Each generated waveform is previewed and stored as that variable's next free profile letter (A–Z). Profiles are immutable and deleted only by explicit researcher action
+- [x] **GEN-06**: Save & Load writes a library ZIP in the exact Phase 2 format to a path chosen in a save-as dialog (confirming overwrite), then loads it through the standard loader and validator (Replace confirmation if a library is loaded). Downstream tabs react via `library_changed`. *Amended 2026-10-07 (03.2-11 human review): Generator and Setup share one session library, so Save & Load does not ask for a second Replace confirmation*
+- [x] **GEN-07**: Signal generation and library writing are Qt-free backend code covered by the architecture guard. A generated library round-trips through `load_library` as VALID with matching waveforms
 
 ### Setup
 
@@ -119,7 +119,7 @@ Which phases cover which requirements.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| UISH-01 | Phase 1 (5 tabs), Phase 3.1 (Schedule tab), Phase 3.2 (Generator tab) | Pending (3.2) |
+| UISH-01 | Phase 1 (5 tabs), Phase 3.1 (Schedule tab), Phase 3.2 (Generator tab) | Complete |
 | UISH-02 | Phase 1 | Complete |
 | UISH-03 | Phase 1 | Complete |
 | SETUP-01 | Phase 2 | Complete |
@@ -148,13 +148,13 @@ Which phases cover which requirements.
 | SCHED-07 | Phase 5 | Pending |
 | SCHED-08 | Phase 3.1 | Pending |
 | SCHED-09 | Phase 5 | Pending |
-| GEN-01 | Phase 3.2 | Pending |
-| GEN-02 | Phase 3.2 | Pending |
-| GEN-03 | Phase 3.2 | Pending |
-| GEN-04 | Phase 3.2 | Pending |
-| GEN-05 | Phase 3.2 | Pending |
-| GEN-06 | Phase 3.2 | Pending |
-| GEN-07 | Phase 3.2 | Pending |
+| GEN-01 | Phase 3.2 | Complete |
+| GEN-02 | Phase 3.2 | Complete |
+| GEN-03 | Phase 3.2 | Complete |
+| GEN-04 | Phase 3.2 | Complete |
+| GEN-05 | Phase 3.2 | Complete |
+| GEN-06 | Phase 3.2 | Complete |
+| GEN-07 | Phase 3.2 | Complete |
 | STATE-01 | Phase 5 | Pending |
 | STATE-02 | Phase 5 | Pending |
 | STATE-03 | Phase 5 | Pending |
