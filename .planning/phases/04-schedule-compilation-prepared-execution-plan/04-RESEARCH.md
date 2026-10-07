@@ -283,10 +283,10 @@ Security enforcement applies minimally: no network, auth, or untrusted parsing i
 | A3 | No re-check of the whole-sample rule is needed after `validate_schedule` | Don't Hand-Roll | If validate_schedule's rule changes, `round()` could mask a bad count; mitigated by tests on edge cases |
 | A4 | 1-based plan indices to match issue numbering | Pitfall 7 | Cosmetic; Phase 5 consumers must know the convention |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Where do the new `ISSUE_*` kinds live?** Recommendation: in `compiler.py` (keeps `schedule.py` unchanged); `ScheduleIssue` imported from `schedule`.
-2. **Library consistency check scope:** recommend checking only the `(variable, profile)` pairs the schedule actually uses plus `sample_count` match, to avoid O(all waveforms) cost; cheap either way.
+1. **Where do the new `ISSUE_*` kinds live?** Recommendation: in `compiler.py` (keeps `schedule.py` unchanged); `ScheduleIssue` imported from `schedule`. RESOLVED: adopted in 04-02 (kinds defined in `compiler.py`).
+2. **Library consistency check scope:** recommend checking only the `(variable, profile)` pairs the schedule actually uses plus `sample_count` match, to avoid O(all waveforms) cost; cheap either way. RESOLVED: adopted in 04-02 (only the used pairs plus `sample_count` are checked).
 
 ## Sources
 

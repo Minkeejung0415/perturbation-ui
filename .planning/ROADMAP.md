@@ -242,6 +242,15 @@ Plans:
 2. Within a step, a selected profile's waveform plays once from its start: it is zero-padded when the step is longer than the waveform and truncated when shorter. "None" contributes all zeros of the step's length and is never omitted.
 3. Step start/end sample indices and per-step `(variable, profile)` metadata are recorded. The plan is immutable: recompiling (e.g. after an edit) produces a new object, never a mutation, and needs no I/O beyond data loaded in Phase 2.
 
+**Plans:** 2 plans
+
+Plans:
+**Wave 1**
+- [ ] 04-01-PLAN.md — TDD walking slice: Qt-free `backend/compiler.py` `compile_schedule` -> immutable `ExecutionPlan` of `TrialPlan`s (validate first, manifest order, pad/truncate/None, read-only copies, provenance) proven end to end on the sample library
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 04-02-PLAN.md — TDD: reject zero-outside-limits (D-09), inconsistent libraries and oversized plans (`limits.MAX_PLAN_BYTES`); float edge cases, zero-variable library, compiler I/O-free AST guard
+
 ---
 
 ### Phase 5: Experiment State Machine, Schedule Executor & Software Safety Gating
