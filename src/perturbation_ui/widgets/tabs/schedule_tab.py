@@ -37,6 +37,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from perturbation_ui.backend.experiment.dto import RunProgress
+from perturbation_ui.backend.experiment.state import ExperimentState
 from perturbation_ui.backend.interface import BackendInterface
 from perturbation_ui.backend.schedule import (
     ISSUE_BAD_REST,
@@ -228,6 +230,10 @@ class ScheduleTab(QWidget):
         # UI-only per-trial step selection memory (T-15); never part of the schedule.
         self._trial_rows: dict[int, int] = {}
         self._retargeting = False
+        # Last run presentation pushed to the trial list and table (D-19: change-only updates).
+        self._presented_run: tuple[int | None, ExperimentState | None] = (None, None)
+        self._presented_state: ExperimentState | None = None
+        self._presented_step: int | None = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 24, 24, 24)
@@ -401,6 +407,7 @@ class ScheduleTab(QWidget):
         self._run_strip.arm_refused.connect(self.show_arm_issues)
         self._run_strip.acted.connect(self.refresh_run_state)
         self._run_strip.armed.connect(lambda _trial: self._sync_feedback())
+        self._run_strip.armed.connect(self._on_trial_armed)
         for signal in (self._model.changed, self._model.modelReset):
             signal.connect(self._run_strip.clear_refusal)
             signal.connect(self._run_strip.refresh)
@@ -409,6 +416,7 @@ class ScheduleTab(QWidget):
         self._present_lock(self._editor.locked)
         # Never set_locked from run controls here: an injected locked editor stays locked.
         self._run_strip.refresh()
+        self._present_run(self.backend.get_run_progress())
 
     # -- public API ---------------------------------------------------------
 
@@ -459,9 +467,15 @@ class ScheduleTab(QWidget):
         if bool(controls.schedule_locked) != self._editor.locked:
             self.set_locked(controls.schedule_locked)
         self._run_strip.refresh()
+        self._present_run(self.backend.get_run_progress())
 
     def refresh_run_progress(self) -> None:
         self._run_strip.refresh_progress()
+        progress = self.backend.get_run_progress()
+        if progress.state != self._presented_state:
+            self._present_run(progress)
+        elif progress.step_index != self._presented_step:
+            self._present_markers(progress)
 
     def refresh_from_backend(self, status: str | None = None) -> None:
         # Fetch first: a failing backend must leave the model and pages untouched.
@@ -490,6 +504,35 @@ class ScheduleTab(QWidget):
             self.locked_changed.emit(locked)
 
     # -- internals ----------------------------------------------------------
+
+    def _present_run(self, progress: RunProgress) -> None:
+        """Badge the armed/running trial's header and mark its steps (display only)."""
+        state = progress.state
+        active = (
+            state in (ExperimentState.ARMED, ExperimentState.RUNNING)
+            and progress.trial_index is not None
+        )
+        run = (progress.trial_index, state) if active else (None, None)
+        if run != self._presented_run:
+            self._presented_run = run
+            self._trial_list.set_run_trial(*run)
+        self._presented_state = state
+        self._present_markers(progress)
+
+    def _present_markers(self, progress: RunProgress) -> None:
+        running = progress.state == ExperimentState.RUNNING and progress.trial_index is not None
+        step = progress.step_index if running else None
+        self._presented_step = step
+        self._model.set_run_markers(progress.trial_index - 1 if running else None, step)
+
+    def _on_trial_armed(self, trial: int) -> None:
+        """Expand and reveal the armed trial once, at the accepted arm (D-06)."""
+        index = trial - 1
+        if not 0 <= index < len(self._editor.schedule.trials):
+            return
+        if self._model.trial_index != index:
+            self._on_toggle(index)
+        self._trial_list.ensure_expanded_visible()
 
     def _present_lock(self, locked: bool) -> None:
         self._locked_chip.setVisible(locked)
