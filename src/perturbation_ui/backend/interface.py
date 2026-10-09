@@ -10,10 +10,13 @@ integration exists. In v2, a future `rclpy`-backed adapter will implement the
 same Protocol, allowing the mock backend to be swapped out without any change
 to UI code (see CLAUDE.md's architecture boundary).
 
-`get_experiment_state()` returns `str` in v1. Phase 5 may narrow this to a
-`str`-based `Enum` (e.g. `ExperimentState`), which stays display-compatible
-with the status strip since `str`-based enums render identically to plain
-strings — no UI change required when that happens.
+`get_experiment_state()` returns `ExperimentState`, a `str`-based `Enum` that
+renders identically to plain text, so the status strip displays it unchanged.
+
+Phase 5 adds the run contract: arm a trial from the Experiment Schedule,
+advance the executor, and read run progress, run controls and session
+records. There is deliberately no start method — a trial starts by itself
+when its rest countdown ends.
 
 Phase 2 puts perturbation-library loading behind this Protocol too: the UI
 passes a ZIP path to `load_library` and renders the returned
@@ -24,13 +27,18 @@ always identified by `(variable, profile)`.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from perturbation_ui.backend.experiment.dto import ArmResult, RunControls, RunProgress
+from perturbation_ui.backend.experiment.session import TrialRecord
+from perturbation_ui.backend.experiment.state import ExperimentState
 from perturbation_ui.backend.library.models import LibraryLoadResult, LibraryMetadata
 
 if TYPE_CHECKING:
     import numpy as np
     from perturbation_ui.backend.generator.draft import DraftLibrary
+    from perturbation_ui.backend.schedule import ExperimentSchedule
 
 
 @runtime_checkable
@@ -49,8 +57,8 @@ class BackendInterface(Protocol):
         """Return the current data-recording state as display text."""
         ...
 
-    def get_experiment_state(self) -> str:
-        """Return the current experiment state-machine state as display text."""
+    def get_experiment_state(self) -> ExperimentState:
+        """Return the current experiment state-machine state (a str-based Enum)."""
         ...
 
     def get_trial_number(self) -> int | None:
@@ -79,4 +87,31 @@ class BackendInterface(Protocol):
 
     def get_waveform(self, variable: str, profile: str) -> np.ndarray:
         """Return the read-only float64 waveform for (variable, profile); raises KeyError if no VALID library is loaded or the pair does not exist."""
+        ...
+
+    def arm_trial(self, schedule: "ExperimentSchedule", trial_index: int | None = None) -> ArmResult:
+        """Compile the schedule and arm one trial; refusals change no state."""
+        ...
+
+    def advance(self) -> None:
+        """Advance the mock executor from the current clock; called by the UI tick.
+
+        Real backends treat this as a status poll only — it is never a real-time control loop, which lives in the ros2_control controller (CLAUDE.md real-time boundary).
+        """
+        ...
+
+    def get_run_progress(self) -> RunProgress:
+        """Return the armed/running trial's progress, or an idle snapshot."""
+        ...
+
+    def get_run_controls(self) -> RunControls:
+        """The single source for every run button's enabled state."""
+        ...
+
+    def get_session_records(self) -> tuple[TrialRecord, ...]:
+        """Return every finished trial attempt of the current session, oldest first."""
+        ...
+
+    def add_state_listener(self, callback: Callable[[], None]) -> Callable[[], None]:
+        """Register a no-argument callback fired after every committed state, session or library change; returns an unsubscribe callable."""
         ...

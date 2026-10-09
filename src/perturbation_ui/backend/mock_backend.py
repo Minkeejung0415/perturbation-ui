@@ -6,12 +6,24 @@ live hardware or experiment state.
 
 Library loading is real: it delegates to the Qt-free library service, so the
 mock validates perturbation libraries exactly as a production backend would.
+The experiment state machine and schedule executor are real too (Phase 5):
+RUNNING is simulated from an injected clock, with no hardware involved.
 """
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from perturbation_ui.backend.experiment.controller import (
+    ExperimentController,
+    LibraryLockedError,
+)
+from perturbation_ui.backend.experiment.dto import ArmResult, RunControls, RunProgress
+from perturbation_ui.backend.experiment.executor import Clock
+from perturbation_ui.backend.experiment.session import TrialRecord
+from perturbation_ui.backend.experiment.state import ACTIVE_STATES, ExperimentState
 from perturbation_ui.backend.library.loader import load_library_zip
 from perturbation_ui.backend.library.models import (
     LibraryLoadResult,
@@ -21,16 +33,23 @@ from perturbation_ui.backend.library.models import (
 
 if TYPE_CHECKING:
     import numpy as np
+    from perturbation_ui.backend.schedule import ExperimentSchedule
 
 
 class MockBackend:
-    """A `BackendInterface`-satisfying backend that returns static stub values.
+    """A `BackendInterface`-satisfying backend with a simulated experiment run.
 
     Only `perturbation_ui.main` (the composition root) may import this class.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, clock: Clock | None = None) -> None:
+        """Tests inject a FakeClock; the app uses time.monotonic.
+
+        Only this module and main.py may read wall time (D-16).
+        """
         self._library: LoadedLibrary | None = None
+        self._clock: Clock = clock if clock is not None else time.monotonic
+        self._controller = ExperimentController(self._clock, lambda: self._library)
 
     def get_hardware_state(self) -> str:
         return "N/A (mock)"
@@ -39,41 +58,71 @@ class MockBackend:
         return "N/A (mock)"
 
     def get_recording_state(self) -> str:
-        return "NOT RECORDING"
+        return "RECORDING" if self._controller.state is ExperimentState.RUNNING else "NOT RECORDING"
 
-    def get_experiment_state(self) -> str:
-        return "IDLE"
+    def get_experiment_state(self) -> ExperimentState:
+        return self._controller.state
 
     def get_trial_number(self) -> int | None:
-        return None
+        return self._controller.trial_number
 
     def is_connected(self) -> bool:
         return False
 
+    def _assert_library_change_allowed(self) -> None:
+        # Read through the public getter so a substituted state is honoured too.
+        if self.get_experiment_state() in ACTIVE_STATES:
+            raise LibraryLockedError()
+
     def load_library(self, path: str) -> LibraryLoadResult:
-        # LIB-08: an INVALID load must never leave a previous library current,
-        # including when the loader raises an unexpected exception (WR-02).
-        self._library = None
-        result, library = load_library_zip(path)
-        self._library = library if result.ok else None
-        return result
+        self._assert_library_change_allowed()
+        try:
+            # LIB-08: an INVALID load must never leave a previous library current,
+            # including when the loader raises an unexpected exception (WR-02).
+            self._library = None
+            result, library = load_library_zip(path)
+            self._library = library if result.ok else None
+            return result
+        finally:
+            self._controller.on_library_changed(reset_session=True)
 
     def get_library_metadata(self) -> LibraryMetadata | None:
         return self._library.metadata if self._library is not None else None
 
     def clear_library(self) -> None:
+        self._assert_library_change_allowed()
         self._library = None
+        self._controller.on_library_changed(reset_session=True)
 
     def set_working_library(self, draft) -> LibraryLoadResult:
         from perturbation_ui.backend.generator.working import prepare_working_library
 
-        if self.get_experiment_state() in ("ARMED", "RUNNING"):
-            raise ValueError("Cannot change the library while armed or running")
+        self._assert_library_change_allowed()
         library = prepare_working_library(draft)
         self._library = library
+        # D-24: a draft publish edits the session's library; it does not start a new session.
+        self._controller.on_library_changed(reset_session=False)
         return LibraryLoadResult(True, (), library.metadata)
 
     def get_waveform(self, variable: str, profile: str) -> np.ndarray:
         if self._library is None:
             raise KeyError((variable, profile))
         return self._library.waveforms[(variable, profile)]
+
+    def arm_trial(self, schedule: ExperimentSchedule, trial_index: int | None = None) -> ArmResult:
+        return self._controller.arm_trial(schedule, trial_index)
+
+    def advance(self) -> None:
+        self._controller.advance()
+
+    def get_run_progress(self) -> RunProgress:
+        return self._controller.get_run_progress()
+
+    def get_run_controls(self) -> RunControls:
+        return self._controller.get_run_controls()
+
+    def get_session_records(self) -> tuple[TrialRecord, ...]:
+        return self._controller.records
+
+    def add_state_listener(self, callback: Callable[[], None]) -> Callable[[], None]:
+        return self._controller.add_listener(callback)
