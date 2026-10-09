@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from perturbation_ui.backend.experiment.state import ExperimentState
 from perturbation_ui.backend.preview import format_duration
 from perturbation_ui.widgets.tabs.schedule_feedback import CHIP_INVALID, CHIP_VALID
 from perturbation_ui.widgets.tabs.schedule_table import (
@@ -40,6 +41,7 @@ __all__ = [
     "REST_ACCESSIBLE",
     "REST_LABEL",
     "REST_TOOLTIP",
+    "RUN_BADGE_ACCESSIBLE",
     "TOGGLE_ACCESSIBLE",
     "TOGGLE_COLLAPSED",
     "TOGGLE_EXPANDED",
@@ -67,6 +69,7 @@ REST_TOOLTIP = (
 )
 REST_ACCESSIBLE = "Trial {t} rest time"
 TRIAL_CHIP_ACCESSIBLE = "Trial {t} validation: {state}"
+RUN_BADGE_ACCESSIBLE = "Trial {t} {state}"
 
 TRIAL_STYLESHEET = """
 QFrame#scheduleTrialHeader { background: #ffffff; border: 1px solid #c8c8c8; border-radius: 3px; }
@@ -80,6 +83,11 @@ QLabel#scheduleTrialChip { min-height: 24px; padding: 4px 8px; border-radius: 3p
 QLabel#scheduleTrialChip[state="valid"] { background: #d8f0d8; color: #0d5c0d; }
 QLabel#scheduleTrialChip[state="invalid"] { background: #f5d6d6; color: #8b1a1a; }
 QScrollArea#scheduleTrialScroll, QWidget#scheduleTrialList { background: transparent; }
+QLabel#scheduleTrialRunBadge { min-height: 24px; padding: 4px 8px; border-radius: 3px; font-size: 12px; font-weight: 600; }
+QLabel#scheduleTrialRunBadge[state="armed"] { background: #fbeccb; color: #5c3d00; }
+QLabel#scheduleTrialRunBadge[state="running"] { background: #1a1a1a; color: #ffffff; }
+QFrame#scheduleTrialHeader[run="armed"], QFrame#scheduleTrialHeader[run="running"] { border: 1px solid #1a1a1a; }
+QFrame#scheduleTrialHeader[expanded="true"][run="armed"], QFrame#scheduleTrialHeader[expanded="true"][run="running"] { border-left: 3px solid #1a1a1a; }
 """
 
 
@@ -217,9 +225,13 @@ class ScheduleTrialSection(QWidget):
         self._rest_edit.setAlignment(Qt.AlignmentFlag.AlignRight)
         self._rest_label.setBuddy(self._rest_edit)
         self._chip = ScheduleTrialChip()
+        self._run_badge = _plain_label("", "scheduleTrialRunBadge")
+        self._run_badge.setVisible(False)
+        self._run_state: ExperimentState | None = None
 
         row.addWidget(self._toggle)
         row.addWidget(self._summary)
+        row.addWidget(self._run_badge)
         row.addStretch(1)
         row.addWidget(self._rest_label)
         row.addWidget(self._rest_edit)
@@ -264,6 +276,10 @@ class ScheduleTrialSection(QWidget):
     def chip(self) -> ScheduleTrialChip:
         return self._chip
 
+    @property
+    def run_badge(self) -> QLabel:
+        return self._run_badge
+
     # -- signals -----------------------------------------------------
     def _request_toggle(self) -> None:
         self.toggle_requested.emit(self._index)
@@ -281,11 +297,32 @@ class ScheduleTrialSection(QWidget):
             self._summary,
             self._rest_label,
             self._rest_edit,
+            self._run_badge,
         ):
             widget.setProperty("trial", index)
         self._chip.set_index(index)
         self._refresh_texts()
         self._apply_rest_tooltip()
+        self._refresh_run_badge()
+
+    def set_run_state(self, state: ExperimentState | None) -> None:
+        """Show the ARMED/RUNNING badge and dark header border, or clear both (None)."""
+        self._run_state = state
+        self._refresh_run_badge()
+
+    def _refresh_run_badge(self) -> None:
+        state = self._run_state
+        if state is None:
+            self._run_badge.setVisible(False)
+            _set_property(self._run_badge, "state", None)
+            _set_property(self._header, "run", None)
+            return
+        text = str(state)
+        self._run_badge.setText(text)
+        self._run_badge.setAccessibleName(RUN_BADGE_ACCESSIBLE.format(t=self._index + 1, state=text))
+        _set_property(self._run_badge, "state", text.lower())
+        _set_property(self._header, "run", text.lower())
+        self._run_badge.setVisible(True)
 
     def _refresh_texts(self) -> None:
         t = self._index + 1
@@ -372,6 +409,8 @@ class ScheduleTrialList(QScrollArea):
         self._locked = False
         self._body: QWidget | None = None
         self._expanded: int | None = None
+        self._run_trial: int | None = None
+        self._run_state: ExperimentState | None = None
 
     def sections(self) -> tuple[ScheduleTrialSection, ...]:
         return tuple(self._sections)
@@ -419,6 +458,8 @@ class ScheduleTrialList(QScrollArea):
             section = self._sections[i]
             section.set_index(i)
             section.set_view(view, i == expanded)
+        # Sections are reused across rebuilds, so the run badge is reapplied every time.
+        self._apply_run()
         body = self._body
         if body is None:
             return
@@ -433,6 +474,19 @@ class ScheduleTrialList(QScrollArea):
         self._locked = locked
         for section in self._sections:
             section.set_locked(locked)
+
+    def set_run_trial(self, trial: int | None, state: ExperimentState | None) -> None:
+        """Badge the armed/running trial; ``trial`` is the 1-based number shown to the researcher."""
+        if trial is None or state is None:
+            trial, state = None, None
+        self._run_trial = trial
+        self._run_state = state
+        self._apply_run()
+
+    def _apply_run(self) -> None:
+        target = None if self._run_trial is None else self._run_trial - 1
+        for i, section in enumerate(self._sections):
+            section.set_run_state(self._run_state if i == target else None)
 
     def ensure_expanded_visible(self) -> None:
         if self._expanded is None or not 0 <= self._expanded < len(self._sections):

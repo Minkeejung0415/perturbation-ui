@@ -84,6 +84,18 @@ COMBO_ACCESSIBLE = "Step {n}, {variable} profile"
 DURATION_TOOLTIP = "Duration of step {n} in seconds"
 DURATION_ACCESSIBLE = "Step {n} duration"
 LOCKED_TOOLTIP = "The schedule is locked while an experiment is running"
+DONE_STEP_TEXT_COLOR = "#5c5c5c"
+PLAYING_STEP_BG = "#1a1a1a"
+PLAYING_STEP_FG = "#ffffff"
+DONE_MARK = "✓ "
+PLAYING_MARK = "▶ "
+PLAYING_TOOLTIP = "Step {n} is playing"
+_MARKER_ROLES = [
+    Qt.ItemDataRole.DisplayRole,
+    Qt.ItemDataRole.ForegroundRole,
+    Qt.ItemDataRole.BackgroundRole,
+    Qt.ItemDataRole.ToolTipRole,
+]
 
 _ISSUE_COLOR = "#8b1a1a"
 _DURATION_KINDS = (ISSUE_BAD_DURATION, ISSUE_NON_INTEGRAL_DURATION)
@@ -140,6 +152,9 @@ class ScheduleTableModel(QAbstractTableModel):
         self._metadata: LibraryMetadata | None = None
         self._issues: tuple[ScheduleIssue, ...] = ()
         self._cell_issues: dict[tuple[int, int], tuple[ScheduleIssue, ...]] = {}
+        # Run markers are matched against the open trial on read, so set_trial keeps them.
+        self._run_trial: int | None = None
+        self._playing_step: int | None = None
         font = QFont("Consolas")
         font.setFamilies(["Consolas", "Courier New"])
         font.setStyleHint(QFont.StyleHint.Monospace)
@@ -217,6 +232,34 @@ class ScheduleTableModel(QAbstractTableModel):
     def _issues_at(self, row: int, column: int) -> tuple[ScheduleIssue, ...]:
         return self._cell_issues.get((row, column), ())
 
+    # -- run markers --------------------------------------------------------
+
+    def set_run_markers(self, trial: int | None, playing_step: int | None) -> None:
+        """Mark done/playing steps of ``trial`` (0-based); ``playing_step`` is 1-based."""
+        if trial is None or playing_step is None:
+            trial, playing_step = None, None
+        old_trial = self._run_trial
+        if (trial, playing_step) == (old_trial, self._playing_step):
+            return
+        self._run_trial = trial
+        self._playing_step = playing_step
+        rows = self.rowCount()
+        if rows and self._trial is not None and self._trial in (old_trial, trial):
+            self.dataChanged.emit(
+                self.index(0, STEP_COLUMN), self.index(rows - 1, STEP_COLUMN), _MARKER_ROLES
+            )
+
+    def _run_marker(self, row: int) -> str | None:
+        """'done', 'playing' or None (upcoming, or no markers on the open trial)."""
+        if self._playing_step is None or self._trial is None or self._run_trial != self._trial:
+            return None
+        playing_row = self._playing_step - 1
+        if row < playing_row:
+            return "done"
+        if row == playing_row:
+            return "playing"
+        return None
+
     # -- model API --------------------------------------------------------
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: N802
@@ -276,6 +319,9 @@ class ScheduleTableModel(QAbstractTableModel):
             return self._issues_at(row, column)
         if role == LOCKED_ROLE:
             return self._editor.locked
+        marker = self._run_marker(row) if column == STEP_COLUMN else None
+        if marker is not None:
+            return self._marker_data(marker, row, role)
         if role == Qt.ItemDataRole.ToolTipRole:
             if self._editor.locked:
                 return f"<qt>{LOCKED_TOOLTIP}</qt>"
@@ -315,6 +361,25 @@ class ScheduleTableModel(QAbstractTableModel):
             return value
         if role == Qt.ItemDataRole.EditRole:
             return value
+        return None
+
+    def _marker_data(self, marker: str, row: int, role: int):
+        playing = marker == "playing"
+        n = row + 1
+        if role == Qt.ItemDataRole.DisplayRole:
+            return f"{PLAYING_MARK if playing else DONE_MARK}{n}"
+        if role == Qt.ItemDataRole.ForegroundRole:
+            return QColor(PLAYING_STEP_FG if playing else DONE_STEP_TEXT_COLOR)
+        if role == Qt.ItemDataRole.BackgroundRole:
+            return QColor(PLAYING_STEP_BG) if playing else None
+        if role == Qt.ItemDataRole.ToolTipRole:
+            if playing:
+                return PLAYING_TOOLTIP.format(n=n)
+            return f"<qt>{LOCKED_TOOLTIP}</qt>" if self._editor.locked else None
+        if role == Qt.ItemDataRole.TextAlignmentRole:
+            return int(Qt.AlignmentFlag.AlignCenter)
+        if role == Qt.ItemDataRole.FontRole:
+            return self._mono
         return None
 
     def flags(self, index: QModelIndex) -> Qt.ItemFlag:
@@ -655,7 +720,13 @@ class ScheduleDelegate(QStyledItemDelegate):
     def paint(  # noqa: A003
         self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex
     ) -> None:
-        super().paint(painter, option, index)
+        if index.column() == STEP_COLUMN and index.data(Qt.ItemDataRole.BackgroundRole) is not None:
+            # The selected-item stylesheet background would hide the playing cell's inverse fill.
+            unselected = QStyleOptionViewItem(option)
+            unselected.state &= ~QStyle.StateFlag.State_Selected
+            super().paint(painter, unselected, index)
+        else:
+            super().paint(painter, option, index)
         if index.column() == STEP_COLUMN and option.state & QStyle.StateFlag.State_Selected:
             painter.save()
             painter.fillRect(
@@ -779,8 +850,14 @@ class ScheduleTableView(QTableView):
 
 __all__ = [
     "CHOICES_ROLE",
+    "DONE_MARK",
+    "DONE_STEP_TEXT_COLOR",
     "ISSUES_ROLE",
     "LOCKED_ROLE",
+    "PLAYING_MARK",
+    "PLAYING_STEP_BG",
+    "PLAYING_STEP_FG",
+    "PLAYING_TOOLTIP",
     "TABLE_STYLESHEET",
     "ScheduleDelegate",
     "ScheduleTableModel",

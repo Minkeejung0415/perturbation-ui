@@ -15,7 +15,11 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from perturbation_ui.backend.experiment.state import ExperimentState
 from perturbation_ui.backend.schedule import ScheduleEditor
-from perturbation_ui.widgets.tabs.schedule_table import STEP_COLUMN, ScheduleTableModel
+from perturbation_ui.widgets.tabs.schedule_table import (
+    STEP_COLUMN,
+    ScheduleTableModel,
+    ScheduleTableView,
+)
 from perturbation_ui.widgets.tabs.schedule_trials import (
     TRIAL_STYLESHEET,
     ScheduleTrialList,
@@ -179,6 +183,30 @@ def test_markers_only_for_open_trial(qtbot, sample_metadata):
     assert _step_cells(model) == ["✓ 1", "▶ 2"]
     model.set_trial(0)
     assert _step_cells(model) == ["1", "2", "3"]
+
+
+def test_selected_playing_cell_keeps_inverse_fill(qtbot, sample_metadata):
+    model = _model(qtbot, sample_metadata)
+    view = ScheduleTableView()
+    qtbot.addWidget(view)
+    view.setModel(model)
+    view.resize(900, 300)
+    view.show()
+    qtbot.waitExposed(view)
+    model.set_run_markers(0, 2)
+    view.select_row(1)
+    rect = view.visualRect(model.index(1, STEP_COLUMN))
+    image = view.viewport().grab().toImage()
+    dpr = image.devicePixelRatio()
+
+    def pixel(x, y):
+        return image.pixelColor(int(x * dpr), int(y * dpr))
+
+    # Right of the 3px selected-step bar, away from the centered text.
+    sample = pixel(rect.x() + 8, rect.y() + 4)
+    assert sample.lightness() < 60, sample.name()
+    bar = pixel(rect.x() + 1, rect.center().y())
+    assert bar.name() == "#1a1a1a"
 
 
 def test_set_run_markers_emits_only_on_change(qtbot, sample_metadata):
