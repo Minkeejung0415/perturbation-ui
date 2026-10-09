@@ -58,6 +58,10 @@ from perturbation_ui.widgets.tabs.schedule_feedback import (
     format_kept_trials,
     format_timing_note,
 )
+from perturbation_ui.widgets.tabs.schedule_run_strip import (
+    RUN_STRIP_STYLESHEET,
+    ScheduleRunStrip,
+)
 from perturbation_ui.widgets.tabs.schedule_table import (
     DURATION_COLUMN,
     LOCKED_TOOLTIP,
@@ -125,7 +129,13 @@ QLabel#scheduleLockedNote { background: #e8e8e8; border: 1px solid #c8c8c8; bord
 QLabel#scheduleSemanticsNote, QLabel#scheduleEmptyBody, QLabel#scheduleEmptyKeptSteps, QLabel#scheduleNoStepsBody, QLabel#scheduleNoTrialsBody { color: #5c5c5c; }
 QLabel#scheduleEmptyHeading, QLabel#scheduleNoStepsHeading, QLabel#scheduleNoTrialsHeading { font-size: 14px; font-weight: 600; }
 """
-_TAB_STYLESHEET = _TOOLBAR_STYLESHEET + TABLE_STYLESHEET + FEEDBACK_STYLESHEET + TRIAL_STYLESHEET
+_TAB_STYLESHEET = (
+    _TOOLBAR_STYLESHEET
+    + TABLE_STYLESHEET
+    + FEEDBACK_STYLESHEET
+    + TRIAL_STYLESHEET
+    + RUN_STRIP_STYLESHEET
+)
 
 
 def format_delete_trial_title(trial_number: int) -> str:
@@ -221,6 +231,11 @@ class ScheduleTab(QWidget):
 
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 24, 24, 24)
+        root.setSpacing(16)
+
+        # D-23: above the page stack, so the strip stays reachable on Page A.
+        self._run_strip = ScheduleRunStrip(backend, lambda: self._editor.schedule, self)
+        root.addWidget(self._run_strip)
 
         container = QWidget()
         container.setObjectName("scheduleStackContainer")
@@ -383,9 +398,17 @@ class ScheduleTab(QWidget):
         self._model.modelReset.connect(self._sync_feedback)
         self._model.duration_rejected.connect(lambda _row: self._footer.show_hint())
         self._view.selectionModel().selectionChanged.connect(self._on_selection_changed)
+        self._run_strip.arm_refused.connect(self.show_arm_issues)
+        self._run_strip.acted.connect(self.refresh_run_state)
+        self._run_strip.armed.connect(lambda _trial: self._sync_feedback())
+        for signal in (self._model.changed, self._model.modelReset):
+            signal.connect(self._run_strip.clear_refusal)
+            signal.connect(self._run_strip.refresh)
 
         self.refresh_from_backend()
         self._present_lock(self._editor.locked)
+        # Never set_locked from run controls here: an injected locked editor stays locked.
+        self._run_strip.refresh()
 
     # -- public API ---------------------------------------------------------
 
@@ -416,8 +439,29 @@ class ScheduleTab(QWidget):
     def is_valid(self) -> bool:
         return self._model.issues == ()
 
+    @property
+    def run_strip(self) -> ScheduleRunStrip:
+        return self._run_strip
+
     def on_library_changed(self, status: str) -> None:
         self.refresh_from_backend(status)
+        self._run_strip.clear_refusal()
+        self._run_strip.refresh()
+
+    def show_arm_issues(self, issues) -> None:
+        """Show an arm-time compile refusal; the next live sync replaces it (D-07)."""
+        self._chip.set_valid(False)
+        self._issue_panel.set_issues(issues)
+
+    def refresh_run_state(self) -> None:
+        controls = self.backend.get_run_controls()
+        # The model emits changed on every set_locked, which would clear an arm refusal.
+        if bool(controls.schedule_locked) != self._editor.locked:
+            self.set_locked(controls.schedule_locked)
+        self._run_strip.refresh()
+
+    def refresh_run_progress(self) -> None:
+        self._run_strip.refresh_progress()
 
     def refresh_from_backend(self, status: str | None = None) -> None:
         # Fetch first: a failing backend must leave the model and pages untouched.
@@ -623,8 +667,8 @@ class ScheduleTab(QWidget):
             self._table_container.setFixedHeight(height)
 
     def _rebuild_tab_order(self) -> None:
-        """Chain: trial buttons, each trial's toggle + rest, the open trial's steps, issues."""
-        chain: list[QWidget] = [
+        """Chain: run strip, trial buttons, each trial's toggle + rest, the open trial's steps, issues."""
+        chain: list[QWidget] = self._run_strip.focus_chain() + [
             self._add_trial_button,
             self._duplicate_trial_button,
             self._delete_trial_button,

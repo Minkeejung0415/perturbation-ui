@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QFrame, QMainWindow, QTabWidget, QVBoxLayout, QWid
 from perturbation_ui.backend.interface import BackendInterface
 from perturbation_ui.backend.generator.draft import new_draft
 from perturbation_ui.backend.generator.writer import open_for_extend
+from perturbation_ui.widgets.run_controller import RunController
 from perturbation_ui.widgets.status_banner import StatusBanner
 from perturbation_ui.widgets.tabs.generator_tab import (
     LOAD_OUTCOME_FAILED,
@@ -71,6 +72,18 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentIndex(0)
 
         self.setCentralWidget(central)
+
+        self.run_controller = RunController(self.backend, parent=self)
+        self.run_controller.state_changed.connect(self._on_run_state_changed)
+        self.run_controller.ticked.connect(self._on_run_ticked)
+
+    def _on_run_state_changed(self) -> None:
+        self.status_banner.refresh_from_backend()
+        self._schedule_tab.refresh_run_state()
+
+    def _on_run_ticked(self) -> None:
+        self.status_banner.refresh_from_backend()
+        self._schedule_tab.refresh_run_progress()
 
     def _build_tabs(self) -> None:
         """Populate `self.tabs` from the module-level `TAB_SPECS` registry.

@@ -24,6 +24,7 @@ from perturbation_ui.widgets.tabs.schedule_table import DURATION_COLUMN
 def window(qtbot, fake_clock):
     win = MainWindow(MockBackend(clock=fake_clock))
     qtbot.addWidget(win)
+    win.tabs.setCurrentWidget(win._schedule_tab)
     win.show()
     qtbot.waitExposed(win)
     return win

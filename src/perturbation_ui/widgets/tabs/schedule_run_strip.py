@@ -563,6 +563,9 @@ class ScheduleRunStrip(QFrame):
         target = self._target()
         if target is None:
             return
+        # Focus first: a pending cell edit commits now, so it is in the snapshot
+        # and its model change cannot clear the refusal shown below.
+        self._arm_button.setFocus(Qt.FocusReason.OtherFocusReason)
         result = self.backend.arm_trial(self._schedule_provider(), target)
         if result.ok:
             self._refusal = None
@@ -572,8 +575,6 @@ class ScheduleRunStrip(QFrame):
             if result.issues:
                 self.arm_refused.emit(result.issues)
         self.refresh()
-        if not result.ok:
-            self._arm_button.setFocus(Qt.FocusReason.OtherFocusReason)
         self.acted.emit()
 
 
