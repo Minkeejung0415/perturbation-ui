@@ -201,7 +201,7 @@ class ExperimentController:
             self._machine.transition(_S.RUNNING)
             self._notify()
         elif event is TickEvent.COMPLETED:
-            self._record_completion()
+            self._stop_and_record(Outcome.COMPLETE)
             self._machine.transition(_S.COMPLETE)
             self._notify()
 
@@ -270,13 +270,17 @@ class ExperimentController:
         plan = executor.plan
         armed_at = executor.armed_at
         started_at = executor.started_at if started else None
+        completed_at = executor.completion_time()
         trial = self._armed_trial
         # The output goes to zero before anything is recorded or committed.
         played = executor.stop()
-        samples = played if started else 0
         self._clear_armed()
         if plan is None or armed_at is None or trial is None:
             return
+        if outcome is Outcome.COMPLETE and completed_at is not None:
+            ended_at, samples = completed_at, plan.sample_count
+        else:
+            ended_at, samples = self._clock(), played if started else 0
         self._session.add(
             TrialRecord(
                 trial_index=trial,
@@ -284,7 +288,7 @@ class ExperimentController:
                 plan=plan,
                 armed_at=armed_at,
                 started_at=started_at,
-                ended_at=self._clock(),
+                ended_at=ended_at,
                 outcome=outcome,
                 samples_played=samples,
                 error_reason=error_reason,
@@ -294,29 +298,6 @@ class ExperimentController:
     def _clear_armed(self) -> None:
         self._armed_trial = None
         self._armed_library = None
-
-    def _record_completion(self) -> None:
-        executor = self._executor
-        plan = executor.plan
-        trial = self._armed_trial
-        armed_at = executor.armed_at
-        ended_at = executor.completion_time()
-        assert plan is not None and trial is not None
-        assert armed_at is not None and ended_at is not None
-        self._session.add(
-            TrialRecord(
-                trial_index=trial,
-                attempt_number=self._session.next_attempt_number(trial),
-                plan=plan,
-                armed_at=armed_at,
-                started_at=executor.started_at,
-                ended_at=ended_at,
-                outcome=Outcome.COMPLETE,
-                samples_played=plan.sample_count,
-            )
-        )
-        executor.stop()
-        self._clear_armed()
 
     def get_run_progress(self) -> RunProgress:
         state = self.state
