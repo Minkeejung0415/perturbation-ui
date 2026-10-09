@@ -10,7 +10,14 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtWidgets import QComboBox, QLabel, QProgressBar, QPushButton, QWidget
+from PySide6.QtWidgets import (
+    QComboBox,
+    QLabel,
+    QProgressBar,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from perturbation_ui.backend.experiment.dto import (
     ARM_REFUSED_BAD_INDEX,
@@ -161,11 +168,16 @@ def _strip(qtbot, backend, trials=2, state=S.READY, **kw):
     if state is not None:
         _set(backend, state, **kw)
     provider = _Provider(trials)
-    strip = ScheduleRunStrip(backend, provider)
-    qtbot.addWidget(strip)
-    strip.show()
-    qtbot.waitExposed(strip)
+    host = QWidget()
+    qtbot.addWidget(host)
+    layout = QVBoxLayout(host)
+    strip = ScheduleRunStrip(backend, provider, host)
+    layout.addWidget(strip)
+    host.resize(900, 300)
+    host.show()
+    qtbot.waitExposed(host)
     strip.provider = provider
+    strip.host = host  # qtbot keeps only a weak reference
     return strip
 
 

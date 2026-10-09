@@ -1,0 +1,589 @@
+"""The run strip on the Schedule tab: choose a trial, arm it, watch it run.
+
+D-04: every enable/disable comes from ``BackendInterface.get_run_controls``;
+the strip never decides legality itself. D-06: the armed page shows a large
+rest countdown and the running page shows ``Trial t of T · Step s of S · e s /
+d s`` with a bar. D-07: an arm refused by the compile shows a refusal block
+here and its issues in the existing issue panel (the host connects
+``arm_refused``). D-08/D-09: COMPLETE names the finished trial and Arm stays
+enabled so any trial can be redone. D-23: the host places the strip above the
+tab's page stack. There is no Start control (D-03): a trial starts by itself
+when its rest ends. Copy, layout and stylesheet follow 05-UI-SPEC "Run strip".
+The strip owns no clock; the host calls ``refresh`` / ``refresh_progress``.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Sequence
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QPushButton,
+    QStackedLayout,
+    QVBoxLayout,
+    QWidget,
+)
+
+from perturbation_ui.backend.experiment.dto import (
+    ARM_REFUSED_BAD_INDEX,
+    ARM_REFUSED_NO_TRIALS,
+    ArmResult,
+    RunProgress,
+)
+from perturbation_ui.backend.experiment.session import (
+    Outcome,
+    TrialRecord,
+    next_incomplete_trial,
+)
+from perturbation_ui.backend.experiment.state import ExperimentState
+from perturbation_ui.backend.interface import BackendInterface
+from perturbation_ui.backend.schedule import ExperimentSchedule
+
+_S = ExperimentState
+
+PICKER_CAPTION = "Trial"
+PICKER_ENTRY = "Trial {n} · {status}"
+PICKER_ATTEMPTS = " · {k} attempts"
+STATUS_COMPLETE = "complete"
+STATUS_NOT_RUN = "not run"
+PICKER_TOOLTIP = "Choose which trial to arm. By default this is the next trial that has not completed."
+PICKER_TOOLTIP_DISABLED = "The trial can only be chosen while the experiment is Ready or Complete."
+PICKER_ACCESSIBLE_NAME = "Trial to arm"
+ARM_TEXT = "Arm Trial {n}"
+ARM_TEXT_NO_TRIALS = "Arm Trial"
+ARM_TOOLTIP = (
+    "Check the schedule, then arm Trial {n}. The trial starts by itself when its rest time ends."
+)
+ARM_TOOLTIP_ARMED = "Trial {n} is already armed."
+ARM_TOOLTIP_RUNNING = "A trial is running."
+ARM_TOOLTIP_ABORTED = "Acknowledge the aborted trial first."
+ARM_TOOLTIP_ERROR = "Acknowledge the error first."
+ARM_TOOLTIP_NO_TRIALS = "Add a trial to the schedule first."
+
+SESSION_EMPTY = "No trials run yet"
+SESSION_LINE = "Completed {m} of {t} trials · {k}"
+SESSION_RESET = "Session reset because the library changed."
+
+READY_HEADING = "Ready"
+READY_NEXT = "Trial {n} is next. Arm it to start its rest countdown."
+READY_RERUN = "Trial {n} has already run. Arming it records a new attempt."
+READY_NO_TRIALS = "Add a trial to the schedule to arm it."
+COMPLETE_HEADING = "Trial {n} complete"
+COMPLETE_DETAIL = "Attempt {k} · {d} s recorded · {m} of {t} trials complete"
+ALL_COMPLETE_HEADING = "All trials complete"
+ALL_COMPLETE_DETAIL = "Trial {n} finished · attempt {k} · {d} s recorded"
+REFUSED_HEADING = "Trial {n} was not armed"
+REFUSED_ISSUES = "The schedule has {issues}. Fix them in the list below, then arm again."
+REFUSED_NO_TRIALS = "Add a trial to the schedule to arm it."
+REFUSED_BAD_INDEX = "Trial {n} is not in the schedule."
+REFUSED_STATE = "Arming is not available in the current state."
+
+COUNTDOWN_CAPTION = "Trial {n} starts in"
+COUNTDOWN_VALUE = "{t} s"
+COUNTDOWN_ACCESSIBLE_NAME = "Rest countdown"
+COUNTDOWN_DESCRIPTION = "Trial {n} starts in {s} s"
+ARMED_HINT = "The trial starts automatically. Press Disarm Trial {n} to cancel, or ABORT to stop."
+PROGRESS_TEXT = "Trial {t} of {T} · Step {s} of {S} · {e} s / {d} s"
+PROGRESS_ACCESSIBLE_NAME = "Trial progress"
+STATUS_ACCESSIBLE_NAME = "Run status"
+
+TONE_NEUTRAL = "neutral"
+TONE_OK = "ok"
+TONE_ALERT = "alert"
+PROGRESS_MAX = 1000
+
+RUN_STRIP_STYLESHEET = """
+QFrame#scheduleRunStrip { background: #ffffff; border: 1px solid #c8c8c8; border-radius: 3px; }
+QPushButton#runArmButton, QPushButton#runDisarmButton, QPushButton#runAcknowledgeButton, QPushButton#runResetButton { min-height: 32px; padding: 4px 12px; font-size: 12px; font-weight: 600; }
+QPushButton#runArmButton { min-width: 120px; }
+QPushButton#runDisarmButton { min-width: 140px; }
+QPushButton#runResetButton { min-width: 140px; }
+QPushButton#runArmButton:disabled, QPushButton#runDisarmButton:disabled, QPushButton#runAcknowledgeButton:disabled, QPushButton#runResetButton:disabled { background: #e8e8e8; color: #8a8a8a; border: 1px solid #c8c8c8; }
+QComboBox#runTrialPicker { min-height: 32px; min-width: 200px; padding: 4px 8px; border: 1px solid #c8c8c8; border-radius: 3px; background: #ffffff; }
+QLabel#runTrialCaption { font-size: 12px; font-weight: 600; color: #1a1a1a; }
+QFrame#runStatusBlock[tone="neutral"] { background: transparent; border: 0; }
+QFrame#runStatusBlock[tone="ok"] { background: #d8f0d8; border: 0; border-radius: 3px; }
+QFrame#runStatusBlock[tone="alert"] { background: #f5d6d6; border: 1px solid #b23a3a; border-radius: 3px; }
+QFrame#runStatusBlock { padding: 8px 16px; }
+QLabel#runStatusHeading { font-size: 14px; font-weight: 600; color: #1a1a1a; }
+QFrame#runStatusBlock[tone="ok"] QLabel { color: #0d5c0d; }
+QFrame#runStatusBlock[tone="alert"] QLabel { color: #8b1a1a; }
+QLabel#runErrorReason { font-family: Consolas, "Courier New", monospace; }
+QWidget#runArmedPage { background: #e8e8e8; border: 1px solid #c8c8c8; border-radius: 3px; }
+QLabel#runCountdownCaption { font-size: 14px; font-weight: 600; color: #1a1a1a; }
+QLabel#runCountdownValue { font-family: Consolas, "Courier New", monospace; font-size: 28px; font-weight: 600; color: #1a1a1a; min-width: 120px; }
+QLabel#runArmedHint, QLabel#runSessionText { color: #5c5c5c; }
+QLabel#runProgressText { font-family: Consolas, "Courier New", monospace; color: #1a1a1a; }
+QProgressBar#runProgressBar { border: 0; background: #e0e0e0; border-radius: 3px; min-height: 8px; max-height: 8px; }
+QProgressBar#runProgressBar::chunk { background: #1a1a1a; border-radius: 3px; }
+"""
+
+
+# -- pure helpers (no Qt) ------------------------------------------------------
+
+
+def format_countdown(seconds: float) -> str:
+    """Rest remaining, rounded up to the tenth (``4.11`` -> ``4.2 s``)."""
+    tenths = max(0, math.ceil(max(0.0, seconds) * 10 - 1e-6))
+    return COUNTDOWN_VALUE.format(t=f"{tenths / 10:.1f}")
+
+
+def format_elapsed(seconds: float) -> str:
+    """Seconds floored to the tenth, guarded so exact totals do not drop a tenth."""
+    tenths = max(0, math.floor(max(0.0, seconds) * 10 + 1e-9))
+    return f"{tenths / 10:.1f}"
+
+
+def format_progress_text(progress: RunProgress) -> str:
+    fields = (progress.trial_index, progress.trial_count, progress.step_index, progress.step_count)
+    if any(value is None for value in fields):
+        return ""
+    return PROGRESS_TEXT.format(
+        t=progress.trial_index,
+        T=progress.trial_count,
+        s=progress.step_index,
+        S=progress.step_count,
+        e=format_elapsed(progress.elapsed_s),
+        d=format_elapsed(progress.trial_duration_s),
+    )
+
+
+def _attempts(records: Sequence[TrialRecord], trial: int) -> list[TrialRecord]:
+    return [r for r in records if r.trial_index == trial]
+
+
+def format_picker_entry(trial: int, records: Sequence[TrialRecord]) -> str:
+    attempts = _attempts(records, trial)
+    if any(r.outcome is Outcome.COMPLETE for r in attempts):
+        status = STATUS_COMPLETE
+    elif attempts:
+        status = str(attempts[-1].outcome).lower()
+    else:
+        status = STATUS_NOT_RUN
+    text = PICKER_ENTRY.format(n=trial, status=status)
+    if len(attempts) >= 2:
+        text += PICKER_ATTEMPTS.format(k=len(attempts))
+    return text
+
+
+def _completed_trials(records: Sequence[TrialRecord], trial_count: int) -> int:
+    return len(
+        {
+            r.trial_index
+            for r in records
+            if r.outcome is Outcome.COMPLETE and 1 <= r.trial_index <= trial_count
+        }
+    )
+
+
+def format_session_line(records: Sequence[TrialRecord], trial_count: int) -> str:
+    if not records:
+        return SESSION_EMPTY
+    k = len(records)
+    attempts = "1 attempt" if k == 1 else f"{k} attempts"
+    return SESSION_LINE.format(m=_completed_trials(records, trial_count), t=trial_count, k=attempts)
+
+
+def default_trial(records: Sequence[TrialRecord], trial_count: int) -> int:
+    """1-based next incomplete trial; the last trial when all are complete; 1 with none."""
+    if trial_count <= 0:
+        return 1
+    nxt = next_incomplete_trial(records, trial_count)
+    return trial_count if nxt is None else nxt
+
+
+def _coerce_state(value: object) -> ExperimentState | None:
+    if isinstance(value, ExperimentState):
+        return value
+    try:
+        return ExperimentState(value)
+    except (ValueError, TypeError):
+        return None
+
+
+def _record_seconds(record: TrialRecord) -> str:
+    return format_elapsed(record.samples_played / record.plan.sample_rate_hz)
+
+
+# -- widget ----------------------------------------------------------------------
+
+
+def _plain_label(text: str, name: str, *, wrap: bool = False) -> QLabel:
+    label = QLabel(text)
+    label.setObjectName(name)
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    label.setWordWrap(wrap)
+    return label
+
+
+class ScheduleRunStrip(QFrame):
+    """Picker, Arm Trial N and the READY / ARMED / RUNNING / COMPLETE display."""
+
+    acted = Signal()
+    armed = Signal(int)
+    arm_refused = Signal(object)
+
+    def __init__(
+        self,
+        backend: BackendInterface,
+        schedule_provider: Callable[[], ExperimentSchedule],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.backend = backend
+        self._schedule_provider = schedule_provider
+        self.setObjectName("scheduleRunStrip")
+
+        self._rendered_state: ExperimentState | None = None
+        self._refusal: tuple[int, ArmResult] | None = None
+        self._manual: int | None = None
+        self._choice_key: tuple[int, int] | None = None
+        self._populating = False
+        self._countdown_second: int | None = None
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(16, 16, 16, 16)
+        root.setSpacing(8)
+
+        controls = QWidget()
+        controls.setObjectName("runControlsRow")
+        self._controls_layout = QHBoxLayout(controls)
+        self._controls_layout.setContentsMargins(0, 0, 0, 0)
+        self._controls_layout.setSpacing(8)
+        self._caption = _plain_label(PICKER_CAPTION, "runTrialCaption")
+        self._picker = QComboBox()
+        self._picker.setObjectName("runTrialPicker")
+        self._picker.setAccessibleName(PICKER_ACCESSIBLE_NAME)
+        self._caption.setBuddy(self._picker)
+        self._arm_button = QPushButton(ARM_TEXT_NO_TRIALS)
+        self._arm_button.setObjectName("runArmButton")
+        self._arm_button.setAutoDefault(False)
+        self._controls_layout.addWidget(self._caption)
+        self._controls_layout.addWidget(self._picker)
+        self._controls_layout.addWidget(self._arm_button)
+        self._controls_layout.addStretch(1)
+        root.addWidget(controls)
+
+        display = QWidget()
+        display.setObjectName("runDisplay")
+        display.setMinimumHeight(64)
+        self._display = QStackedLayout(display)
+        self._display.setObjectName("runDisplayStack")
+        self._display.setContentsMargins(0, 0, 0, 0)
+
+        self._message_page = QWidget()
+        self._message_page.setObjectName("runMessagePage")
+        message = QVBoxLayout(self._message_page)
+        message.setContentsMargins(0, 0, 0, 0)
+        self._status_block = QFrame()
+        self._status_block.setObjectName("runStatusBlock")
+        self._status_block.setAccessibleName(STATUS_ACCESSIBLE_NAME)
+        self._status_block.setProperty("tone", TONE_NEUTRAL)
+        block = QVBoxLayout(self._status_block)
+        block.setContentsMargins(0, 0, 0, 0)
+        block.setSpacing(4)
+        self._heading = _plain_label("", "runStatusHeading")
+        self._detail = _plain_label("", "runStatusDetail", wrap=True)
+        self._error_reason = _plain_label("", "runErrorReason", wrap=True)
+        self._error_reason.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._error_reason.setVisible(False)
+        block.addWidget(self._heading)
+        block.addWidget(self._detail)
+        block.addWidget(self._error_reason)
+        message.addWidget(self._status_block)
+        message.addStretch(1)
+
+        self._armed_page = QWidget()
+        self._armed_page.setObjectName("runArmedPage")
+        self._armed_page.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        armed = QVBoxLayout(self._armed_page)
+        armed.setContentsMargins(16, 16, 16, 16)
+        armed.setSpacing(8)
+        countdown_row = QHBoxLayout()
+        self._countdown_caption = _plain_label("", "runCountdownCaption")
+        self._countdown_value = _plain_label("", "runCountdownValue")
+        self._countdown_value.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
+        self._countdown_value.setAccessibleName(COUNTDOWN_ACCESSIBLE_NAME)
+        countdown_row.addWidget(self._countdown_caption)
+        countdown_row.addStretch(1)
+        countdown_row.addWidget(self._countdown_value)
+        self._armed_hint = _plain_label("", "runArmedHint", wrap=True)
+        armed.addLayout(countdown_row)
+        armed.addWidget(self._armed_hint)
+
+        self._progress_page = QWidget()
+        self._progress_page.setObjectName("runProgressPage")
+        progress = QVBoxLayout(self._progress_page)
+        progress.setContentsMargins(0, 0, 0, 0)
+        progress.setSpacing(8)
+        self._progress_text = _plain_label("", "runProgressText")
+        self._progress_bar = QProgressBar()
+        self._progress_bar.setObjectName("runProgressBar")
+        self._progress_bar.setRange(0, PROGRESS_MAX)
+        self._progress_bar.setTextVisible(False)
+        self._progress_bar.setAccessibleName(PROGRESS_ACCESSIBLE_NAME)
+        progress.addWidget(self._progress_text)
+        progress.addWidget(self._progress_bar)
+        progress.addStretch(1)
+
+        self._display.addWidget(self._message_page)
+        self._display.addWidget(self._armed_page)
+        self._display.addWidget(self._progress_page)
+        root.addWidget(display)
+
+        self._session_text = _plain_label("", "runSessionText")
+        root.addWidget(self._session_text)
+
+        self._picker.currentIndexChanged.connect(self._on_picker_changed)
+        self._arm_button.clicked.connect(self._on_arm)
+        self.refresh()
+
+    # -- public API -------------------------------------------------------------
+
+    @property
+    def picker(self) -> QComboBox:
+        return self._picker
+
+    @property
+    def arm_button(self) -> QPushButton:
+        return self._arm_button
+
+    def current_page(self) -> QWidget:
+        return self._display.currentWidget()
+
+    def focus_chain(self) -> list[QWidget]:
+        return [self._picker, self._arm_button]
+
+    def clear_refusal(self) -> None:
+        self._refusal = None
+
+    def refresh(self) -> None:
+        progress = self.backend.get_run_progress()
+        controls = self.backend.get_run_controls()
+        records = tuple(self.backend.get_session_records())
+        count = len(self._schedule_provider().trials)
+        state = _coerce_state(progress.state)
+        if state is not self._rendered_state:
+            self._refusal = None
+            self._rendered_state = state
+        self.setVisible(state is not None and state is not _S.IDLE)
+
+        key = (len(records), count)
+        if key != self._choice_key:
+            self._manual = None
+            self._choice_key = key
+        self._populate_picker(state, progress, records, count)
+
+        can_arm = bool(controls.can_arm) and count > 0
+        self._picker.setEnabled(can_arm)
+        self._picker.setToolTip(PICKER_TOOLTIP if can_arm else PICKER_TOOLTIP_DISABLED)
+        target = self._target()
+        self._arm_button.setEnabled(can_arm)
+        self._arm_button.setText(ARM_TEXT.format(n=target) if target else ARM_TEXT_NO_TRIALS)
+        self._arm_button.setToolTip(self._arm_tooltip(state, progress, target, can_arm))
+
+        self._render_display(state, progress, records, count, target)
+        if progress.library_reset_notice:
+            self._session_text.setText(SESSION_RESET)
+        else:
+            self._session_text.setText(format_session_line(records, count))
+
+    def refresh_progress(self) -> None:
+        progress = self.backend.get_run_progress()
+        state = _coerce_state(progress.state)
+        if state is not self._rendered_state:
+            self.refresh()
+            return
+        if state is _S.ARMED:
+            self._show_countdown(progress)
+        elif state is _S.RUNNING:
+            self._show_running(progress)
+
+    # -- internals ----------------------------------------------------------------
+
+    def _populate_picker(
+        self,
+        state: ExperimentState | None,
+        progress: RunProgress,
+        records: tuple[TrialRecord, ...],
+        count: int,
+    ) -> None:
+        entries = [format_picker_entry(i + 1, records) for i in range(count)]
+        if state in (_S.ARMED, _S.RUNNING) and progress.trial_index is not None:
+            selected = progress.trial_index - 1
+        elif self._manual is not None and self._manual < count:
+            selected = self._manual
+        else:
+            selected = default_trial(records, count) - 1
+        selected = min(max(selected, 0), count - 1) if count else -1
+        self._populating = True
+        try:
+            current = [self._picker.itemText(i) for i in range(self._picker.count())]
+            if current != entries:
+                self._picker.clear()
+                for i, text in enumerate(entries):
+                    self._picker.addItem(text, i)
+            self._picker.setCurrentIndex(selected)
+        finally:
+            self._populating = False
+
+    def _target(self) -> int | None:
+        data = self._picker.currentData()
+        return None if data is None else int(data) + 1
+
+    def _arm_tooltip(
+        self,
+        state: ExperimentState | None,
+        progress: RunProgress,
+        target: int | None,
+        can_arm: bool,
+    ) -> str:
+        if can_arm and target is not None:
+            return ARM_TOOLTIP.format(n=target)
+        if state is _S.ARMED:
+            n = progress.trial_index if progress.trial_index is not None else target
+            return ARM_TOOLTIP_ARMED.format(n=n)
+        if state is _S.RUNNING:
+            return ARM_TOOLTIP_RUNNING
+        if state is _S.ABORTED:
+            return ARM_TOOLTIP_ABORTED
+        if state is _S.ERROR:
+            return ARM_TOOLTIP_ERROR
+        if target is None:
+            return ARM_TOOLTIP_NO_TRIALS
+        return ARM_TOOLTIP.format(n=target)
+
+    def _render_display(
+        self,
+        state: ExperimentState | None,
+        progress: RunProgress,
+        records: tuple[TrialRecord, ...],
+        count: int,
+        target: int | None,
+    ) -> None:
+        if state is _S.ARMED:
+            n = progress.trial_index
+            self._countdown_caption.setText(COUNTDOWN_CAPTION.format(n=n))
+            self._armed_hint.setText(ARMED_HINT.format(n=n))
+            self._countdown_second = None
+            self._show_countdown(progress)
+            self._display.setCurrentWidget(self._armed_page)
+            return
+        if state is _S.RUNNING:
+            self._show_running(progress)
+            self._display.setCurrentWidget(self._progress_page)
+            return
+        self._display.setCurrentWidget(self._message_page)
+        if self._refusal is not None and state in (_S.READY, _S.COMPLETE):
+            n, result = self._refusal
+            self._set_message(REFUSED_HEADING.format(n=n), self._refusal_detail(n, result), TONE_ALERT)
+        elif state is _S.READY:
+            self._set_message(READY_HEADING, self._ready_detail(records, target), TONE_NEUTRAL)
+        elif state is _S.COMPLETE and records:
+            self._set_message(*self._complete_copy(records, count), TONE_OK)
+        else:
+            self._set_message("", "", TONE_NEUTRAL)
+
+    @staticmethod
+    def _ready_detail(records: tuple[TrialRecord, ...], target: int | None) -> str:
+        if target is None:
+            return READY_NO_TRIALS
+        if _attempts(records, target):
+            return READY_RERUN.format(n=target)
+        return READY_NEXT.format(n=target)
+
+    @staticmethod
+    def _complete_copy(records: tuple[TrialRecord, ...], count: int) -> tuple[str, str]:
+        last = records[-1]
+        seconds = _record_seconds(last)
+        if count > 0 and next_incomplete_trial(records, count) is None:
+            return (
+                ALL_COMPLETE_HEADING,
+                ALL_COMPLETE_DETAIL.format(n=last.trial_index, k=last.attempt_number, d=seconds),
+            )
+        return (
+            COMPLETE_HEADING.format(n=last.trial_index),
+            COMPLETE_DETAIL.format(
+                k=last.attempt_number, d=seconds, m=_completed_trials(records, count), t=count
+            ),
+        )
+
+    @staticmethod
+    def _refusal_detail(n: int, result: ArmResult) -> str:
+        if result.issues:
+            k = len(result.issues)
+            return REFUSED_ISSUES.format(issues="1 issue" if k == 1 else f"{k} issues")
+        if result.reason == ARM_REFUSED_NO_TRIALS:
+            return REFUSED_NO_TRIALS
+        if result.reason == ARM_REFUSED_BAD_INDEX:
+            return REFUSED_BAD_INDEX.format(n=n)
+        return REFUSED_STATE
+
+    def _set_message(self, heading: str, detail: str, tone: str) -> None:
+        self._heading.setText(heading)
+        self._detail.setText(detail)
+        self._detail.setVisible(bool(detail))
+        self._status_block.setAccessibleDescription(f"{heading} {detail}".strip())
+        if self._status_block.property("tone") != tone:
+            self._status_block.setProperty("tone", tone)
+            self._status_block.style().unpolish(self._status_block)
+            self._status_block.style().polish(self._status_block)
+
+    def _show_countdown(self, progress: RunProgress) -> None:
+        remaining = progress.rest_remaining_s or 0.0
+        self._countdown_value.setText(format_countdown(remaining))
+        second = math.ceil(max(0.0, remaining) - 1e-6)
+        if second != self._countdown_second:
+            self._countdown_second = second
+            self._countdown_value.setAccessibleDescription(
+                COUNTDOWN_DESCRIPTION.format(n=progress.trial_index, s=second)
+            )
+
+    def _show_running(self, progress: RunProgress) -> None:
+        self._progress_text.setText(format_progress_text(progress))
+        total = progress.trial_duration_s
+        fraction = min(1.0, max(0.0, progress.elapsed_s / total)) if total > 0 else 0.0
+        self._progress_bar.setValue(round(fraction * PROGRESS_MAX))
+
+    def _on_picker_changed(self, index: int) -> None:
+        if self._populating or index < 0:
+            return
+        self._manual = index
+        self.refresh()
+
+    def _on_arm(self) -> None:
+        target = self._target()
+        if target is None:
+            return
+        result = self.backend.arm_trial(self._schedule_provider(), target)
+        if result.ok:
+            self._refusal = None
+            self.armed.emit(target)
+        else:
+            self._refusal = (target, result)
+            if result.issues:
+                self.arm_refused.emit(result.issues)
+        self.refresh()
+        if not result.ok:
+            self._arm_button.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.acted.emit()
+
+
+__all__ = [
+    "RUN_STRIP_STYLESHEET",
+    "ScheduleRunStrip",
+    "default_trial",
+    "format_countdown",
+    "format_elapsed",
+    "format_picker_entry",
+    "format_progress_text",
+    "format_session_line",
+]
