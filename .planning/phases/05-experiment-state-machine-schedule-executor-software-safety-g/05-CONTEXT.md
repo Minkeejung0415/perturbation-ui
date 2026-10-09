@@ -46,6 +46,13 @@ Not in scope: ROS 2 / rclpy, ros2_control, real or simulated hardware, live plot
 - **D-18:** Mock fault injection (to reach ERROR) is a **test and developer hook on the mock backend or executor only**. It never appears in the researcher UI. ERROR must still be shown end to end in tests and in the human-check script.
 - **D-19:** The banner and the run strip must show every transition **live** (success criterion 5). The UI learns of state changes through a notification from the backend layer, or a refresh driven by the UI tick, without polling ROS 2-style. The exact mechanism is Claude's discretion (see below), but the banner must never show a stale state after a transition.
 
+### Research follow-ups (recommended defaults, 2026-10-09)
+> These are the 05-RESEARCH.md open questions. Each takes the researcher's recommendation, following the user's standing instruction to use recommended options. The user can override any of them.
+- **D-20:** A library change while ABORTED/ERROR is allowed and resets the session, but **the latched state stays latched**. Acknowledge then goes to READY if a valid library is present and to IDLE otherwise. This reconciles D-02 with D-15.
+- **D-21:** Session progress is keyed by **trial index**. Reordering or deleting trials between runs can make an index refer to a different trial; v1 accepts this. Arm validates that the index exists. This is a known limitation, to be listed in the phase summary.
+- **D-22:** **Reset Session** is allowed only in READY and COMPLETE. ABORTED/ERROR must be acknowledged first.
+- **D-23:** The run strip sits **above the stacked pages** in `ScheduleTab`, so Acknowledge stays visible when no library is loaded. Final layout is set by the UI-SPEC.
+
 ### Claude's Discretion
 - Exact names and modules for the state machine, executor, session, `TrialRecord`, and the new `BackendInterface` methods (e.g. `arm_trial(index)`, `disarm()`, `abort()`, `acknowledge()`, `reset_session()`, `get_run_progress()`). Follow the existing Protocol + `MockBackend` + Qt-free backend pattern and the result-plus-issues style (`CompileResult`, `ScheduleIssue`).
 - How state changes reach the UI (a Qt signal on an adapter, a backend callback, or a refresh driven by the UI tick), provided D-19 holds and UI code never imports a concrete backend.
