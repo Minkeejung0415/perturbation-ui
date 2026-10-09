@@ -16,7 +16,9 @@ renders identically to plain text, so the status strip displays it unchanged.
 Phase 5 adds the run contract: arm a trial from the Experiment Schedule,
 advance the executor, and read run progress, run controls and session
 records. There is deliberately no start method — a trial starts by itself
-when its rest countdown ends.
+when its rest countdown ends. Disarm, Abort, Acknowledge and Reset Session
+are the safe-stopping intents; fault injection is a MockBackend-only hook and
+deliberately not part of this contract.
 
 Phase 2 puts perturbation-library loading behind this Protocol too: the UI
 passes a ZIP path to `load_library` and renders the returned
@@ -98,6 +100,22 @@ class BackendInterface(Protocol):
 
         Real backends treat this as a status poll only — it is never a real-time control loop, which lives in the ros2_control controller (CLAUDE.md real-time boundary).
         """
+        ...
+
+    def disarm(self) -> bool:
+        """ARMED → READY without a record; an illegal request returns False and changes nothing."""
+        ...
+
+    def abort(self) -> bool:
+        """ARMED/RUNNING → ABORTED with zero output at once; an illegal request returns False and changes nothing."""
+        ...
+
+    def acknowledge(self) -> bool:
+        """ABORTED/ERROR → READY (IDLE without a library); an illegal request returns False and changes nothing."""
+        ...
+
+    def reset_session(self) -> bool:
+        """Clear the session records from READY/COMPLETE with attempts; an illegal request returns False and changes nothing."""
         ...
 
     def get_run_progress(self) -> RunProgress:

@@ -13,7 +13,7 @@ RUNNING is simulated from an injected clock, with no hardware involved.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
 from perturbation_ui.backend.experiment.controller import (
@@ -114,6 +114,26 @@ class MockBackend:
 
     def advance(self) -> None:
         self._controller.advance()
+
+    def disarm(self) -> bool:
+        return self._controller.disarm()
+
+    def abort(self) -> bool:
+        return self._controller.abort()
+
+    def acknowledge(self) -> bool:
+        return self._controller.acknowledge()
+
+    def reset_session(self) -> bool:
+        return self._controller.reset_session()
+
+    def inject_fault(self, reason: str = "simulated fault") -> bool:
+        """Developer/test hook (D-18): forces ERROR while ARMED/RUNNING. Not part of BackendInterface; never called from UI code."""
+        return self._controller.fault(reason)
+
+    def commanded_output(self) -> Mapping[str, float]:
+        """Test hook: the mock executor's current commanded value per variable (all 0.0 when not running). Not part of BackendInterface; never called from UI code (live output display is out of scope this phase)."""
+        return self._controller.commanded_output()
 
     def get_run_progress(self) -> RunProgress:
         return self._controller.get_run_progress()

@@ -7,6 +7,14 @@ trial counts down its rest, starts by itself and completes with one TrialRecord.
 The controller is the only caller of ``ExperimentStateMachine.transition`` and
 offers no start or force API. Listeners are notified only after state is
 committed. Qt-free; the clock is injected.
+
+Safe stopping (D-05, D-12..D-15, D-18, D-20, D-22): Disarm returns an armed
+trial to READY without a record; ABORT ends the armed or running trial at once;
+a fault, an executor exception or a plan/library mismatch at start ends it in
+ERROR. Every stop zeroes the output before anything is recorded or committed.
+ABORTED and ERROR latch until Acknowledge; Reset Session clears the records
+from READY or COMPLETE only. Every intent refuses illegal source states by
+returning False with no change.
 """
 
 from __future__ import annotations
@@ -35,6 +43,7 @@ from perturbation_ui.backend.experiment.session import (
 )
 from perturbation_ui.backend.experiment.state import (
     ACTIVE_STATES,
+    LATCHED_STATES,
     ExperimentState,
     ExperimentStateMachine,
 )
@@ -45,6 +54,7 @@ logger = logging.getLogger(__name__)
 
 _S = ExperimentState
 _ARMABLE_STATES = frozenset({_S.READY, _S.COMPLETE})
+LIBRARY_MISMATCH_REASON = "The loaded library no longer matches the armed plan"
 
 
 class LibraryLockedError(ValueError):
@@ -60,6 +70,7 @@ class ExperimentController:
     def __init__(
         self, clock: Clock, get_library: Callable[[], LoadedLibrary | None]
     ) -> None:
+        self._clock = clock
         self._get_library = get_library
         self._machine = ExperimentStateMachine()
         self._executor = ScheduleExecutor(clock)
@@ -68,6 +79,7 @@ class ExperimentController:
         self._trial_count: int | None = None
         self._armed_trial: int | None = None
         self._armed_metadata: LibraryMetadata | None = None
+        self._armed_library: LoadedLibrary | None = None
         self._library_reset_notice = False
 
     @property
@@ -160,6 +172,7 @@ class ExperimentController:
         self._armed_trial = trial_index
         self._trial_count = count
         self._armed_metadata = plan.metadata
+        self._armed_library = library
         self._library_reset_notice = False
         self._notify()
         return ArmResult(True, (), None, trial_index)
@@ -167,14 +180,120 @@ class ExperimentController:
     def advance(self) -> None:
         if self.state not in ACTIVE_STATES:
             return
+        try:
+            self._advance()
+        except Exception as exc:
+            # Intentional broad catch (fail-safe, like WR-02): an executor fault
+            # must end in a zeroed, latched ERROR, never a silently running output.
+            # KeyboardInterrupt and SystemExit are not Exceptions and still propagate.
+            if self.state not in ACTIVE_STATES:
+                raise
+            logger.exception("experiment executor failed")
+            self._enter_error(f"{type(exc).__name__}: {exc}")
+
+    def _advance(self) -> None:
         event = self._executor.tick()
         if event is TickEvent.STARTED:
+            # D-14: the plan was compiled from that exact library object.
+            if self._get_library() is not self._armed_library:
+                self._enter_error(LIBRARY_MISMATCH_REASON, started=False)
+                return
             self._machine.transition(_S.RUNNING)
             self._notify()
         elif event is TickEvent.COMPLETED:
             self._record_completion()
             self._machine.transition(_S.COMPLETE)
             self._notify()
+
+    def disarm(self) -> bool:
+        """ARMED → READY; stops the countdown and records nothing (D-05)."""
+        if self.state is not _S.ARMED:
+            return False
+        self._executor.stop()
+        self._clear_armed()
+        self._machine.transition(_S.READY)
+        self._notify()
+        return True
+
+    def abort(self) -> bool:
+        """ARMED/RUNNING → ABORTED at once with one ABORTED record (D-12, D-13).
+
+        Never settles completion first: ABORT wins even when the clock is
+        already past the end of the trial (samples are clamped to its length).
+        """
+        if self.state not in ACTIVE_STATES:
+            return False
+        self._stop_and_record(Outcome.ABORTED)
+        self._machine.transition(_S.ABORTED)
+        self._notify()
+        return True
+
+    def acknowledge(self) -> bool:
+        """ABORTED/ERROR → READY with a library, IDLE without (D-15, D-20)."""
+        if self.state not in LATCHED_STATES:
+            return False
+        self._machine.transition(_S.READY if self._get_library() is not None else _S.IDLE)
+        self._notify()
+        return True
+
+    def reset_session(self) -> bool:
+        """Clear every record from READY or COMPLETE with attempts; ends in READY (D-11, D-22)."""
+        state = self.state
+        if state not in _ARMABLE_STATES or not self._session.has_attempts:
+            return False
+        self._session.reset()
+        self._library_reset_notice = False
+        if state is _S.COMPLETE:
+            self._machine.transition(_S.READY)
+        self._notify()
+        return True
+
+    def fault(self, reason: str) -> bool:
+        """ARMED/RUNNING → ERROR with ``reason``.
+
+        Backs the MockBackend developer/test fault hook; never exposed to the UI (D-18).
+        """
+        if self.state not in ACTIVE_STATES:
+            return False
+        self._enter_error(reason)
+        return True
+
+    def _enter_error(self, reason: str, *, started: bool = True) -> None:
+        self._stop_and_record(Outcome.ERROR, error_reason=reason, started=started)
+        self._machine.transition(_S.ERROR)
+        self._notify()
+
+    def _stop_and_record(
+        self, outcome: Outcome, *, error_reason: str | None = None, started: bool = True
+    ) -> None:
+        executor = self._executor
+        plan = executor.plan
+        armed_at = executor.armed_at
+        started_at = executor.started_at if started else None
+        trial = self._armed_trial
+        # The output goes to zero before anything is recorded or committed.
+        played = executor.stop()
+        samples = played if started else 0
+        self._clear_armed()
+        if plan is None or armed_at is None or trial is None:
+            return
+        self._session.add(
+            TrialRecord(
+                trial_index=trial,
+                attempt_number=self._session.next_attempt_number(trial),
+                plan=plan,
+                armed_at=armed_at,
+                started_at=started_at,
+                ended_at=self._clock(),
+                outcome=outcome,
+                samples_played=samples,
+                error_reason=error_reason,
+            )
+        )
+
+    def _clear_armed(self) -> None:
+        self._armed_trial = None
+        self._armed_library = None
 
     def _record_completion(self) -> None:
         executor = self._executor
@@ -197,7 +316,7 @@ class ExperimentController:
             )
         )
         executor.stop()
-        self._armed_trial = None
+        self._clear_armed()
 
     def get_run_progress(self) -> RunProgress:
         state = self.state
