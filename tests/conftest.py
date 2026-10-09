@@ -16,6 +16,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import zipfile
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -206,3 +207,82 @@ def loaded_stub_backend(stub_backend, sample_metadata, sample_waveforms) -> Stub
     stub_backend.metadata = sample_metadata
     stub_backend.waveforms = sample_waveforms
     return stub_backend
+
+
+SAMPLE_LIBRARY_DIR = Path(__file__).resolve().parent.parent / "examples" / "sample_library"
+
+
+class FakeClock:
+    """Injected monotonic clock for Phase 5 executor tests (no sleeps).
+
+    Starts at 1000.0 so zero is never a special case.
+    """
+
+    def __init__(self, t: float = 1000.0) -> None:
+        self.t = t
+
+    def __call__(self) -> float:
+        return self.t
+
+    def advance(self, dt: float) -> None:
+        self.t += dt
+
+
+@pytest.fixture
+def fake_clock() -> FakeClock:
+    return FakeClock()
+
+
+@pytest.fixture
+def sample_library_zip(tmp_path) -> Path:
+    """The shipped examples/sample_library zipped into tmp_path (files at the root)."""
+    files = sorted(p for p in SAMPLE_LIBRARY_DIR.iterdir() if p.is_file())
+    assert files, f"no library files found in {SAMPLE_LIBRARY_DIR}"
+    dest = tmp_path / "sample_library.zip"
+    with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for path in files:
+            zf.write(path, arcname=path.name)
+    return dest
+
+
+@pytest.fixture
+def sample_library(sample_library_zip):
+    """LoadedLibrary for the shipped sample library (100 Hz, 2.0 s, 3 variables)."""
+    from perturbation_ui.backend.library.loader import load_library_zip
+
+    result, library = load_library_zip(sample_library_zip)
+    assert result.ok, [issue.message for issue in result.issues]
+    assert library is not None
+    return library
+
+
+@pytest.fixture
+def schedule_factory():
+    """Build an ExperimentSchedule where every step maps names[0] -> profile, others -> None."""
+    from perturbation_ui.backend.schedule import ExperimentSchedule, ScheduleStep, Trial
+
+    def make(names, *, trials=1, steps=1, step_s=0.5, rest_s=0.0, profile=None):
+        names = list(names)
+        perturbations = dict.fromkeys(names)
+        if names:
+            perturbations[names[0]] = profile
+        step = ScheduleStep(step_s, perturbations)
+        trial = Trial(tuple(step for _ in range(steps)), rest_s)
+        return ExperimentSchedule(tuple(trial for _ in range(trials)))
+
+    return make
+
+
+@pytest.fixture
+def run_until():
+    """Advance the clock and call advance() while the state is ARMED or RUNNING."""
+
+    def run(advance, get_state, clock, *, step_s=0.05, max_s=10_000.0):
+        deadline = clock.t + max_s
+        while str(get_state()) in ("ARMED", "RUNNING"):
+            assert clock.t < deadline, "run_until exceeded max_s"
+            clock.advance(step_s)
+            advance()
+        return get_state()
+
+    return run
