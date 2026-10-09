@@ -49,7 +49,7 @@ The experiment controller can now be stopped safely at any point: Disarm, ABORT 
 - `controller.py`: `disarm()` (ARMED → READY, no record, D-05); `abort()` (ARMED/RUNNING → ABORTED, never settles completion first, so ABORT wins past the end with samples clamped to the trial length); `acknowledge()` (ABORTED/ERROR → READY with a library, IDLE without); `reset_session()` (READY/COMPLETE with attempts → cleared records, READY); `fault(reason)` backing the mock hook; private `_enter_error(reason, started=True)` and `_stop_and_record(...)`. `advance()` wraps the tick in an intentional `except Exception` fail-safe producing `ERROR` with reason `"ExceptionType: message"`; `KeyboardInterrupt`/`SystemExit` propagate. `arm_trial` stores `_armed_library`; the STARTED branch checks `get_library() is self._armed_library` before ARMED → RUNNING and otherwise enters ERROR with "The loaded library no longer matches the armed plan".
 - `interface.py`: four Protocol members with one-line docstrings stating legal source states; no `inject_fault`, no `commanded_output`.
 - `mock_backend.py`: delegates for the four intents, `inject_fault(reason="simulated fault")` and `commanded_output()` test hooks.
-- `tests/test_experiment_controller.py`: 24 test functions (51 cases) covering every stop path, latch, acknowledge, ERROR source, reset rule, run controls in latched states, MockBackend delegation, Protocol membership and the commanded-output hook.
+- `tests/test_experiment_controller.py`: 24 test functions (44 cases) covering every stop path, latch, acknowledge, ERROR source, reset rule, run controls in latched states, MockBackend delegation, Protocol membership and the commanded-output hook.
 - `tests/test_architecture.py`: `test_fault_hook_never_referenced_by_ui` (AST walk over widgets/, main_window.py, main.py for `inject_fault` / `commanded_output`).
 - `tests/conftest.py`: `StubBackend` gains `disarm_calls`, `abort_calls`, `acknowledge_calls`, `reset_calls`, `intent_result` and the four methods.
 
@@ -57,7 +57,7 @@ The experiment controller can now be stopped safely at any point: Disarm, ABORT 
 
 | Gate | Commit | Evidence |
 |------|--------|----------|
-| RED | `e505130` test(05-04): add failing tests for abort, disarm, acknowledge, error and reset | 50 of 51 cases failed with `AttributeError` (no `abort`/`disarm`/`fault`/`reset_session` on the controller, no intents on MockBackend) or the Protocol `hasattr` assertion. `test_keyboard_interrupt_is_not_swallowed` passed because nothing caught exceptions yet — it guards the GREEN fail-safe. Rest of the suite passed. |
+| RED | `e505130` test(05-04): add failing tests for abort, disarm, acknowledge, error and reset | 43 of 44 cases failed with `AttributeError` (no `abort`/`disarm`/`fault`/`reset_session` on the controller, no intents on MockBackend) or the Protocol `hasattr` assertion. `test_keyboard_interrupt_is_not_swallowed` passed because nothing caught exceptions yet — it guards the GREEN fail-safe. Rest of the suite passed. |
 | GREEN | `ed9d2ec` feat(05-04): add abort, disarm, acknowledge, error and reset intents | Targeted files pass; full suite passes |
 | REFACTOR | `9280351` refactor(05-04): share one stop-and-record path for complete, abort and error | Completion now also stops the executor before recording; full suite 1215 passed |
 

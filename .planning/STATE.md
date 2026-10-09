@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 05-03-PLAN.md
-last_updated: "2026-10-09T17:49:01.885Z"
+stopped_at: Completed 05-04-PLAN.md
+last_updated: "2026-10-09T17:56:35.786Z"
 last_activity: 2026-10-09
 progress:
   total_phases: 7
   completed_phases: 4
   total_plans: 53
-  completed_plans: 46
+  completed_plans: 47
   percent: 57
 ---
 
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-09-24)
 ## Current Position
 
 Phase: 05 (experiment-state-machine-schedule-executor-software-safety-g) — EXECUTING
-Plan: 4 of 8
+Plan: 5 of 8
 Status: Ready to execute
 Last activity: 2026-10-09
 
@@ -60,6 +60,7 @@ Last activity: 2026-10-09
 | Phase 05 P01 | 25min | 3 tasks | 11 files |
 | Phase 05 P02 | 15min | 2 tasks | 5 files |
 | Phase 05 P03 | 10min | 3 tasks | 7 files |
+| Phase 05 P04 | 15min | 2 tasks | 6 files |
 
 ## Decisions
 
@@ -97,10 +98,12 @@ Last activity: 2026-10-09
 - [Phase 05]: 05-03: ScheduleTab.refresh_run_state calls set_locked only when the lock changes (the model emits changed on every set_locked, which would clear an arm refusal)
 - [Phase 05]: 05-03: Arm refusals without compile issues show 'Trial {n} was not armed' with a reason-specific detail (no_trials / bad_index / other state)
 - [Phase 05]: 05-03: RunController (MainWindow-owned) is the only run QTimer; the strip owns no clock and Arm takes focus before the schedule snapshot so pending cell edits commit first
+- [Phase 05]: 05-04: every trial end (COMPLETE, ABORTED, ERROR) goes through one stop-and-record path that zeroes the executor output before recording; a plan/library mismatch at start records ERROR with started_at None and 0 samples
+- [Phase 05]: 05-04: inject_fault and commanded_output are MockBackend-only test hooks, absent from BackendInterface and AST-guarded out of UI code
 
 ## Session
 
-**Stopped at:** Completed 05-03-PLAN.md
+**Stopped at:** Completed 05-04-PLAN.md
 **Resume file:** None
 **Next step:** Phase 03.1 plan 14 (human verification) remains open; then plan Phase 4.
 
