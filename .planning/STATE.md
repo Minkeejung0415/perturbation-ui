@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 5 context gathered
-last_updated: "2026-10-09T17:18:11.472Z"
-last_activity: 2026-10-09 -- Phase 05 planning complete
+stopped_at: Completed 05-01-PLAN.md
+last_updated: "2026-10-09T17:36:56.162Z"
+last_activity: 2026-10-09
 progress:
   total_phases: 7
   completed_phases: 4
   total_plans: 53
-  completed_plans: 43
+  completed_plans: 44
   percent: 57
 ---
 
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-24)
 
 **Core value:** A researcher can independently select, preview, and trust the exact perturbation waveform assigned to every experimental variable, before it is ever applied to hardware.
-**Current focus:** Phase 5 — experiment state machine, schedule executor & software safety gating
+**Current focus:** Phase 05 — experiment-state-machine-schedule-executor-software-safety-g
 
 ## Current Position
 
-Phase: 5
-Plan: Not started
+Phase: 05 (experiment-state-machine-schedule-executor-software-safety-g) — EXECUTING
+Plan: 2 of 8
 Status: Ready to execute
-Last activity: 2026-10-09 -- Phase 05 planning complete
+Last activity: 2026-10-09
 
 ## Roadmap Status
 
@@ -57,6 +57,7 @@ Last activity: 2026-10-09 -- Phase 05 planning complete
 | Phase 03.1 P03 | short | 3 tasks | 2 files |
 | Phase 03.1 P05 | 9 min | 3 tasks | 2 files |
 | Phase 03.1 P06 | 6 min | 2 tasks | 3 files |
+| Phase 05 P01 | 25min | 3 tasks | 11 files |
 
 ## Decisions
 
@@ -86,11 +87,14 @@ Last activity: 2026-10-09 -- Phase 05 planning complete
 - [Phase 03.1]: 03.1-07 human checkpoint: Schedule becomes an ordered list of Trials (collapsible sections, each with the existing step table and a per-trial rest time); folded into 03.1 as gap closure (SCHED-08, D-21..D-26)
 - [Phase 03.2]: 03.2-11 human review: Generator and Setup share one in-memory session library (no separate draft, no second Replace confirmation after Save & Load); editing a selected variable name starts a new variable
 - [Phase 03.1]: Execution recorded for Phase 4/5 (SCHED-09): arm before every trial, then the trial's rest countdown, then auto-start; one recording per trial
+- [Phase 05]: 05-01: ExperimentController is the only caller of ExperimentStateMachine.transition; RUNNING only via the executor rest-deadline tick while ARMED (no start/force API)
+- [Phase 05]: 05-01: arm_trial gates state, library, trial count, index (default next incomplete), then a full compile; refusals change nothing
+- [Phase 05]: 05-01: on_library_changed(reset_session=False) with a library keeps COMPLETE and its record; reset_session=True drops the session and sets library_reset_notice only if attempts existed
 
 ## Session
 
-**Stopped at:** Phase 5 context gathered
-**Resume file:** .planning/phases/05-experiment-state-machine-schedule-executor-software-safety-g/05-CONTEXT.md
+**Stopped at:** Completed 05-01-PLAN.md
+**Resume file:** None
 **Next step:** Phase 03.1 plan 14 (human verification) remains open; then plan Phase 4.
 
 ## Notes

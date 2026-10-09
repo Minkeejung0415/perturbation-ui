@@ -36,10 +36,10 @@ Requirements for the initial milestone (mock-data-only researcher UI). Each maps
 
 ### Experiment State
 
-- [ ] **STATE-01**: An explicit experiment state machine exists with states IDLE, READY, ARMED, RUNNING, COMPLETE, ABORTED, ERROR
-- [ ] **STATE-02**: v1 functionally exercises the full mock workflow IDLE → READY → ARMED → RUNNING → COMPLETE, plus ABORTED and ERROR transitions, driven by a mock experiment runner (no real hardware/ROS 2 — RUNNING is simulated, e.g. on a timer, by one mock Schedule Executor running the Phase 4 execution plan step by step)
+- [x] **STATE-01**: An explicit experiment state machine exists with states IDLE, READY, ARMED, RUNNING, COMPLETE, ABORTED, ERROR
+- [x] **STATE-02**: v1 functionally exercises the full mock workflow IDLE → READY → ARMED → RUNNING → COMPLETE, plus ABORTED and ERROR transitions, driven by a mock experiment runner (no real hardware/ROS 2 — RUNNING is simulated, e.g. on a timer, by one mock Schedule Executor running the Phase 4 execution plan step by step)
 - [ ] **STATE-03**: An invalid or not-yet-loaded library keeps the state at IDLE (or moves it to ERROR) — it can never reach READY
-- [ ] **STATE-04**: Starting a run is impossible before the state is ARMED — there is no path that skips ARMED
+- [x] **STATE-04**: Starting a run is impossible before the state is ARMED — there is no path that skips ARMED
 - [ ] **STATE-05**: The Experiment Schedule (and the armed execution plan) is locked/immutable while RUNNING — attempts to edit the schedule mid-run are blocked
 - [ ] **STATE-06**: ABORT remains available and functional at any point while RUNNING, and transitions the state to ABORTED
 
@@ -53,9 +53,9 @@ Terminology: **Perturbation Configuration** = one selection (None or a profile) 
 - [x] **SCHED-04**: A schedule is validated before it can run — at least one step; every duration finite, > 0 and a whole number of samples (`duration_s × sample_rate_hz` integral; rejected, never rounded); every step covers every variable; every non-None profile exists for that variable in the currently loaded valid library — with step-/variable-specific issues and no auto-repair
 - [x] **SCHED-05**: When the loaded library changes (or becomes invalid/unloaded), the schedule is re-validated: steps are kept and unresolved profile references are flagged INVALID, never silently reset
 - [x] **SCHED-06**: The schedule model is Qt-free and separate from the UI (UI holds and replaces an immutable schedule; widgets never store selections)
-- [ ] **SCHED-07**: One Schedule Executor runs every schedule — a 1-step quick check and a 50-step protocol use the same validation, compilation, execution and safety pipeline (no separate quick-test executor)
+- [x] **SCHED-07**: One Schedule Executor runs every schedule — a 1-step quick check and a 50-step protocol use the same validation, compilation, execution and safety pipeline (no separate quick-test executor)
 - [ ] **SCHED-08**: The Schedule tab holds an ordered list of trials; each trial is a collapsible section containing its own step table (all SCHED-01..06 behaviour per trial) and its own rest time (seconds; counted down after arming, before that trial starts). Researcher can Add, Delete, Duplicate, Move Up and Move Down trials and edit each trial's rest time. Each trial shows its own VALID/INVALID state; the schedule is valid only if every trial is valid. Library changes re-validate every trial and never reset any of them
-- [ ] **SCHED-09**: Trials execute one at a time: the researcher arms before every trial; once armed, that trial's rest countdown runs and the trial then starts automatically; each trial has its own recording; the status banner's trial number counts trials
+- [x] **SCHED-09**: Trials execute one at a time: the researcher arms before every trial; once armed, that trial's rest countdown runs and the trial then starts automatically; each trial has its own recording; the status banner's trial number counts trials
 
 ### Signal Generator
 
@@ -145,9 +145,9 @@ Which phases cover which requirements.
 | SCHED-04 | Phase 3.1 | Complete |
 | SCHED-05 | Phase 3.1 | Complete |
 | SCHED-06 | Phase 3.1 | Complete |
-| SCHED-07 | Phase 5 | Pending |
+| SCHED-07 | Phase 5 | Complete |
 | SCHED-08 | Phase 3.1 | Pending |
-| SCHED-09 | Phase 5 | Pending |
+| SCHED-09 | Phase 5 | Complete |
 | GEN-01 | Phase 3.2 | Complete |
 | GEN-02 | Phase 3.2 | Complete |
 | GEN-03 | Phase 3.2 | Complete |
@@ -155,10 +155,10 @@ Which phases cover which requirements.
 | GEN-05 | Phase 3.2 | Complete |
 | GEN-06 | Phase 3.2 | Complete |
 | GEN-07 | Phase 3.2 | Complete |
-| STATE-01 | Phase 5 | Pending |
-| STATE-02 | Phase 5 | Pending |
+| STATE-01 | Phase 5 | Complete |
+| STATE-02 | Phase 5 | Complete |
 | STATE-03 | Phase 5 | Pending |
-| STATE-04 | Phase 5 | Pending |
+| STATE-04 | Phase 5 | Complete |
 | STATE-05 | Phase 5 | Pending |
 | STATE-06 | Phase 5 | Pending |
 

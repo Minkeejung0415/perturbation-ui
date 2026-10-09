@@ -24,7 +24,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 | 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 13/14 | In Progress|  |
 | 3.2 | Signal Generator — quick generated perturbations (INSERTED) | 11/11 | Complete | 2026-10-07 |
 | 4 | Schedule Compilation → Prepared Execution Plan | 2/2 | Complete   | 2026-10-07 |
-| 5 | Experiment State Machine, Schedule Executor & Safety Gating | Run the compiled schedule through one mock Schedule Executor across IDLE→READY→ARMED→RUNNING→COMPLETE (+ ABORTED/ERROR), with safety gates | STATE-01..06, SCHED-07 | 5 |
+| 5 | Experiment State Machine, Schedule Executor & Safety Gating | 1/8 | In Progress|  |
 
 **Coverage:** 25/25 v1 requirements mapped ✓
 
@@ -266,11 +266,11 @@ Plans:
 4. ABORT is available and functional at any point (any step) during RUNNING and transitions the state to ABORTED.
 5. The single mock Schedule Executor runs every step in order and transitions to COMPLETE after the last step; ERROR is reachable on failure; the Phase 1 status bar reflects the current state live throughout every transition.
 
-**Plans:** 8 plans
+**Plans:** 1/8 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 05-01-PLAN.md — TDD tracer, engine half: Qt-free `backend/experiment/` (state table, clock-injected executor, session records, DTOs, controller) runs arm → rest countdown → auto start → steps → COMPLETE for 1-step and 50-step trials
+- [x] 05-01-PLAN.md — TDD tracer, engine half: Qt-free `backend/experiment/` (state table, clock-injected executor, session records, DTOs, controller) runs arm → rest countdown → auto start → steps → COMPLETE for 1-step and 50-step trials
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 05-02-PLAN.md — TDD tracer, contract half: BackendInterface run members, MockBackend owns the controller, library guard while ARMED/RUNNING, StubBackend + architecture guards
