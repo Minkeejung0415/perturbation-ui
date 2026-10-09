@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 05-02-PLAN.md
-last_updated: "2026-10-09T17:41:06.437Z"
+stopped_at: Completed 05-03-PLAN.md
+last_updated: "2026-10-09T17:49:01.885Z"
 last_activity: 2026-10-09
 progress:
   total_phases: 7
   completed_phases: 4
   total_plans: 53
-  completed_plans: 45
+  completed_plans: 46
   percent: 57
 ---
 
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-09-24)
 ## Current Position
 
 Phase: 05 (experiment-state-machine-schedule-executor-software-safety-g) — EXECUTING
-Plan: 3 of 8
+Plan: 4 of 8
 Status: Ready to execute
 Last activity: 2026-10-09
 
@@ -59,6 +59,7 @@ Last activity: 2026-10-09
 | Phase 03.1 P06 | 6 min | 2 tasks | 3 files |
 | Phase 05 P01 | 25min | 3 tasks | 11 files |
 | Phase 05 P02 | 15min | 2 tasks | 5 files |
+| Phase 05 P03 | 10min | 3 tasks | 7 files |
 
 ## Decisions
 
@@ -93,10 +94,13 @@ Last activity: 2026-10-09
 - [Phase 05]: 05-01: on_library_changed(reset_session=False) with a library keeps COMPLETE and its record; reset_session=True drops the session and sets library_reset_notice only if attempts existed
 - [Phase 05]: 05-02: MockBackend guards every library mutation with LibraryLockedError before touching the library (read through get_experiment_state); load/clear reset the session, set_working_library (draft publish) does not
 - [Phase 05]: 05-02: BackendInterface has no start method; advance() is a status poll for real backends, never a real-time loop
+- [Phase 05]: 05-03: ScheduleTab.refresh_run_state calls set_locked only when the lock changes (the model emits changed on every set_locked, which would clear an arm refusal)
+- [Phase 05]: 05-03: Arm refusals without compile issues show 'Trial {n} was not armed' with a reason-specific detail (no_trials / bad_index / other state)
+- [Phase 05]: 05-03: RunController (MainWindow-owned) is the only run QTimer; the strip owns no clock and Arm takes focus before the schedule snapshot so pending cell edits commit first
 
 ## Session
 
-**Stopped at:** Completed 05-02-PLAN.md
+**Stopped at:** Completed 05-03-PLAN.md
 **Resume file:** None
 **Next step:** Phase 03.1 plan 14 (human verification) remains open; then plan Phase 4.
 
