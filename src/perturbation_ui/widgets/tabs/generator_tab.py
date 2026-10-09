@@ -57,7 +57,11 @@ from perturbation_ui.backend.preview import format_duration, format_rate
 from perturbation_ui.widgets.tabs.detail_panel import DetailPanel
 from perturbation_ui.widgets.tabs.generator_form import SignalForm
 from perturbation_ui.widgets.tabs.schedule_feedback import ISSUE_PREFIX, format_issue_count
-from perturbation_ui.widgets.tabs.setup_tab import format_profile_ids
+from perturbation_ui.widgets.tabs.setup_tab import (
+    LIBRARY_LOCKED_TOOLTIP,
+    RUN_LOCKED_NOTE_STYLESHEET,
+    format_profile_ids,
+)
 
 # --- copy (03.2-UI-SPEC Copywriting Contract) --------------------------------------
 GENERATE_TEXT = "Generate"
@@ -126,6 +130,7 @@ OVERWRITE_TITLE = "Overwrite file?"
 OVERWRITE_BODY = "{name} already exists. Overwrite it?"
 OVERWRITE_TEXT = "Overwrite"
 OVERWRITE_CANCEL_TEXT = "Cancel"
+GENERATOR_RUN_LOCKED_NOTE = "The library cannot be edited while a trial is armed or running."
 
 # Outcome of handing a saved library to the Setup tab (reported back by the main window).
 LOAD_OUTCOME_LOADED = "loaded"
@@ -411,7 +416,7 @@ class GeneratorTab(QScrollArea):
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setStyleSheet(_TAB_STYLESHEET)
+        self.setStyleSheet(_TAB_STYLESHEET + RUN_LOCKED_NOTE_STYLESHEET)
 
         self._draft: DraftLibrary = draft_model.new_draft()
         self._last_save_path: str | None = None
@@ -423,6 +428,8 @@ class GeneratorTab(QScrollArea):
         self._busy = False
         self._dirty = False
         self._creating_variable = False
+        self._library_locked = False
+        self._unlocked_tooltips: dict[QWidget, str] = {}
 
         content = QWidget()
         content.setObjectName("generatorContent")
@@ -431,8 +438,28 @@ class GeneratorTab(QScrollArea):
         layout.setSpacing(16)
         layout.addWidget(self._build_settings_group())
         layout.addWidget(self._build_splitter(), 1)
+        self._run_locked_note = _plain_label(GENERATOR_RUN_LOCKED_NOTE, "generatorRunLockedNote", wrap=True)
+        self._run_locked_note.hide()
+        layout.addWidget(self._run_locked_note)
         layout.addWidget(self._build_footer())
         self.setWidget(content)
+
+        # Every control whose handler can change the draft and so publish it (D-24).
+        self._library_lock_widgets: tuple[QWidget, ...] = (
+            self._new_button,
+            self._extend_button,
+            self._rate_edit,
+            self._duration_edit,
+            self._name_edit,
+            self._unit_edit,
+            self._min_edit,
+            self._max_edit,
+            self._add_variable_button,
+            self._delete_variable_button,
+            self._delete_profile_button,
+            self._generate_button,
+            self._save_load_button,
+        )
 
         self._refresh_views()
 
@@ -695,6 +722,35 @@ class GeneratorTab(QScrollArea):
     def draft(self) -> DraftLibrary:
         return self._draft
 
+    def set_library_locked(self, locked: bool) -> None:
+        """Disable every draft-mutating control while a trial is armed or running (D-24)."""
+        if locked and not self._library_locked:
+            self._unlocked_tooltips = {w: w.toolTip() for w in self._library_lock_widgets}
+        was_locked = self._library_locked
+        self._library_locked = locked
+        self._run_locked_note.setVisible(locked)
+        if was_locked and not locked:
+            for widget, tooltip in self._unlocked_tooltips.items():
+                widget.setToolTip(tooltip)
+            self._restore_enablement()
+        self._apply_library_lock()
+
+    def _apply_library_lock(self) -> None:
+        """Re-assert the lock after any enablement writer; a no-op while unlocked."""
+        if not self._library_locked:
+            return
+        for widget in self._library_lock_widgets:
+            widget.setEnabled(False)
+            widget.setToolTip(LIBRARY_LOCKED_TOOLTIP)
+
+    def _restore_enablement(self) -> None:
+        for widget in self._library_lock_widgets:
+            widget.setEnabled(True)
+        self._save_load_button.setEnabled(not self._busy)
+        self._delete_variable_button.setEnabled(self._selected_variable() is not None)
+        self._delete_profile_button.setEnabled(self._selected_letter() is not None)
+        self._update_target(self._selected_variable())
+
     def _selected_variable_name(self) -> str | None:
         row = self._variable_table.currentRow()
         if row < 0 or row >= self._variable_table.rowCount():
@@ -787,6 +843,8 @@ class GeneratorTab(QScrollArea):
         self._update_timing_views()
 
     def _on_settings_committed(self, which: str) -> None:
+        if self._library_locked:
+            return
         if self._settings_locked():
             return
         edit = self._rate_edit if which == "sample_rate" else self._duration_edit
@@ -864,6 +922,7 @@ class GeneratorTab(QScrollArea):
         self._summary_label.setText(self._format_summary())
         self._source_label.setText(self._source_text())
         self._delete_variable_button.setEnabled(self._selected_variable() is not None)
+        self._apply_library_lock()
 
     def _sync_settings_edits(self) -> None:
         timing = (self._draft.sample_rate_hz, self._draft.duration_s)
@@ -959,6 +1018,7 @@ class GeneratorTab(QScrollArea):
         self._update_preview()
         self._delete_variable_button.setEnabled(var is not None)
         self._delete_profile_button.setEnabled(self._selected_letter() is not None)
+        self._apply_library_lock()
 
     def _profile_tooltip(self, profile: DraftProfile) -> str:
         if profile.provenance:
@@ -973,6 +1033,7 @@ class GeneratorTab(QScrollArea):
             self._target_label.setText(TARGET_NONE)
             button.setToolTip(GENERATE_TOOLTIP_NO_VARIABLE)
             button.setEnabled(False)
+            self._apply_library_lock()
             return
         letter = draft_model.next_free_letter(var.letters)
         unit = f" ({var.unit})" if var.unit else ""
@@ -985,6 +1046,7 @@ class GeneratorTab(QScrollArea):
             )
             button.setToolTip(GENERATE_TOOLTIP.format(variable=var.name, letter=letter))
         button.setEnabled(not self._busy)
+        self._apply_library_lock()
 
     def _update_preview(self) -> None:
         var = self._selected_variable()
@@ -1066,8 +1128,11 @@ class GeneratorTab(QScrollArea):
     def _on_profile_selected(self) -> None:
         self._update_preview()
         self._delete_profile_button.setEnabled(self._selected_letter() is not None)
+        self._apply_library_lock()
 
     def _on_new_library_clicked(self) -> None:
+        if self._library_locked:
+            return
         if not self._confirm_discard_if_dirty():
             return
         self._creating_variable = False
@@ -1086,6 +1151,8 @@ class GeneratorTab(QScrollArea):
         self._set_status("")
 
     def _on_open_extend_clicked(self) -> None:
+        if self._library_locked:
+            return
         if not self._confirm_discard_if_dirty():
             return
         path, _ = QFileDialog.getOpenFileName(self, OPEN_DIALOG_TITLE, "", DIALOG_FILTER)
@@ -1115,6 +1182,8 @@ class GeneratorTab(QScrollArea):
         self.working_library_changed.emit(self._draft, False)
 
     def _on_delete_variable_clicked(self) -> None:
+        if self._library_locked:
+            return
         var = self._selected_variable()
         if var is None:
             return
@@ -1129,6 +1198,8 @@ class GeneratorTab(QScrollArea):
         self._set_status(f"Deleted variable {var.name}")
 
     def _on_delete_profile_clicked(self) -> None:
+        if self._library_locked:
+            return
         var = self._selected_variable()
         letter = self._selected_letter()
         if var is None or letter is None:
@@ -1148,6 +1219,8 @@ class GeneratorTab(QScrollArea):
     # --- Add Variable ----------------------------------------------------------------
 
     def _on_add_variable_clicked(self) -> None:
+        if self._library_locked:
+            return
         for name in _ADD_FORM_FIELDS.values():
             _set_invalid(self.findChild(QLineEdit, name), False)
         existing = [(v.name, v.file) for v in self._draft.variables]
@@ -1197,12 +1270,15 @@ class GeneratorTab(QScrollArea):
         self._busy = False
         self._save_load_button.setEnabled(True)
         self._update_target(self._selected_variable())
+        self._apply_library_lock()
 
     def _mark_settings_invalid(self, fields: set[str]) -> None:
         for field, name in _SETTINGS_FIELDS.items():
             _set_invalid(self.findChild(QLineEdit, name), field in fields)
 
     def _on_generate_clicked(self) -> None:
+        if self._library_locked:
+            return
         var = self._selected_variable()
         if var is None or self._busy:
             return
@@ -1273,6 +1349,8 @@ class GeneratorTab(QScrollArea):
         return str(Path(folder) / DEFAULT_SAVE_NAME)
 
     def _on_save_load_clicked(self) -> None:
+        if self._library_locked:
+            return
         if self._busy:
             return
         problems = [

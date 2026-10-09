@@ -76,10 +76,17 @@ class MainWindow(QMainWindow):
         self.run_controller = RunController(self.backend, parent=self)
         self.run_controller.state_changed.connect(self._on_run_state_changed)
         self.run_controller.ticked.connect(self._on_run_ticked)
+        self._on_run_state_changed()
 
     def _on_run_state_changed(self) -> None:
+        controls = self.backend.get_run_controls()
+        self._setup_tab.set_library_locked(not controls.can_change_library)
+        self._generator_tab.set_library_locked(not controls.can_change_library)
         self.status_banner.refresh_from_backend()
         self._schedule_tab.refresh_run_state()
+
+    def _library_change_allowed(self) -> bool:
+        return self.backend.get_run_controls().can_change_library
 
     def _on_run_ticked(self) -> None:
         self.status_banner.refresh_from_backend()
@@ -122,6 +129,8 @@ class MainWindow(QMainWindow):
             self._generator_tab.adopt_library(new_draft())
 
     def _on_working_library_changed(self, draft, dirty: bool) -> None:
+        if not self._library_change_allowed():
+            return
         if not draft.variables:
             self.backend.clear_library()
             self._setup_tab.show_empty_library()
@@ -142,6 +151,8 @@ class MainWindow(QMainWindow):
         Saving persists the already shared library; no second replacement
         confirmation is needed.
         """
+        if not self._library_change_allowed():
+            return
         self._setup_tab.load_path(path)
         if self._setup_tab.status == STATUS_VALID:
             outcome = LOAD_OUTCOME_LOADED

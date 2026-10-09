@@ -79,6 +79,15 @@ TABLE_HEADERS = ["Variable", "Unit", "Profiles", "Samples", "Source File"]
 UNEXPECTED_TITLE = "Unexpected error"
 UNEXPECTED_BODY = "Check the library file and try again. If the problem continues, report this error."
 DISMISS_LABEL = "Dismiss"
+# Phase 5 library lock (05-UI-SPEC): shared by the Setup and Generator tabs.
+LIBRARY_LOCKED_TOOLTIP = "The library cannot be changed while a trial is armed or running."
+SETUP_RUN_LOCKED_NOTE = "Loading or replacing the library is disabled while a trial is armed or running."
+RUN_LOCKED_NOTE_STYLESHEET = (
+    "QLabel#setupRunLockedNote, QLabel#generatorRunLockedNote {"
+    " background: #e8e8e8; border: 1px solid #c8c8c8; border-radius: 3px;"
+    " padding: 8px 16px; color: #1a1a1a;"
+    "}"
+)
 
 # --- Library Status chip states and semantic fills (UI-SPEC Color) ----------------
 STATUS_NOT_LOADED = "NOT LOADED"
@@ -103,6 +112,7 @@ _CONTENT_STYLESHEET = (
     "QLineEdit#libraryPathEdit, QLabel#violationList {"
     " font-family: Consolas, 'Courier New', monospace; font-size: 13px;"
     "}"
+    + RUN_LOCKED_NOTE_STYLESHEET
 )
 
 _LOAD_BUTTON_STYLESHEET = (
@@ -221,6 +231,7 @@ class SetupTab(QScrollArea):
         self.setObjectName("setupTab")
         self.backend = backend
         self._validating = False
+        self._library_locked = False
 
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -232,12 +243,20 @@ class SetupTab(QScrollArea):
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(24)
 
+        self._run_locked_note = QLabel(SETUP_RUN_LOCKED_NOTE)
+        self._run_locked_note.setObjectName("setupRunLockedNote")
+        self._run_locked_note.setWordWrap(True)
+        self._run_locked_note.hide()
+        layout.addWidget(self._run_locked_note)
         layout.addWidget(self._build_session_group())
         layout.addWidget(self._build_library_group())
         layout.addWidget(self._build_status_group())
         layout.addStretch(1)
 
         self.setWidget(content)
+        self._unlocked_tooltips = {
+            button: button.toolTip() for button in (self._open_button, self._load_button, self._replace_button)
+        }
 
         self._set_status(STATUS_NOT_LOADED)
         self._show_region(self._empty_label)
@@ -432,11 +451,20 @@ class SetupTab(QScrollArea):
         # with the displayed results; switching libraries goes through Replace.
         valid = self._status == STATUS_VALID
         idle = not self._validating
-        self._open_button.setEnabled(idle and not valid)
+        unlocked = not self._library_locked
+        self._open_button.setEnabled(idle and not valid and unlocked)
         self._load_button.setText((RELOAD_LABEL if valid else LOAD_LABEL).replace("&", "&&"))
-        self._load_button.setEnabled(bool(self._path_edit.text()) and idle)
+        self._load_button.setEnabled(bool(self._path_edit.text()) and idle and unlocked)
         self._replace_button.setVisible(valid)
-        self._replace_button.setEnabled(valid and idle)
+        self._replace_button.setEnabled(valid and idle and unlocked)
+        for button, tooltip in self._unlocked_tooltips.items():
+            button.setToolTip(LIBRARY_LOCKED_TOOLTIP if self._library_locked else tooltip)
+
+    def set_library_locked(self, locked: bool) -> None:
+        """Disable every library-changing control while a trial is armed or running (D-24)."""
+        self._library_locked = locked
+        self._run_locked_note.setVisible(locked)
+        self._update_controls()
 
     def _render_valid(self, metadata: LibraryMetadata) -> None:
         self._summary_strip.setText(
@@ -474,12 +502,16 @@ class SetupTab(QScrollArea):
         self._session_id_hint.setVisible(not text)
 
     def _on_open_clicked(self) -> None:
+        if self._library_locked:
+            return
         path, _ = QFileDialog.getOpenFileName(self, DIALOG_TITLE, "", DIALOG_FILTER)
         if path:
             self._path_edit.setText(path)
         self._update_controls()
 
     def _on_load_clicked(self) -> None:
+        if self._library_locked:
+            return
         path = self._path_edit.text()
         if not path or self._validating:
             return
@@ -511,6 +543,8 @@ class SetupTab(QScrollArea):
 
     def load_path(self, path: str) -> None:
         """Load a library archive programmatically, exactly as Load & Validate would."""
+        if self._library_locked:
+            return
         self._path_edit.setText(path)
         self._update_controls()
         self._on_load_clicked()
@@ -537,7 +571,7 @@ class SetupTab(QScrollArea):
         Returns False when a load is already in progress or the researcher keeps
         the current library; True once the load was attempted.
         """
-        if self._validating:
+        if self._library_locked or self._validating:
             return False
         if self._status == STATUS_VALID and not confirm_replace_generated(self, Path(path).name):
             return False
@@ -545,7 +579,7 @@ class SetupTab(QScrollArea):
         return True
 
     def _on_replace_clicked(self) -> None:
-        if self._validating or self._status != STATUS_VALID:
+        if self._library_locked or self._validating or self._status != STATUS_VALID:
             return
         if not confirm_replace_library(self):
             return
