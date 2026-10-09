@@ -348,6 +348,28 @@ def test_experiment_engine_is_clock_injected_and_io_free():
     )
 
 
+_MOCK_TEST_HOOKS = {"inject_fault", "commanded_output"}
+
+
+def test_fault_hook_never_referenced_by_ui():
+    ui_files = _iter_python_files(PACKAGE_ROOT / "widgets") + [
+        PACKAGE_ROOT / "main_window.py",
+        PACKAGE_ROOT / "main.py",
+    ]
+    assert len(ui_files) >= 6, "UI hook guard discovered too few modules"
+    offenders: list[str] = []
+    for file_path in ui_files:
+        rel = file_path.relative_to(SRC_ROOT.parent).as_posix()
+        for node in ast.walk(ast.parse(file_path.read_text(encoding="utf-8"))):
+            name = node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else None
+            if name in _MOCK_TEST_HOOKS:
+                offenders.append(f"{rel}:{node.lineno} uses '{name}'")
+    assert not offenders, (
+        "MockBackend test hooks (inject_fault, commanded_output) must never be used by UI code:\n"
+        + "\n".join(offenders)
+    )
+
+
 def test_experiment_controller_imported_only_by_mock_backend():
     target = "perturbation_ui.backend.experiment.controller"
     importers: set[str] = set()

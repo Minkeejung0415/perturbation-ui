@@ -111,6 +111,11 @@ class StubBackend:
     arm_calls: list = field(default_factory=list)
     advance_calls: int = 0
     listeners: list = field(default_factory=list)
+    disarm_calls: int = 0
+    abort_calls: int = 0
+    acknowledge_calls: int = 0
+    reset_calls: int = 0
+    intent_result: bool = True
 
     def get_hardware_state(self) -> str:
         return self.hardware_state
@@ -170,6 +175,22 @@ class StubBackend:
 
     def advance(self) -> None:
         self.advance_calls += 1
+
+    def disarm(self) -> bool:
+        self.disarm_calls += 1
+        return self.intent_result
+
+    def abort(self) -> bool:
+        self.abort_calls += 1
+        return self.intent_result
+
+    def acknowledge(self) -> bool:
+        self.acknowledge_calls += 1
+        return self.intent_result
+
+    def reset_session(self) -> bool:
+        self.reset_calls += 1
+        return self.intent_result
 
     def get_run_controls(self) -> RunControls:
         # Default keeps every pre-Phase-5 widget test unchanged: only library changes allowed.
