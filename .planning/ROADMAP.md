@@ -24,7 +24,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 | 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 13/14 | In Progress|  |
 | 3.2 | Signal Generator — quick generated perturbations (INSERTED) | 11/11 | Complete | 2026-10-07 |
 | 4 | Schedule Compilation → Prepared Execution Plan | 2/2 | Complete   | 2026-10-07 |
-| 5 | Experiment State Machine, Schedule Executor & Safety Gating | 4/8 | In Progress|  |
+| 5 | Experiment State Machine, Schedule Executor & Safety Gating | 5/8 | In Progress|  |
 
 **Coverage:** 25/25 v1 requirements mapped ✓
 
@@ -266,7 +266,7 @@ Plans:
 4. ABORT is available and functional at any point (any step) during RUNNING and transitions the state to ABORTED.
 5. The single mock Schedule Executor runs every step in order and transitions to COMPLETE after the last step; ERROR is reachable on failure; the Phase 1 status bar reflects the current state live throughout every transition.
 
-**Plans:** 4/8 plans executed
+**Plans:** 5/8 plans executed
 
 Plans:
 **Wave 1**
@@ -280,7 +280,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 05-04-PLAN.md — TDD safety engine: disarm, abort, acknowledge, reset_session, fail-safe ERROR (fault, exception, library mismatch), inject_fault dev hook
-- [ ] 05-05-PLAN.md — Library lock on the Setup and Generator tabs while ARMED/RUNNING
+- [x] 05-05-PLAN.md — Library lock on the Setup and Generator tabs while ARMED/RUNNING
 - [ ] 05-06-PLAN.md — Running presentation: trial run badge, step markers, one-time auto-expand
 
 **Wave 5** *(blocked on Wave 4 completion)*
