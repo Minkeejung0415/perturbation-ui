@@ -437,14 +437,14 @@ def _on_abort_clicked(self): self.backend.abort(); self.refresh_from_backend()
 | A2 | `QLabel.setText` with `(str, Enum)` works on PySide6 >= 6.7 (verified only on 6.11.2) | Pitfall 1 | Banner might show repr; mitigated by `RunProgress`/banner using `str(state)` with `__str__` override |
 | A3 | `validate_schedule` rejects a zero-trial schedule (not checked); the controller adds its own `no_trials` gate regardless | Pattern 3 | Minor; covered by explicit gate + test |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Library change while ABORTED/ERROR (D-02 vs D-15).**
+1. **Library change while ABORTED/ERROR (D-02 vs D-15).** — **RESOLVED by D-20** (allowed, resets the session, latch stays; Acknowledge → READY or IDLE).
    - D-02 lists ABORTED as returning to IDLE/READY on a library change; D-15 says latched states leave only via Acknowledge, and "IDLE otherwise" at Acknowledge only makes sense if the library can be cleared while latched.
    - Recommendation: library changes (clear/replace) are allowed in ABORTED/ERROR and reset the session, but the state stays latched; Acknowledge then goes READY if a valid library is present else IDLE. Table edges for library changes originate only from IDLE/READY/COMPLETE. Planner should confirm or ask the user; note it in PROJECT.md Key Decisions (project memory: document all decisions).
-2. **Trial-index staleness after mid-session schedule edits (Pitfall 9).** Recommendation: accept the limitation for v1, validate the index at arm.
-3. **Reset Session from ABORTED/ERROR.** Recommendation: allowed only in READY and COMPLETE (latched states must be acknowledged first).
-4. **Where the run strip sits when no library is loaded.** Recommend it lives above the stacked pages in `ScheduleTab` so Acknowledge/status remain visible in IDLE; left to the UI-SPEC step.
+2. **Trial-index staleness after mid-session schedule edits (Pitfall 9).** — **RESOLVED by D-21** (known limitation accepted; index validated at arm). Recommendation: accept the limitation for v1, validate the index at arm.
+3. **Reset Session from ABORTED/ERROR.** — **RESOLVED by D-22** (READY and COMPLETE only). Recommendation: allowed only in READY and COMPLETE (latched states must be acknowledged first).
+4. **Where the run strip sits when no library is loaded.** — **RESOLVED by D-23** (above the stacked pages in ScheduleTab). Recommend it lives above the stacked pages in `ScheduleTab` so Acknowledge/status remain visible in IDLE; left to the UI-SPEC step.
 
 ## Environment Availability
 

@@ -266,6 +266,29 @@ Plans:
 4. ABORT is available and functional at any point (any step) during RUNNING and transitions the state to ABORTED.
 5. The single mock Schedule Executor runs every step in order and transitions to COMPLETE after the last step; ERROR is reachable on failure; the Phase 1 status bar reflects the current state live throughout every transition.
 
+**Plans:** 8 plans
+
+Plans:
+**Wave 1**
+- [ ] 05-01-PLAN.md — TDD tracer, engine half: Qt-free `backend/experiment/` (state table, clock-injected executor, session records, DTOs, controller) runs arm → rest countdown → auto start → steps → COMPLETE for 1-step and 50-step trials
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 05-02-PLAN.md — TDD tracer, contract half: BackendInterface run members, MockBackend owns the controller, library guard while ARMED/RUNNING, StubBackend + architecture guards
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 05-03-PLAN.md — Tracer, UI half: RunController (Qt timer adapter), Schedule-tab run strip (picker, Arm, countdown, progress, COMPLETE, arm refusal), schedule lock, live banner refresh
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 05-04-PLAN.md — TDD safety engine: disarm, abort, acknowledge, reset_session, fail-safe ERROR (fault, exception, library mismatch), inject_fault dev hook
+- [ ] 05-05-PLAN.md — Library lock on the Setup and Generator tabs while ARMED/RUNNING
+- [ ] 05-06-PLAN.md — Running presentation: trial run badge, step markers, one-time auto-expand
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 05-07-PLAN.md — Safety UI: live banner ABORT + state tint, Disarm, Acknowledge, ABORTED/ERROR copy, Reset Session, session notices, end-to-end abort/error flow
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 05-08-PLAN.md — Manual-check launcher with timed fault, PROJECT.md decisions, human verification
+
 ---
 
 ## Deferred (v2 — not in this roadmap)

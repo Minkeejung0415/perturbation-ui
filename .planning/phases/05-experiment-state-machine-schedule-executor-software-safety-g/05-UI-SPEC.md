@@ -165,6 +165,11 @@ Terminology (D-02, amended by D-21): Trial, Step, Schedule, Rest, **Arm, Disarm,
 | ABORTED during the rest countdown | `Trial {n} aborted` | `Stopped during the rest countdown. Nothing was played. Output was set to zero. Acknowledge to continue.` |
 | ERROR | `Trial {n} stopped by an error` | reason line in `runErrorReason` (monospace, plain text, selectable, wrapped), then `Output was set to zero. Acknowledge to continue.` |
 | Arm refused (state stays READY) | `Trial {n} was not armed` | `The schedule has {k} issues. Fix them in the list below, then arm again.` (singular `1 issue`) |
+| Arm refused, no trials (planner addition, 05-03) | `Trial {n} was not armed` | `Add a trial to the schedule to arm it.` |
+| Arm refused, index not in the schedule (planner addition, 05-03) | `Trial {n} was not armed` | `Trial {n} is not in the schedule.` |
+| Arm refused, state does not allow arming (planner addition, 05-03) | `Trial {n} was not armed` | `Arming is not available in the current state.` |
+| ABORTED, record cleared by a library-change session reset (planner addition, 05-07) | `Trial aborted` | `Output was set to zero. Acknowledge to continue.` |
+| ERROR, record cleared by a library-change session reset (planner addition, 05-07) | `Trial stopped by an error` | `Output was set to zero. Acknowledge to continue.` |
 
 `{d}`, `{e}` use one decimal (`40.0`, `12.4`). `{e}` floors to the tenth; at completion elapsed shows the same text as the total.
 
@@ -331,7 +336,7 @@ Every enable/disable follows legal transitions (D-04) and must match the backend
 | Acknowledge | ABORTED/ERROR → READY (valid library) or IDLE (none) (D-15, D-20). Focus goes to Arm (READY) or nowhere special (IDLE, strip hidden). |
 | Choose a trial in the picker | Changes the Arm target and the Arm label only. The default re-selects the next trial not completed after every completion, acknowledge, reset and schedule edit; a manual choice is kept until one of those. Index is clamped when trials are deleted (D-21: keyed by index, known limitation). |
 | Reset Session | Enabled in READY and COMPLETE with ≥1 attempt (D-22). Shows the confirmation (`Keep Session` default). On confirm: clears attempts, picker → Trial 1, state READY, session line `No trials run yet`. |
-| Library load / replace / clear (Setup) and Generator Save & Load | Refused while ARMED/RUNNING (controls disabled). Allowed otherwise; a real library change resets the session and shows `Session reset because the library changed.` In ABORTED/ERROR the latch stays (D-20). |
+| Library load / replace / clear (Setup), Generator Save & Load, and Generator emptying the library (New Library, Delete Variable on the last variable) | Refused while ARMED/RUNNING (controls disabled). Allowed otherwise; a real library change resets the session and shows `Session reset because the library changed.` In ABORTED/ERROR the latch stays (D-20). |
 | Generator draft edits | Disabled while ARMED/RUNNING (see Setup and Generator). In READY/COMPLETE/ABORTED/ERROR a draft publish through `set_working_library` does **not** reset the session and shows no `Session reset` message; only a real library change does. |
 | Edit schedule | Allowed in READY, COMPLETE, ABORTED, ERROR; locked in ARMED and RUNNING with the 3.1 locked presentation. A completed or recorded attempt is never altered by edits (D-10). |
 | Every transition | The strip, banner, trial header badge, table markers and lock all update together, with no intermediate stale frame (success criterion 5). |
@@ -476,7 +481,7 @@ The user's standing instruction is to take the recommended option for every choi
 | D11 | Arm button when the schedule is already INVALID | Stays **enabled** in READY so the refusal and the issue list explain why (D-07); disabled only for zero trials | Disable Arm while the live validation chip is INVALID |
 | D12 | After the final trial | Arm stays enabled and the picker stays on the last trial, so any trial can be redone (D-09) | Disable Arm until Reset Session |
 | D13 | Setup/Generator while ARMED/RUNNING | Disable **all library-changing controls on Setup** (Open/Load/Reload/Replace) **and all draft-mutating controls on Generator** (Generate, Delete, New Library, Open to Extend, Save & Load, in-place edits), because the Generator publishes every draft change; each has a tooltip plus a framed note | Disable the whole tab |
-| D17 | What resets the session | Only a **real library change** (Setup load/replace/clear, Generator Save & Load). A Generator draft publish via `set_working_library` in READY/COMPLETE/ABORTED/ERROR does not reset it and shows no notice | Reset on every working-library publish |
+| D17 | What resets the session | Only a **real library change** (Setup load/replace/clear, Generator Save & Load, and a Generator action that empties the library: New Library or Delete Variable on the last variable, user-confirmed D-24 clarification). A Generator draft publish via `set_working_library` in READY/COMPLETE/ABORTED/ERROR does not reset it and shows no notice | Reset on every working-library publish |
 | D14 | Reset Session confirmation | Dialog only when attempts exist; `Keep Session` is default and Escape | No confirmation |
 | D15 | Arm-refused feedback | Alert block in the strip + the **existing** issue panel, cleared on the next edit, arm or library change | Modal dialog |
 | D16 | Error injection | Not in the researcher UI (D-18) | — |
