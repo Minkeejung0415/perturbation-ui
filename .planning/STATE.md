@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 05-05-PLAN.md
-last_updated: "2026-10-09T18:06:27.077Z"
+stopped_at: Completed 05-06-PLAN.md
+last_updated: "2026-10-09T18:13:33.446Z"
 last_activity: 2026-10-09
 progress:
   total_phases: 7
   completed_phases: 4
   total_plans: 53
-  completed_plans: 48
+  completed_plans: 49
   percent: 57
 ---
 
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-09-24)
 ## Current Position
 
 Phase: 05 (experiment-state-machine-schedule-executor-software-safety-g) — EXECUTING
-Plan: 6 of 8
+Plan: 7 of 8
 Status: Ready to execute
 Last activity: 2026-10-09
 
@@ -62,6 +62,7 @@ Last activity: 2026-10-09
 | Phase 05 P03 | 10min | 3 tasks | 7 files |
 | Phase 05 P04 | 15min | 2 tasks | 6 files |
 | Phase 05 P05 | 10min | 1 tasks | 4 files |
+| Phase 05 P06 | 25min | 2 tasks | 4 files |
 
 ## Decisions
 
@@ -103,10 +104,12 @@ Last activity: 2026-10-09
 - [Phase 05]: 05-04: inject_fault and commanded_output are MockBackend-only test hooks, absent from BackendInterface and AST-guarded out of UI code
 - [Phase 05]: 05-05: Library lock is driven only by RunControls.can_change_library; Setup and Generator disable controls, handlers return early, and MainWindow drops publishes while locked
 - [Phase 05]: 05-05: Run-locked note copy and Generator note placement follow the UI-SPEC; the lock tooltip is one constant in setup_tab.py
+- [Phase 05]: 05-06: Run presentation is display-only and change-only: the tab re-presents markers only on a step or state change, the model emits only for a changed pair, and markers are matched against the open trial on read
+- [Phase 05]: 05-06: The armed trial is expanded and revealed once from ScheduleRunStrip.armed; an extra stylesheet rule keeps the 3px expanded border on a running header, and the delegate keeps the playing cell's inverse fill when selected
 
 ## Session
 
-**Stopped at:** Completed 05-05-PLAN.md
+**Stopped at:** Completed 05-06-PLAN.md
 **Resume file:** None
 **Next step:** Phase 03.1 plan 14 (human verification) remains open; then plan Phase 4.
 
