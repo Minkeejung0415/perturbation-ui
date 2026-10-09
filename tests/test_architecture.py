@@ -318,3 +318,44 @@ def test_compiler_is_io_free():
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open":
             offenders.append(f"calls open() at line {node.lineno}")
     assert not offenders, "backend/compiler.py must stay Qt-free and I/O-free:\n" + "\n".join(sorted(offenders))
+
+
+_EXPERIMENT_ROOT = PACKAGE_ROOT / "backend" / "experiment"
+_EXPERIMENT_BANNED_TOP_LEVEL = (
+    _COMPILER_BANNED_TOP_LEVEL | {"time", "threading", "asyncio"} | _BANNED_ROS2_TOP_LEVEL
+)
+
+
+def test_experiment_engine_is_clock_injected_and_io_free():
+    files = _iter_python_files(_EXPERIMENT_ROOT)
+    assert len(files) >= 5, (
+        f"experiment guard only discovered {len(files)} modules — the glob may be silently matching nothing"
+    )
+    offenders: list[str] = []
+    for file_path in files:
+        rel = file_path.relative_to(SRC_ROOT.parent).as_posix()
+        for name in _resolved_import_names(file_path):
+            if _top_level(name) in _EXPERIMENT_BANNED_TOP_LEVEL or any(
+                name == bad or name.startswith(bad + ".") for bad in _COMPILER_BANNED_PREFIXES
+            ):
+                offenders.append(f"{rel} imports {name}")
+        for node in ast.walk(ast.parse(file_path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open":
+                offenders.append(f"{rel}:{node.lineno} calls open()")
+    assert not offenders, (
+        "backend/experiment must use the injected clock and stay Qt-, I/O- and ROS 2-free:\n"
+        + "\n".join(sorted(offenders))
+    )
+
+
+def test_experiment_controller_imported_only_by_mock_backend():
+    target = "perturbation_ui.backend.experiment.controller"
+    importers: set[str] = set()
+    for file_path in _iter_python_files(PACKAGE_ROOT):
+        if file_path == _EXPERIMENT_ROOT / "controller.py":
+            continue
+        if any(n == target or n.startswith(target + ".") for n in _resolved_import_names(file_path)):
+            importers.add(file_path.relative_to(SRC_ROOT.parent).as_posix())
+    assert importers == {"src/perturbation_ui/backend/mock_backend.py"}, (
+        f"backend.experiment.controller must be imported only by the mock backend, found: {sorted(importers)}"
+    )

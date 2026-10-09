@@ -21,6 +21,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from perturbation_ui.backend.experiment.dto import (
+    ARM_REFUSED_STATE,
+    ArmResult,
+    RunControls,
+    RunProgress,
+)
 from perturbation_ui.backend.library.models import (
     LibraryLoadResult,
     LibraryMetadata,
@@ -98,6 +104,13 @@ class StubBackend:
     clear_calls: int = 0
     metadata: LibraryMetadata | None = None
     waveforms: dict = field(default_factory=dict)
+    run_controls: RunControls | None = None
+    run_progress: RunProgress | None = None
+    session_records: tuple = ()
+    arm_result: ArmResult | None = None
+    arm_calls: list = field(default_factory=list)
+    advance_calls: int = 0
+    listeners: list = field(default_factory=list)
 
     def get_hardware_state(self) -> str:
         return self.hardware_state
@@ -148,6 +161,65 @@ class StubBackend:
 
     def get_waveform(self, variable: str, profile: str) -> np.ndarray:
         return self.waveforms[(variable, profile)]
+
+    def arm_trial(self, schedule, trial_index=None) -> ArmResult:
+        self.arm_calls.append((schedule, trial_index))
+        if self.arm_result is not None:
+            return self.arm_result
+        return ArmResult(False, (), ARM_REFUSED_STATE)
+
+    def advance(self) -> None:
+        self.advance_calls += 1
+
+    def get_run_controls(self) -> RunControls:
+        # Default keeps every pre-Phase-5 widget test unchanged: only library changes allowed.
+        if self.run_controls is not None:
+            return self.run_controls
+        return RunControls(
+            can_arm=False,
+            can_disarm=False,
+            can_abort=False,
+            can_acknowledge=False,
+            can_reset_session=False,
+            schedule_locked=False,
+            can_change_library=True,
+            timer_needed=False,
+        )
+
+    def get_run_progress(self) -> RunProgress:
+        if self.run_progress is not None:
+            return self.run_progress
+        return RunProgress(
+            state=self.experiment_state,
+            trial_index=None,
+            trial_count=None,
+            step_index=None,
+            step_count=None,
+            elapsed_s=0.0,
+            trial_duration_s=0.0,
+            rest_s=None,
+            rest_remaining_s=None,
+            samples_played=0,
+            sample_count=0,
+            library_reset_notice=False,
+        )
+
+    def get_session_records(self) -> tuple:
+        return self.session_records
+
+    def add_state_listener(self, callback):
+        self.listeners.append(callback)
+
+        def unsubscribe() -> None:
+            if callback in self.listeners:
+                self.listeners.remove(callback)
+
+        return unsubscribe
+
+    def notify(self) -> None:
+        """Test helper: fire every registered state listener."""
+        for callback in list(self.listeners):
+            callback()
 
 
 @pytest.fixture
