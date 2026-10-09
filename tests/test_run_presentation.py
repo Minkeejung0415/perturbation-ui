@@ -11,11 +11,15 @@ from __future__ import annotations
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QSignalSpy
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QPushButton
 
 from perturbation_ui.backend.experiment.state import ExperimentState
+from perturbation_ui.backend.mock_backend import MockBackend
 from perturbation_ui.backend.schedule import ScheduleEditor
+from perturbation_ui.main_window import MainWindow
+from perturbation_ui.widgets.tabs.schedule_tab import ScheduleTab
 from perturbation_ui.widgets.tabs.schedule_table import (
+    DURATION_COLUMN,
     STEP_COLUMN,
     ScheduleTableModel,
     ScheduleTableView,
@@ -221,3 +225,204 @@ def test_set_run_markers_emits_only_on_change(qtbot, sample_metadata):
     assert spy.count() == 1
     model.set_run_markers(0, 3)
     assert spy.count() == 2
+
+
+# -- Schedule tab wiring ----------------------------------------------------------
+
+# Trial 2 has 3 steps of 0.5 s and a 1.0 s rest; trials 1 and 3 have one step each.
+_TRIALS = ((1, 0.0), (3, 1.0), (1, 0.0))
+
+
+@pytest.fixture
+def run_tab(qtbot, fake_clock, sample_library_zip):
+    backend = MockBackend(clock=fake_clock)
+    assert backend.load_library(str(sample_library_zip)).ok
+    metadata = backend.get_library_metadata()
+    editor = ScheduleEditor()
+    for steps, rest in _TRIALS:
+        trial = editor.add_trial()
+        for i in range(steps):
+            editor.add_step(trial, metadata)
+            editor.set_duration(trial, i, 0.5)
+        editor.set_rest(trial, rest)
+    tab = ScheduleTab(backend, editor=editor)
+    qtbot.addWidget(tab)
+    tab.resize(1000, 800)
+    tab.show()
+    qtbot.waitExposed(tab)
+    assert tab.is_valid()
+    return tab
+
+
+def _arm_trial_2(tab):
+    strip = tab.run_strip
+    strip.picker.setCurrentIndex(1)
+    assert strip.arm_button.text() == "Arm Trial 2"
+    strip.arm_button.click()
+    assert tab.backend.get_experiment_state() == _S.ARMED
+
+
+def _advance(tab, clock, seconds, *, full=False):
+    clock.advance(seconds)
+    tab.backend.advance()
+    if full:
+        tab.refresh_run_state()
+    tab.refresh_run_progress()
+
+
+def _tab_badges(tab):
+    return {
+        i: s.run_badge.text()
+        for i, s in enumerate(tab.trial_list.sections())
+        if not s.run_badge.isHidden()
+    }
+
+
+def _toggle(tab, trial):
+    tab.trial_list.sections()[trial].toggle.click()
+
+
+def test_arm_expands_and_reveals_armed_trial_once(run_tab, fake_clock, monkeypatch):
+    tab = run_tab
+    _toggle(tab, 0)
+    assert tab.expanded_trial() == 0
+    reveals = []
+    original = tab.trial_list.ensure_expanded_visible
+
+    def spy():
+        reveals.append(tab.expanded_trial())
+        original()
+
+    monkeypatch.setattr(tab.trial_list, "ensure_expanded_visible", spy)
+    _arm_trial_2(tab)
+    assert tab.expanded_trial() == 1
+    assert 1 in reveals
+
+    _toggle(tab, 2)
+    assert tab.expanded_trial() == 2
+    tab.refresh_run_state()
+    tab.refresh_run_progress()
+    _advance(tab, fake_clock, 1.0, full=True)
+    assert tab.backend.get_experiment_state() == _S.RUNNING
+    _advance(tab, fake_clock, 0.6, full=True)
+    assert tab.expanded_trial() == 2
+
+
+def test_arm_keeps_already_open_armed_trial_expanded(run_tab):
+    tab = run_tab
+    _toggle(tab, 1)
+    _arm_trial_2(tab)
+    assert tab.expanded_trial() == 1
+
+
+def test_badge_follows_state(run_tab, fake_clock):
+    tab = run_tab
+    assert _tab_badges(tab) == {}
+    _arm_trial_2(tab)
+    assert _tab_badges(tab) == {1: "ARMED"}
+    assert tab.trial_list.sections()[1].header.property("run") == "armed"
+    _advance(tab, fake_clock, 1.0, full=True)
+    assert _tab_badges(tab) == {1: "RUNNING"}
+    assert tab.trial_list.sections()[1].header.property("run") == "running"
+    _advance(tab, fake_clock, 2.0, full=True)
+    assert tab.backend.get_experiment_state() == _S.COMPLETE
+    assert _tab_badges(tab) == {}
+    assert not tab.trial_list.sections()[1].header.property("run")
+
+
+def test_markers_follow_steps(run_tab, fake_clock):
+    tab = run_tab
+    model = tab.table_model
+    _arm_trial_2(tab)
+    assert tab.expanded_trial() == 1
+    assert _step_cells(model) == ["1", "2", "3"]
+    _advance(tab, fake_clock, 1.0, full=True)
+    _advance(tab, fake_clock, 0.2)
+    assert _step_cells(model) == ["▶ 1", "2", "3"]
+    _advance(tab, fake_clock, 0.5)
+    assert _step_cells(model) == ["✓ 1", "▶ 2", "3"]
+    assert model.index(1, STEP_COLUMN).data(TOOLTIP) == "Step 2 is playing"
+    _advance(tab, fake_clock, 2.0, full=True)
+    assert tab.backend.get_experiment_state() == _S.COMPLETE
+    assert _step_cells(model) == ["1", "2", "3"]
+
+
+def test_markers_follow_steps_through_progress_refresh_only(run_tab, fake_clock):
+    """A state change seen first by the progress refresh still updates badge and markers."""
+    tab = run_tab
+    _arm_trial_2(tab)
+    _advance(tab, fake_clock, 1.2)
+    assert _tab_badges(tab) == {1: "RUNNING"}
+    assert _step_cells(tab.table_model) == ["▶ 1", "2", "3"]
+
+
+def test_no_marker_churn_within_step(run_tab, fake_clock, monkeypatch):
+    tab = run_tab
+    model = tab.table_model
+    _arm_trial_2(tab)
+    _advance(tab, fake_clock, 1.0, full=True)
+    assert _step_cells(model) == ["▶ 1", "2", "3"]
+    spy = QSignalSpy(model.dataChanged)
+    calls = []
+    original = model.set_run_markers
+
+    def counting(*args):
+        calls.append(args)
+        original(*args)
+
+    monkeypatch.setattr(model, "set_run_markers", counting)
+    for _ in range(10):
+        _advance(tab, fake_clock, 0.02)
+    assert _step_cells(model) == ["▶ 1", "2", "3"]
+    assert spy.count() == 0
+    assert calls == []
+    _advance(tab, fake_clock, 0.4)
+    assert _step_cells(model) == ["✓ 1", "▶ 2", "3"]
+    assert len(calls) == 1
+
+
+def test_markers_hidden_when_other_trial_open(run_tab, fake_clock):
+    tab = run_tab
+    model = tab.table_model
+    _arm_trial_2(tab)
+    _advance(tab, fake_clock, 1.0, full=True)
+    _advance(tab, fake_clock, 0.7)
+    _toggle(tab, 0)
+    assert tab.expanded_trial() == 0
+    assert _step_cells(model) == ["1"]
+    _toggle(tab, 1)
+    assert tab.expanded_trial() == 1
+    assert _step_cells(model) == ["✓ 1", "▶ 2", "3"]
+
+
+def test_app_presents_run_without_manual_refresh(qtbot, fake_clock, sample_library_zip):
+    window = MainWindow(MockBackend(clock=fake_clock))
+    qtbot.addWidget(window)
+    tab = window._schedule_tab
+    window.tabs.setCurrentWidget(tab)
+    window.show()
+    qtbot.waitExposed(window)
+    window._setup_tab.load_path(str(sample_library_zip))
+    tab.findChild(QPushButton, "addTrialButton").click()
+    add_step = tab.findChild(QPushButton, "addStepButton")
+    add_step.click()
+    add_step.click()
+    model = tab.table_model
+    for row in range(2):
+        assert model.setData(model.index(row, DURATION_COLUMN), "0.5")
+    tab.trial_list.sections()[0].toggle.click()
+    assert tab.expanded_trial() is None
+
+    tab.run_strip.arm_button.click()
+    assert tab.expanded_trial() == 0
+    assert _tab_badges(tab) == {0: "ARMED"}
+    window.run_controller.tick()
+    assert _tab_badges(tab) == {0: "RUNNING"}
+    assert _step_cells(model) == ["▶ 1", "2"]
+    fake_clock.advance(0.6)
+    window.run_controller.tick()
+    assert _step_cells(model) == ["✓ 1", "▶ 2"]
+    fake_clock.advance(1.0)
+    window.run_controller.tick()
+    assert _tab_badges(tab) == {}
+    assert _step_cells(model) == ["1", "2"]
