@@ -266,7 +266,7 @@ Plans:
 4. ABORT is available and functional at any point (any step) during RUNNING and transitions the state to ABORTED.
 5. The single mock Schedule Executor runs every step in order and transitions to COMPLETE after the last step; ERROR is reachable on failure; the Phase 1 status bar reflects the current state live throughout every transition.
 
-**Plans:** 6/8 plans executed
+**Plans:** 7/8 plans executed
 
 Plans:
 **Wave 1**
@@ -284,7 +284,7 @@ Plans:
 - [x] 05-06-PLAN.md — Running presentation: trial run badge, step markers, one-time auto-expand
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 05-07-PLAN.md — Safety UI: live banner ABORT + state tint, Disarm, Acknowledge, ABORTED/ERROR copy, Reset Session, session notices, end-to-end abort/error flow
+- [x] 05-07-PLAN.md — Safety UI: live banner ABORT + state tint, Disarm, Acknowledge, ABORTED/ERROR copy, Reset Session, session notices, end-to-end abort/error flow
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 05-08-PLAN.md — Manual-check launcher with timed fault, PROJECT.md decisions, human verification

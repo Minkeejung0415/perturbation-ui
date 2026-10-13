@@ -1,17 +1,19 @@
 ---
-gsd_state_version: 1.0
+gsd_state_version: "1.0"
 milestone: v1.0
-milestone_name: milestone
+current_phase: 05
+current_phase_name: experiment-state-machine-schedule-executor-software-safety-g
 status: executing
-stopped_at: Completed 05-06-PLAN.md
-last_updated: "2026-10-09T18:13:33.446Z"
-last_activity: 2026-10-09
+stopped_at: Completed 05-07-PLAN.md
+last_updated: "2026-10-13T18:57:52.338Z"
+last_activity: 2026-10-13
+state_head: ef7443726cd416d0080bb77887ef0c1700c48a0f
 progress:
   total_phases: 7
   completed_phases: 5
   total_plans: 53
-  completed_plans: 50
-  percent: 71
+  completed_plans: 51
+milestone_name: milestone
 ---
 
 # Project State
@@ -26,9 +28,9 @@ See: .planning/PROJECT.md (updated 2026-09-24)
 ## Current Position
 
 Phase: 05 (experiment-state-machine-schedule-executor-software-safety-g) — EXECUTING
-Plan: 7 of 8
+Plan: 8 of 8
 Status: Ready to execute
-Last activity: 2026-10-09
+Last activity: 2026-10-13
 
 ## Roadmap Status
 
@@ -63,6 +65,7 @@ Last activity: 2026-10-09
 | Phase 05 P04 | 15min | 2 tasks | 6 files |
 | Phase 05 P05 | 10min | 1 tasks | 4 files |
 | Phase 05 P06 | 25min | 2 tasks | 4 files |
+| Phase 05 P07 | 9min | 3 tasks | 8 files |
 
 ## Decisions
 
@@ -107,12 +110,14 @@ Last activity: 2026-10-09
 - [Phase 05]: 05-05: Run-locked note copy and Generator note placement follow the UI-SPEC; the lock tooltip is one constant in setup_tab.py
 - [Phase 05]: 05-06: Run presentation is display-only and change-only: the tab re-presents markers only on a step or state change, the model emits only for a changed pair, and markers are matched against the open trial on read
 - [Phase 05]: 05-06: The armed trial is expanded and revealed once from ScheduleRunStrip.armed; an extra stylesheet rule keeps the 3px expanded border on a running header, and the delegate keeps the playing cell's inverse fill when selected
+- [Phase 05]: 05-07: The run strip applies enable states disable-first so the Qt focus hand-off from a newly disabled control never lands on Acknowledge (T-05-31)
+- [Phase 05]: 05-07: The abort e2e schedule uses force_x profile B because profile A is all zeros in the sample library
 
 ## Session
 
-**Stopped at:** Completed 05-06-PLAN.md
+**Last session:** 2026-10-13T18:57:42.571Z
+**Stopped at:** Completed 05-07-PLAN.md
 **Resume file:** None
-**Next step:** Phase 05 plan 07 (safety UI), then plan 08 (manual-check launcher and human verification).
 
 ## Notes
 
