@@ -131,3 +131,118 @@ def test_enabling_abort_does_not_move_layout(qtbot):
     assert banner.abort_button.geometry() == captured["abort"]
     for key, label in banner._value_labels.items():
         assert label.geometry() == captured[key]
+
+
+# --- Phase 5: live ABORT (D-12, STATE-06) and experiment-state tint (D-19) ----------
+
+ABORT_ENABLED_TOOLTIP = (
+    "Stop the current trial now. The output is set to zero and the other trials are kept."
+)
+ABORT_DISABLED_TOOLTIP = "ABORT is inactive: no trial is armed or running"
+
+
+def _controls(state):
+    from perturbation_ui.backend.experiment.dto import compute_run_controls
+
+    return compute_run_controls(state, library_present=True, has_attempts=False)
+
+
+def _shown(qtbot, backend):
+    banner = StatusBanner(backend)
+    qtbot.addWidget(banner)
+    banner.show()
+    qtbot.waitExposed(banner)
+    return banner
+
+
+def test_abort_enabled_follows_run_controls(qtbot, stub_backend):
+    from perturbation_ui.backend.experiment.state import ExperimentState
+
+    stub_backend.run_controls = _controls(ExperimentState.RUNNING)
+    banner = StatusBanner(stub_backend)
+    qtbot.addWidget(banner)
+    assert banner.abort_button.isEnabled()
+    assert banner.abort_button.toolTip() == ABORT_ENABLED_TOOLTIP
+
+    stub_backend.run_controls = _controls(ExperimentState.COMPLETE)
+    banner.refresh_from_backend()
+    assert not banner.abort_button.isEnabled()
+    assert banner.abort_button.toolTip() == ABORT_DISABLED_TOOLTIP
+
+
+def test_abort_click_calls_backend_and_refreshes(qtbot, stub_backend):
+    from PySide6.QtCore import Qt
+
+    from perturbation_ui.backend.experiment.state import ExperimentState
+
+    stub_backend.run_controls = _controls(ExperimentState.RUNNING)
+    original_abort = stub_backend.abort
+
+    def abort():
+        stub_backend.experiment_state = "ABORTED"
+        stub_backend.run_controls = _controls(ExperimentState.ABORTED)
+        return original_abort()
+
+    stub_backend.abort = abort
+    banner = _shown(qtbot, stub_backend)
+    qtbot.mouseClick(banner.abort_button, Qt.MouseButton.LeftButton)
+
+    assert stub_backend.abort_calls == 1
+    assert banner._value_labels["experiment"].text() == "ABORTED"
+    assert banner._value_labels["experiment"].property("state") == "aborted"
+    assert not banner.abort_button.isEnabled()
+
+
+def test_abort_click_with_mock_backend(qtbot, fake_clock, sample_library_zip, schedule_factory):
+    from PySide6.QtCore import Qt
+
+    backend = MockBackend(clock=fake_clock)
+    assert backend.load_library(str(sample_library_zip)).ok
+    names = [v.name for v in backend.get_library_metadata().variables]
+    assert backend.arm_trial(schedule_factory(names, rest_s=1.0), 1).ok
+    banner = _shown(qtbot, backend)
+    assert banner._value_labels["experiment"].text() == "ARMED"
+    assert banner.abort_button.isEnabled()
+
+    qtbot.mouseClick(banner.abort_button, Qt.MouseButton.LeftButton)
+
+    assert banner._value_labels["experiment"].text() == "ABORTED"
+    assert not banner.abort_button.isEnabled()
+    assert banner.abort_button.toolTip() == ABORT_DISABLED_TOOLTIP
+
+
+def test_experiment_value_state_property(qtbot, stub_backend):
+    idle = StatusBanner(MockBackend())
+    qtbot.addWidget(idle)
+    assert idle._value_labels["experiment"].property("state") == "idle"
+
+    running = StatusBanner(stub_backend)
+    qtbot.addWidget(running)
+    assert running._value_labels["experiment"].property("state") == "running"
+
+
+def test_experiment_value_has_state_tints(qtbot):
+    banner = StatusBanner(MockBackend())
+    qtbot.addWidget(banner)
+    sheet = banner._value_labels["experiment"].styleSheet()
+    for state in ("idle", "ready", "armed", "running", "complete", "aborted", "error"):
+        assert f'QLabel#experimentValue[state="{state}"]' in sheet
+    for key in ("hardware", "controller", "recording", "trial"):
+        assert "[state=" not in banner._value_labels[key].styleSheet()
+
+
+def test_abort_size_unchanged_when_enabled(qtbot, stub_backend):
+    from perturbation_ui.backend.experiment.state import ExperimentState
+
+    stub_backend.run_controls = _controls(ExperimentState.READY)
+    banner = _shown(qtbot, stub_backend)
+    disabled = (banner.abort_button.sizeHint(), banner.abort_button.size())
+    geometry = banner.abort_button.geometry()
+
+    stub_backend.run_controls = _controls(ExperimentState.RUNNING)
+    banner.refresh_from_backend()
+    banner.layout().activate()
+
+    assert banner.abort_button.isEnabled()
+    assert (banner.abort_button.sizeHint(), banner.abort_button.size()) == disabled
+    assert banner.abort_button.geometry() == geometry
