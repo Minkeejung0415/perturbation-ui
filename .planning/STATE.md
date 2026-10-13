@@ -8,10 +8,10 @@ last_updated: "2026-10-09T18:13:33.446Z"
 last_activity: 2026-10-09
 progress:
   total_phases: 7
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 53
-  completed_plans: 49
-  percent: 57
+  completed_plans: 50
+  percent: 71
 ---
 
 # Project State
@@ -91,6 +91,7 @@ Last activity: 2026-10-09
 - [Phase 03.1]: Plan 03.1-06: one Setup library_changed signal drives both Perturbations (reset, D-09) and Schedule (re-validate, never reset, D-14); six tabs in D-06 order
 - [Phase 03.1]: 03.1-07 human checkpoint: Schedule becomes an ordered list of Trials (collapsible sections, each with the existing step table and a per-trial rest time); folded into 03.1 as gap closure (SCHED-08, D-21..D-26)
 - [Phase 03.2]: 03.2-11 human review: Generator and Setup share one in-memory session library (no separate draft, no second Replace confirmation after Save & Load); editing a selected variable name starts a new variable
+- [Phase 03.1]: 03.1-14 human verification approved 2026-10-13; trial-level UAT gap resolved, phase complete
 - [Phase 03.1]: Execution recorded for Phase 4/5 (SCHED-09): arm before every trial, then the trial's rest countdown, then auto-start; one recording per trial
 - [Phase 05]: 05-01: ExperimentController is the only caller of ExperimentStateMachine.transition; RUNNING only via the executor rest-deadline tick while ARMED (no start/force API)
 - [Phase 05]: 05-01: arm_trial gates state, library, trial count, index (default next incomplete), then a full compile; refusals change nothing
@@ -111,7 +112,7 @@ Last activity: 2026-10-09
 
 **Stopped at:** Completed 05-06-PLAN.md
 **Resume file:** None
-**Next step:** Phase 03.1 plan 14 (human verification) remains open; then plan Phase 4.
+**Next step:** Phase 05 plan 07 (safety UI), then plan 08 (manual-check launcher and human verification).
 
 ## Notes
 

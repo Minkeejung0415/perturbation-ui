@@ -21,7 +21,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 | 1 | Desktop Shell & Persistent Status Bar | 3/4 | Complete    | 2026-09-25 |
 | 2 | Setup Tab — Library Loading & Validation | 7/7 | Complete   | 2026-10-01 |
 | 3 | Perturbation Selection, Extraction & Preview | 7/7 | Complete   | 2026-10-02 |
-| 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 13/14 | In Progress|  |
+| 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 14/14 | Complete | 2026-10-13 |
 | 3.2 | Signal Generator — quick generated perturbations (INSERTED) | 11/11 | Complete | 2026-10-07 |
 | 4 | Schedule Compilation → Prepared Execution Plan | 2/2 | Complete   | 2026-10-07 |
 | 5 | Experiment State Machine, Schedule Executor & Safety Gating | 6/8 | In Progress|  |
@@ -149,7 +149,7 @@ Plans:
 5. The Perturbations tab is a library browser/previewer only; its selections never feed execution.
 6. (Gap closure, SCHED-08) The schedule is an ordered list of trials shown as collapsible sections; each trial holds its own step table (criteria 1–4 apply per trial) and its own rest time; trials can be added, deleted, duplicated and moved; each trial shows VALID/INVALID and the schedule is valid only if every trial is valid.
 
-**Plans:** 13/14 plans executed
+**Plans:** 14/14 plans complete; human verification approved 2026-10-13
 
 Plans:
 **Wave 1** *(plans run in parallel — no shared files)*
@@ -199,7 +199,7 @@ Plans:
 
 **Wave 11** *(blocked on Wave 10 completion)*
 
-- [ ] 03.1-14-PLAN.md — Multi-trial sample-library evidence + human verification of the trial-based Schedule tab
+- [x] 03.1-14-PLAN.md — Multi-trial sample-library evidence + human verification of the trial-based Schedule tab
 
 ### Phase 03.2: Signal Generator — quick generated perturbations (INSERTED)
 
