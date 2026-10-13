@@ -24,7 +24,7 @@ experiences are v2 (see REQUIREMENTS.md) and are not scheduled here.
 | 3.1 | Experiment Schedule & Schedule Tab (INSERTED) | 14/14 | Complete | 2026-10-13 |
 | 3.2 | Signal Generator — quick generated perturbations (INSERTED) | 11/11 | Complete | 2026-10-07 |
 | 4 | Schedule Compilation → Prepared Execution Plan | 2/2 | Complete   | 2026-10-07 |
-| 5 | Experiment State Machine, Schedule Executor & Safety Gating | 6/8 | In Progress|  |
+| 5 | Experiment State Machine, Schedule Executor & Safety Gating | 8/8 | Complete   | 2026-10-13 |
 
 **Coverage:** 25/25 v1 requirements mapped ✓
 
@@ -266,7 +266,7 @@ Plans:
 4. ABORT is available and functional at any point (any step) during RUNNING and transitions the state to ABORTED.
 5. The single mock Schedule Executor runs every step in order and transitions to COMPLETE after the last step; ERROR is reachable on failure; the Phase 1 status bar reflects the current state live throughout every transition.
 
-**Plans:** 7/8 plans executed
+**Plans:** 8/8 plans complete
 
 Plans:
 **Wave 1**
@@ -287,7 +287,7 @@ Plans:
 - [x] 05-07-PLAN.md — Safety UI: live banner ABORT + state tint, Disarm, Acknowledge, ABORTED/ERROR copy, Reset Session, session notices, end-to-end abort/error flow
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 05-08-PLAN.md — Manual-check launcher with timed fault, PROJECT.md decisions, human verification
+- [x] 05-08-PLAN.md — Manual-check launcher with timed fault, PROJECT.md decisions, human verification
 
 ---
 

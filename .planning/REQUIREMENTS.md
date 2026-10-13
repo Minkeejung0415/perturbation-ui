@@ -38,10 +38,10 @@ Requirements for the initial milestone (mock-data-only researcher UI). Each maps
 
 - [x] **STATE-01**: An explicit experiment state machine exists with states IDLE, READY, ARMED, RUNNING, COMPLETE, ABORTED, ERROR
 - [x] **STATE-02**: v1 functionally exercises the full mock workflow IDLE → READY → ARMED → RUNNING → COMPLETE, plus ABORTED and ERROR transitions, driven by a mock experiment runner (no real hardware/ROS 2 — RUNNING is simulated, e.g. on a timer, by one mock Schedule Executor running the Phase 4 execution plan step by step)
-- [ ] **STATE-03**: An invalid or not-yet-loaded library keeps the state at IDLE (or moves it to ERROR) — it can never reach READY
+- [x] **STATE-03**: An invalid or not-yet-loaded library keeps the state at IDLE (or moves it to ERROR) — it can never reach READY
 - [x] **STATE-04**: Starting a run is impossible before the state is ARMED — there is no path that skips ARMED
-- [ ] **STATE-05**: The Experiment Schedule (and the armed execution plan) is locked/immutable while RUNNING — attempts to edit the schedule mid-run are blocked
-- [ ] **STATE-06**: ABORT remains available and functional at any point while RUNNING, and transitions the state to ABORTED
+- [x] **STATE-05**: The Experiment Schedule (and the armed execution plan) is locked/immutable while RUNNING — attempts to edit the schedule mid-run are blocked
+- [x] **STATE-06**: ABORT remains available and functional at any point while RUNNING, and transitions the state to ABORTED
 
 ### Experiment Schedule
 
@@ -157,10 +157,10 @@ Which phases cover which requirements.
 | GEN-07 | Phase 3.2 | Complete |
 | STATE-01 | Phase 5 | Complete |
 | STATE-02 | Phase 5 | Complete |
-| STATE-03 | Phase 5 | Pending |
+| STATE-03 | Phase 5 | Complete |
 | STATE-04 | Phase 5 | Complete |
-| STATE-05 | Phase 5 | Pending |
-| STATE-06 | Phase 5 | Pending |
+| STATE-05 | Phase 5 | Complete |
+| STATE-06 | Phase 5 | Complete |
 
 **Coverage:**
 - v1 requirements: 35 total
