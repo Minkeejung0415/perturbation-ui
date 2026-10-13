@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QProgressBar,
     QPushButton,
     QStackedLayout,
@@ -83,6 +84,15 @@ ACKNOWLEDGE_TOOLTIP_ERROR = (
 )
 ACKNOWLEDGE_TOOLTIP_NOTHING = "Nothing to acknowledge."
 RESET_TEXT = "Reset Session"
+RESET_TOOLTIP = "Clear all recorded attempts and go back to Trial 1. The schedule is not changed."
+RESET_TOOLTIP_NO_ATTEMPTS = "No attempts to reset."
+RESET_TOOLTIP_ACTIVE = "Not available while a trial is armed or running."
+RESET_CONFIRM_TITLE = "Reset session?"
+RESET_CONFIRM_BODY = (
+    "This clears {attempts} across {trials} and goes back to Trial 1. The schedule is not changed."
+)
+RESET_CONFIRM_TEXT = "Reset Session"
+KEEP_SESSION_TEXT = "Keep Session"
 
 SESSION_EMPTY = "No trials run yet"
 SESSION_LINE = "Completed {m} of {t} trials · {k}"
@@ -216,6 +226,12 @@ def format_session_line(records: Sequence[TrialRecord], trial_count: int) -> str
     return SESSION_LINE.format(m=_completed_trials(records, trial_count), t=trial_count, k=attempts)
 
 
+def format_reset_confirmation(attempts: int, trials: int) -> str:
+    attempt_text = "1 recorded attempt" if attempts == 1 else f"{attempts} recorded attempts"
+    trial_text = "1 trial" if trials == 1 else f"{trials} trials"
+    return RESET_CONFIRM_BODY.format(attempts=attempt_text, trials=trial_text)
+
+
 def default_trial(records: Sequence[TrialRecord], trial_count: int) -> int:
     """1-based next incomplete trial; the last trial when all are complete; 1 with none."""
     if trial_count <= 0:
@@ -294,6 +310,29 @@ def _run_button(text: str, name: str) -> QPushButton:
     return button
 
 
+def build_reset_session_confirmation(
+    parent: QWidget, attempts: int, trials: int
+) -> tuple[QMessageBox, QPushButton, QPushButton]:
+    """Construct (without exec) the Reset Session confirmation; Keep Session is the safe default."""
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.setWindowTitle(RESET_CONFIRM_TITLE)
+    box.setText(format_reset_confirmation(attempts, trials))
+    affirm = box.addButton(RESET_CONFIRM_TEXT, QMessageBox.ButtonRole.AcceptRole)
+    dismiss = box.addButton(KEEP_SESSION_TEXT, QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(dismiss)
+    box.setEscapeButton(dismiss)
+    return box, affirm, dismiss
+
+
+def confirm_reset_session(parent: QWidget, attempts: int, trials: int) -> bool:
+    """Ask before clearing the session; True only if Reset Session was clicked."""
+    box, affirm, _ = build_reset_session_confirmation(parent, attempts, trials)
+    box.exec()
+    return box.clickedButton() is affirm
+
+
 def _apply_enabled(pairs: Sequence[tuple[QWidget, bool]]) -> None:
     # Disable before enabling: a focused control that becomes disabled hands
     # focus to the next enabled one, which must never be a just-enabled
@@ -350,7 +389,7 @@ class ScheduleRunStrip(QFrame):
         self._acknowledge_button = _run_button(ACKNOWLEDGE_TEXT, "runAcknowledgeButton")
         # Far right, away from Arm, so a stray click cannot slide onto it (D2).
         self._reset_button = _run_button(RESET_TEXT, "runResetButton")
-        self._reset_button.setEnabled(False)
+        self._reset_button.setMinimumWidth(140)
         self._controls_layout.addWidget(self._caption)
         self._controls_layout.addWidget(self._picker)
         self._controls_layout.addWidget(self._arm_button)
@@ -437,6 +476,7 @@ class ScheduleRunStrip(QFrame):
         self._arm_button.clicked.connect(self._on_arm)
         self._disarm_button.clicked.connect(self._on_disarm)
         self._acknowledge_button.clicked.connect(self._on_acknowledge)
+        self._reset_button.clicked.connect(self._on_reset)
         self.refresh()
 
     # -- public API -------------------------------------------------------------
@@ -496,12 +536,14 @@ class ScheduleRunStrip(QFrame):
         can_arm = bool(controls.can_arm) and count > 0
         can_disarm = bool(controls.can_disarm)
         can_acknowledge = bool(controls.can_acknowledge)
+        can_reset = bool(controls.can_reset_session)
         _apply_enabled(
             (
                 (self._picker, can_arm),
                 (self._arm_button, can_arm),
                 (self._disarm_button, can_disarm),
                 (self._acknowledge_button, can_acknowledge),
+                (self._reset_button, can_reset),
             )
         )
         self._picker.setToolTip(PICKER_TOOLTIP if can_arm else PICKER_TOOLTIP_DISABLED)
@@ -514,6 +556,7 @@ class ScheduleRunStrip(QFrame):
         )
         self._disarm_button.setToolTip(self._disarm_tooltip(state, can_disarm))
         self._acknowledge_button.setToolTip(self._acknowledge_tooltip(state, can_acknowledge))
+        self._reset_button.setToolTip(self._reset_tooltip(state, can_reset))
 
         self._render_display(state, progress, records, count, target)
         if progress.library_reset_notice:
@@ -601,6 +644,18 @@ class ScheduleRunStrip(QFrame):
         if can_acknowledge and state is _S.ERROR:
             return ACKNOWLEDGE_TOOLTIP_ERROR
         return ACKNOWLEDGE_TOOLTIP_NOTHING
+
+    @staticmethod
+    def _reset_tooltip(state: ExperimentState | None, can_reset: bool) -> str:
+        if can_reset:
+            return RESET_TOOLTIP
+        if state in (_S.ARMED, _S.RUNNING):
+            return RESET_TOOLTIP_ACTIVE
+        if state is _S.ABORTED:
+            return ARM_TOOLTIP_ABORTED
+        if state is _S.ERROR:
+            return ARM_TOOLTIP_ERROR
+        return RESET_TOOLTIP_NO_ATTEMPTS
 
     def _render_display(
         self,
@@ -741,6 +796,18 @@ class ScheduleRunStrip(QFrame):
             self._focus(self._arm_button)
         self.acted.emit()
 
+    def _on_reset(self) -> None:
+        records = tuple(self.backend.get_session_records())
+        attempts = len(records)
+        trials = len({r.trial_index for r in records})
+        # Looked up through the module so tests can replace the dialog.
+        if not confirm_reset_session(self, attempts, trials):
+            return
+        self.backend.reset_session()
+        self._manual = None
+        self.refresh()
+        self.acted.emit()
+
     @staticmethod
     def _focus(button: QPushButton) -> None:
         if button.isEnabled():
@@ -751,11 +818,14 @@ __all__ = [
     "RUN_STRIP_STYLESHEET",
     "ScheduleRunStrip",
     "abort_position",
+    "build_reset_session_confirmation",
+    "confirm_reset_session",
     "default_trial",
     "format_countdown",
     "format_elapsed",
     "format_picker_entry",
     "format_progress_text",
+    "format_reset_confirmation",
     "format_session_line",
     "latched_copy",
 ]
