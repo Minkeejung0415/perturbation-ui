@@ -406,6 +406,7 @@ class ScheduleTrialList(QScrollArea):
         self._layout.addStretch(1)
         self.setWidget(self._inner)
         self._sections: list[ScheduleTrialSection] = []
+        self._lead = 0
         self._locked = False
         self._body: QWidget | None = None
         self._expanded: int | None = None
@@ -419,9 +420,14 @@ class ScheduleTrialList(QScrollArea):
         self._body = body
         self._park_body()
 
+    def set_header(self, widget: QWidget) -> None:
+        """Place ``widget`` above the first trial, inside the scrolled area."""
+        self._layout.insertWidget(0, widget)
+        self._lead += 1
+
     def set_trailer(self, widget: QWidget) -> None:
         """Place ``widget`` below the last trial, inside the scrolled area."""
-        self._layout.insertWidget(len(self._sections), widget)
+        self._layout.insertWidget(self._lead + len(self._sections), widget)
 
     def _park_body(self) -> None:
         body = self._body
@@ -436,7 +442,7 @@ class ScheduleTrialList(QScrollArea):
         section.toggle_requested.connect(self.toggle_requested)
         section.rest_committed.connect(self.rest_committed)
         section.set_locked(self._locked)
-        self._layout.insertWidget(len(self._sections), section)
+        self._layout.insertWidget(self._lead + len(self._sections), section)
         self._sections.append(section)
         section.show()
         return section

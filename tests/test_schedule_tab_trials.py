@@ -149,7 +149,8 @@ def test_no_trials_page(qtbot, loaded_stub_backend):
 
     assert _visible(tab, "scheduleContent")
     assert _visible(tab, "scheduleNoTrialsPage")
-    assert not _visible(tab, "scheduleTrialScroll")
+    assert tab.trial_list.sections() == ()
+    assert not _visible(tab, "scheduleIssuePanel")
     assert _label_text(tab, "scheduleNoTrialsHeading") == "No trials yet"
     assert NO_TRIALS_HEADING == "No trials yet"
     assert _label_text(tab, "scheduleNoTrialsBody") == NO_TRIALS_BODY

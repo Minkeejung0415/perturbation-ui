@@ -203,13 +203,23 @@ def test_scheduletab_with_locked_editor_stays_locked(qtbot, stub_backend):
     assert not _child(tab, QLabel, "scheduleLockedChip").isHidden()
 
 
-def test_strip_sits_above_page_stack(window):
+def test_strip_scrolls_with_schedule_and_stays_on_empty_page(window, sample_library_zip):
     tab = _tab(window)
-    layout = tab.layout()
-    widgets = [layout.itemAt(i).widget() for i in range(layout.count())]
-    widgets = [w for w in widgets if w is not None]
-    assert widgets[0] is _strip(window)
-    assert widgets[1].objectName() == "scheduleStackContainer"
+    strip = _strip(window)
+    empty = _child(tab, QWidget, "scheduleEmptyPage")
+    assert empty.isAncestorOf(strip)
+
+    _load(window, sample_library_zip)
+    scroll = _child(tab, QWidget, "scheduleTrialScroll")
+    header = _child(tab, QWidget, "scheduleHeader")
+    assert scroll.isAncestorOf(strip)
+    assert header.layout().indexOf(strip) == 0
+    assert strip.isVisible()
+
+    window.backend.clear_library()
+    tab.on_library_changed("NOT LOADED")
+    assert empty.isAncestorOf(strip)
+    assert empty.layout().indexOf(strip) == 0
 
 
 def test_strip_precedes_schedule_in_tab_order(window, sample_library_zip):

@@ -93,6 +93,7 @@ NO_TRIALS_BODY = (
     "Each trial is a list of steps with a rest time before it starts."
 )
 NO_STEPS_PAGE_HEIGHT = 160
+NO_TRIALS_PAGE_HEIGHT = 200
 MAX_VISIBLE_STEP_ROWS = 8
 LOCKED_NOTE = "The schedule is locked while an experiment is running and cannot be edited."
 
@@ -239,9 +240,9 @@ class ScheduleTab(QWidget):
         root.setContentsMargins(24, 24, 24, 24)
         root.setSpacing(16)
 
-        # D-23: above the page stack, so the strip stays reachable on Page A.
+        # Moves between Page A and the top of the trial scroll area, so it stays
+        # reachable without a library (D-23) and scrolls with the schedule otherwise.
         self._run_strip = ScheduleRunStrip(backend, lambda: self._editor.schedule, self)
-        root.addWidget(self._run_strip)
 
         container = QWidget()
         container.setObjectName("scheduleStackContainer")
@@ -261,6 +262,13 @@ class ScheduleTab(QWidget):
         content = QVBoxLayout(self._content)
         content.setContentsMargins(0, 0, 0, 0)
         content.setSpacing(16)
+
+        self._header = QWidget()
+        self._header.setObjectName("scheduleHeader")
+        header = QVBoxLayout(self._header)
+        header.setContentsMargins(0, 0, 0, 8)
+        header.setSpacing(16)
+        header.addWidget(self._run_strip)
 
         trial_toolbar = QWidget()
         trial_toolbar.setObjectName("scheduleTrialToolbar")
@@ -288,11 +296,11 @@ class ScheduleTab(QWidget):
         self._chip = ScheduleValidationChip()
         trial_bar.addWidget(self._locked_chip)
         trial_bar.addWidget(self._chip)
-        content.addWidget(trial_toolbar)
+        header.addWidget(trial_toolbar)
 
         self._locked_note = _plain_label(LOCKED_NOTE, "scheduleLockedNote", wrap=True)
         self._locked_note.setVisible(False)
-        content.addWidget(self._locked_note)
+        header.addWidget(self._locked_note)
 
         # The one shared step section, hosted under the expanded trial (T-02).
         self._body = QWidget()
@@ -352,31 +360,25 @@ class ScheduleTab(QWidget):
         self._table_stack.addWidget(self._no_steps_page)
         body_layout.addWidget(table_container)
 
-        trial_group = QVBoxLayout()
-        trial_group.setSpacing(8)
         self._semantics_note = _plain_label(SEMANTICS_NOTE, "scheduleSemanticsNote", wrap=True)
-        trial_group.addWidget(self._semantics_note)
+        header.addWidget(self._semantics_note)
 
         self._no_trials_page = _message_page(
             "scheduleNoTrialsPage",
             _plain_label(NO_TRIALS_HEADING, "scheduleNoTrialsHeading"),
             _plain_label(NO_TRIALS_BODY, "scheduleNoTrialsBody", wrap=True),
         )
+        self._no_trials_page.setFixedHeight(NO_TRIALS_PAGE_HEIGHT)
+        header.addWidget(self._no_trials_page)
+
+        # One scroll area for the whole page: header, trials and issues scroll
+        # together; only the summary footer stays pinned.
         self._trial_list = ScheduleTrialList()
         self._trial_list.set_body(self._body)
-        trial_container = QWidget()
-        trial_container.setObjectName("scheduleTrialStackContainer")
-        self._trial_stack = QStackedLayout(trial_container)
-        self._trial_stack.setObjectName("scheduleTrialStack")
-        self._trial_stack.setContentsMargins(0, 0, 0, 0)
-        self._trial_stack.addWidget(self._no_trials_page)
-        self._trial_stack.addWidget(self._trial_list)
-        trial_group.addWidget(trial_container, 1)
-        content.addLayout(trial_group, 1)
-
-        # Scrolls with the trials so a long issue list never shrinks the trial area.
+        self._trial_list.set_header(self._header)
         self._issue_panel = ScheduleIssuePanel()
         self._trial_list.set_trailer(self._issue_panel)
+        content.addWidget(self._trial_list, 1)
         self._footer = ScheduleFooter()
         content.addWidget(self._footer)
 
@@ -500,11 +502,23 @@ class ScheduleTab(QWidget):
             self._empty_heading.setText(
                 EMPTY_HEADING_INVALID if status == STATUS_INVALID else EMPTY_HEADING_NOT_LOADED
             )
+            self._place_run_strip(self._empty_page.layout())
             self._stack.setCurrentWidget(self._empty_page)
         else:
             self._semantics_note.setText(SEMANTICS_NOTE + "\n" + format_timing_note(effective))
+            self._place_run_strip(self._header.layout())
             self._stack.setCurrentWidget(self._content)
         self._sync_feedback()
+
+    def _place_run_strip(self, host: QVBoxLayout) -> None:
+        strip = self._run_strip
+        if host.indexOf(strip) == 0:
+            return
+        hidden = strip.isHidden()
+        for layout in (self._empty_page.layout(), self._header.layout()):
+            layout.removeWidget(strip)
+        host.insertWidget(0, strip)
+        strip.setHidden(hidden)
 
     def set_locked(self, locked: bool) -> None:
         locked = bool(locked)
@@ -765,9 +779,9 @@ class ScheduleTab(QWidget):
             schedule_total_duration_s(schedule),
             schedule_total_rest_s(schedule),
         )
-        self._trial_stack.setCurrentWidget(
-            self._trial_list if schedule.trials else self._no_trials_page
-        )
+        self._no_trials_page.setVisible(not schedule.trials)
+        # The no-trials page already says to add a trial.
+        self._issue_panel.setVisible(bool(issues) and bool(schedule.trials))
         rest_kinds = (ISSUE_BAD_REST, ISSUE_NON_INTEGRAL_REST)
         views = [
             TrialView(

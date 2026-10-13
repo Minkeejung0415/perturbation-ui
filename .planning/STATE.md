@@ -119,6 +119,7 @@ Last activity: 2026-10-13
 | Date | Slug | Summary |
 |------|------|---------|
 | 2026-10-13 | schedule-reset-on-library-change | Reset schedule on library change; issue panel scrolls with trials |
+| 2026-10-13 | schedule-page-scroll | Run strip, toolbar and notes scroll with the trials; strip moves to the empty page without a library |
 
 ## Session
 
