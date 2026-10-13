@@ -8,12 +8,16 @@ here and its issues in the existing issue panel (the host connects
 ``arm_refused``). D-08/D-09: COMPLETE names the finished trial and Arm stays
 enabled so any trial can be redone. D-23: the host places the strip above the
 tab's page stack. There is no Start control (D-03): a trial starts by itself
-when its rest ends. Copy, layout and stylesheet follow 05-UI-SPEC "Run strip".
-The strip owns no clock; the host calls ``refresh`` / ``refresh_progress``.
+when its rest ends. D-05: Disarm returns an armed trial to Ready with nothing
+recorded. D-12..D-15: ABORTED and ERROR show where the trial stopped or why it
+failed, and Acknowledge is the only enabled control until the latch is cleared.
+Copy, layout and stylesheet follow 05-UI-SPEC "Run strip". The strip owns no
+clock; the host calls ``refresh`` / ``refresh_progress``.
 """
 
 from __future__ import annotations
 
+import bisect
 import math
 from collections.abc import Callable, Sequence
 
@@ -65,6 +69,20 @@ ARM_TOOLTIP_RUNNING = "A trial is running."
 ARM_TOOLTIP_ABORTED = "Acknowledge the aborted trial first."
 ARM_TOOLTIP_ERROR = "Acknowledge the error first."
 ARM_TOOLTIP_NO_TRIALS = "Add a trial to the schedule first."
+DISARM_TEXT = "Disarm Trial {n}"
+DISARM_TEXT_NOTHING_ARMED = "Disarm Trial"
+DISARM_TOOLTIP = "Cancel arming and return to Ready. Nothing is recorded."
+DISARM_TOOLTIP_RUNNING = "A running trial cannot be disarmed. Use ABORT to stop it."
+DISARM_TOOLTIP_NOTHING_ARMED = "Nothing is armed."
+ACKNOWLEDGE_TEXT = "Acknowledge"
+ACKNOWLEDGE_TOOLTIP_ABORTED = (
+    "Clear the aborted state. Returns to Ready, or to Idle if no valid library is loaded."
+)
+ACKNOWLEDGE_TOOLTIP_ERROR = (
+    "Clear the error. Returns to Ready, or to Idle if no valid library is loaded."
+)
+ACKNOWLEDGE_TOOLTIP_NOTHING = "Nothing to acknowledge."
+RESET_TEXT = "Reset Session"
 
 SESSION_EMPTY = "No trials run yet"
 SESSION_LINE = "Completed {m} of {t} trials · {k}"
@@ -83,6 +101,14 @@ REFUSED_ISSUES = "The schedule has {issues}. Fix them in the list below, then ar
 REFUSED_NO_TRIALS = "Add a trial to the schedule to arm it."
 REFUSED_BAD_INDEX = "Trial {n} is not in the schedule."
 REFUSED_STATE = "Arming is not available in the current state."
+LATCHED_DETAIL = "Output was set to zero. Acknowledge to continue."
+ABORTED_HEADING = "Trial {n} aborted"
+ABORTED_STEP_DETAIL = "Stopped at Step {s} of {S}, {e} s into the trial. " + LATCHED_DETAIL
+ABORTED_REST_DETAIL = "Stopped during the rest countdown. Nothing was played. " + LATCHED_DETAIL
+ERROR_HEADING = "Trial {n} stopped by an error"
+# A library-change session reset cleared the latched attempt's record (05-UI-SPEC planner addition).
+ABORTED_HEADING_NO_RECORD = "Trial aborted"
+ERROR_HEADING_NO_RECORD = "Trial stopped by an error"
 
 COUNTDOWN_CAPTION = "Trial {n} starts in"
 COUNTDOWN_VALUE = "{t} s"
@@ -211,6 +237,44 @@ def _record_seconds(record: TrialRecord) -> str:
     return format_elapsed(record.samples_played / record.plan.sample_rate_hz)
 
 
+def abort_position(record: TrialRecord) -> tuple[int, int, float] | None:
+    """(1-based step, step count, seconds into the trial) where it stopped; None if it never started.
+
+    Uses the executor's step rule: the step containing ``samples_played``,
+    clamped to the last step at or after the end.
+    """
+    if record.started_at is None:
+        return None
+    plan = record.plan
+    ends = [step.end for step in plan.steps]
+    if not ends:
+        return None
+    position = bisect.bisect_right(ends, record.samples_played)
+    step = min(position, len(ends) - 1) + 1
+    return step, len(ends), record.samples_played / plan.sample_rate_hz
+
+
+def latched_copy(
+    state: ExperimentState, records: Sequence[TrialRecord]
+) -> tuple[str, str, str | None]:
+    """Heading, detail and error reason for ABORTED / ERROR from the latest record."""
+    aborted = state is _S.ABORTED
+    outcome = Outcome.ABORTED if aborted else Outcome.ERROR
+    record = records[-1] if records else None
+    if record is None or record.outcome is not outcome:
+        heading = ABORTED_HEADING_NO_RECORD if aborted else ERROR_HEADING_NO_RECORD
+        return heading, LATCHED_DETAIL, None
+    if not aborted:
+        return ERROR_HEADING.format(n=record.trial_index), LATCHED_DETAIL, record.error_reason
+    position = abort_position(record)
+    if position is None:
+        detail = ABORTED_REST_DETAIL
+    else:
+        step, steps, seconds = position
+        detail = ABORTED_STEP_DETAIL.format(s=step, S=steps, e=format_elapsed(seconds))
+    return ABORTED_HEADING.format(n=record.trial_index), detail, None
+
+
 # -- widget ----------------------------------------------------------------------
 
 
@@ -220,6 +284,26 @@ def _plain_label(text: str, name: str, *, wrap: bool = False) -> QLabel:
     label.setTextFormat(Qt.TextFormat.PlainText)
     label.setWordWrap(wrap)
     return label
+
+
+def _run_button(text: str, name: str) -> QPushButton:
+    button = QPushButton(text)
+    button.setObjectName(name)
+    # Enter in another field must never trigger a run control.
+    button.setAutoDefault(False)
+    return button
+
+
+def _apply_enabled(pairs: Sequence[tuple[QWidget, bool]]) -> None:
+    # Disable before enabling: a focused control that becomes disabled hands
+    # focus to the next enabled one, which must never be a just-enabled
+    # Acknowledge (a held Enter/Space after ABORT, T-05-31).
+    for widget, enabled in pairs:
+        if not enabled:
+            widget.setEnabled(False)
+    for widget, enabled in pairs:
+        if enabled:
+            widget.setEnabled(True)
 
 
 class ScheduleRunStrip(QFrame):
@@ -261,13 +345,20 @@ class ScheduleRunStrip(QFrame):
         self._picker.setObjectName("runTrialPicker")
         self._picker.setAccessibleName(PICKER_ACCESSIBLE_NAME)
         self._caption.setBuddy(self._picker)
-        self._arm_button = QPushButton(ARM_TEXT_NO_TRIALS)
-        self._arm_button.setObjectName("runArmButton")
-        self._arm_button.setAutoDefault(False)
+        self._arm_button = _run_button(ARM_TEXT_NO_TRIALS, "runArmButton")
+        self._disarm_button = _run_button(DISARM_TEXT_NOTHING_ARMED, "runDisarmButton")
+        self._acknowledge_button = _run_button(ACKNOWLEDGE_TEXT, "runAcknowledgeButton")
+        # Far right, away from Arm, so a stray click cannot slide onto it (D2).
+        self._reset_button = _run_button(RESET_TEXT, "runResetButton")
+        self._reset_button.setEnabled(False)
         self._controls_layout.addWidget(self._caption)
         self._controls_layout.addWidget(self._picker)
         self._controls_layout.addWidget(self._arm_button)
+        self._controls_layout.addWidget(self._disarm_button)
+        self._controls_layout.addWidget(self._acknowledge_button)
         self._controls_layout.addStretch(1)
+        self._controls_layout.addSpacing(16)
+        self._controls_layout.addWidget(self._reset_button)
         root.addWidget(controls)
 
         display = QWidget()
@@ -294,8 +385,8 @@ class ScheduleRunStrip(QFrame):
         self._error_reason.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._error_reason.setVisible(False)
         block.addWidget(self._heading)
-        block.addWidget(self._detail)
         block.addWidget(self._error_reason)
+        block.addWidget(self._detail)
         message.addWidget(self._status_block)
         message.addStretch(1)
 
@@ -344,6 +435,8 @@ class ScheduleRunStrip(QFrame):
 
         self._picker.currentIndexChanged.connect(self._on_picker_changed)
         self._arm_button.clicked.connect(self._on_arm)
+        self._disarm_button.clicked.connect(self._on_disarm)
+        self._acknowledge_button.clicked.connect(self._on_acknowledge)
         self.refresh()
 
     # -- public API -------------------------------------------------------------
@@ -359,8 +452,26 @@ class ScheduleRunStrip(QFrame):
     def current_page(self) -> QWidget:
         return self._display.currentWidget()
 
+    @property
+    def disarm_button(self) -> QPushButton:
+        return self._disarm_button
+
+    @property
+    def acknowledge_button(self) -> QPushButton:
+        return self._acknowledge_button
+
+    @property
+    def reset_button(self) -> QPushButton:
+        return self._reset_button
+
     def focus_chain(self) -> list[QWidget]:
-        return [self._picker, self._arm_button]
+        return [
+            self._picker,
+            self._arm_button,
+            self._disarm_button,
+            self._acknowledge_button,
+            self._reset_button,
+        ]
 
     def clear_refusal(self) -> None:
         self._refusal = None
@@ -383,12 +494,26 @@ class ScheduleRunStrip(QFrame):
         self._populate_picker(state, progress, records, count)
 
         can_arm = bool(controls.can_arm) and count > 0
-        self._picker.setEnabled(can_arm)
+        can_disarm = bool(controls.can_disarm)
+        can_acknowledge = bool(controls.can_acknowledge)
+        _apply_enabled(
+            (
+                (self._picker, can_arm),
+                (self._arm_button, can_arm),
+                (self._disarm_button, can_disarm),
+                (self._acknowledge_button, can_acknowledge),
+            )
+        )
         self._picker.setToolTip(PICKER_TOOLTIP if can_arm else PICKER_TOOLTIP_DISABLED)
         target = self._target()
-        self._arm_button.setEnabled(can_arm)
         self._arm_button.setText(ARM_TEXT.format(n=target) if target else ARM_TEXT_NO_TRIALS)
         self._arm_button.setToolTip(self._arm_tooltip(state, progress, target, can_arm))
+        armed = progress.trial_index if state is _S.ARMED else None
+        self._disarm_button.setText(
+            DISARM_TEXT.format(n=armed) if armed is not None else DISARM_TEXT_NOTHING_ARMED
+        )
+        self._disarm_button.setToolTip(self._disarm_tooltip(state, can_disarm))
+        self._acknowledge_button.setToolTip(self._acknowledge_tooltip(state, can_acknowledge))
 
         self._render_display(state, progress, records, count, target)
         if progress.library_reset_notice:
@@ -461,6 +586,22 @@ class ScheduleRunStrip(QFrame):
             return ARM_TOOLTIP_NO_TRIALS
         return ARM_TOOLTIP.format(n=target)
 
+    @staticmethod
+    def _disarm_tooltip(state: ExperimentState | None, can_disarm: bool) -> str:
+        if can_disarm:
+            return DISARM_TOOLTIP
+        if state is _S.RUNNING:
+            return DISARM_TOOLTIP_RUNNING
+        return DISARM_TOOLTIP_NOTHING_ARMED
+
+    @staticmethod
+    def _acknowledge_tooltip(state: ExperimentState | None, can_acknowledge: bool) -> str:
+        if can_acknowledge and state is _S.ABORTED:
+            return ACKNOWLEDGE_TOOLTIP_ABORTED
+        if can_acknowledge and state is _S.ERROR:
+            return ACKNOWLEDGE_TOOLTIP_ERROR
+        return ACKNOWLEDGE_TOOLTIP_NOTHING
+
     def _render_display(
         self,
         state: ExperimentState | None,
@@ -489,6 +630,9 @@ class ScheduleRunStrip(QFrame):
             self._set_message(READY_HEADING, self._ready_detail(records, target), TONE_NEUTRAL)
         elif state is _S.COMPLETE and records:
             self._set_message(*self._complete_copy(records, count), TONE_OK)
+        elif state in (_S.ABORTED, _S.ERROR):
+            heading, detail, reason = latched_copy(state, records)
+            self._set_message(heading, detail, TONE_ALERT, reason=reason)
         else:
             self._set_message("", "", TONE_NEUTRAL)
 
@@ -527,8 +671,12 @@ class ScheduleRunStrip(QFrame):
             return REFUSED_BAD_INDEX.format(n=n)
         return REFUSED_STATE
 
-    def _set_message(self, heading: str, detail: str, tone: str) -> None:
+    def _set_message(
+        self, heading: str, detail: str, tone: str, *, reason: str | None = None
+    ) -> None:
         self._heading.setText(heading)
+        self._error_reason.setText(reason or "")
+        self._error_reason.setVisible(bool(reason))
         self._detail.setText(detail)
         self._detail.setVisible(bool(detail))
         self._status_block.setAccessibleDescription(f"{heading} {detail}".strip())
@@ -575,16 +723,39 @@ class ScheduleRunStrip(QFrame):
             if result.issues:
                 self.arm_refused.emit(result.issues)
         self.refresh()
+        if result.ok:
+            self._focus(self._disarm_button)
         self.acted.emit()
+
+    def _on_disarm(self) -> None:
+        self.backend.disarm()
+        self.refresh()
+        self._focus(self._arm_button)
+        self.acted.emit()
+
+    def _on_acknowledge(self) -> None:
+        self.backend.acknowledge()
+        self.refresh()
+        # IDLE hides the strip; focus goes nowhere special then (D-15, D-20).
+        if not self.isHidden():
+            self._focus(self._arm_button)
+        self.acted.emit()
+
+    @staticmethod
+    def _focus(button: QPushButton) -> None:
+        if button.isEnabled():
+            button.setFocus(Qt.FocusReason.OtherFocusReason)
 
 
 __all__ = [
     "RUN_STRIP_STYLESHEET",
     "ScheduleRunStrip",
+    "abort_position",
     "default_trial",
     "format_countdown",
     "format_elapsed",
     "format_picker_entry",
     "format_progress_text",
     "format_session_line",
+    "latched_copy",
 ]
