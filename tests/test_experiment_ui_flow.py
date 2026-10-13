@@ -217,9 +217,12 @@ def test_strip_precedes_schedule_in_tab_order(window, sample_library_zip):
     _load(window, sample_library_zip)
     _add_trial_with_step(tab)
     strip = _strip(window)
-    picker, arm = strip.focus_chain()
+    chain = strip.focus_chain()
+    picker, arm, last = chain[0], chain[1], chain[-1]
     assert picker.nextInFocusChain() is arm or arm in _focus_walk(picker, 3)
-    assert _child(tab, QPushButton, "addTrialButton") in _focus_walk(arm, 3)
+    for first, second in zip(chain, chain[1:]):
+        assert second in _focus_walk(first, 3)
+    assert _child(tab, QPushButton, "addTrialButton") in _focus_walk(last, 3)
 
 
 def _focus_walk(start, n):

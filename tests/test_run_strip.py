@@ -478,17 +478,26 @@ def test_session_reset_notice(qtbot, stub_backend):
     assert _text(strip, "runSessionText") == "Session reset because the library changed."
 
 
-@pytest.mark.parametrize("state", [S.ABORTED, S.ERROR])
-def test_latched_states_render_empty_message(qtbot, stub_backend, state):
+@pytest.mark.parametrize(
+    "state, heading", [(S.ABORTED, "Trial aborted"), (S.ERROR, "Trial stopped by an error")]
+)
+def test_latched_states_render_alert_message(qtbot, stub_backend, state, heading):
     strip = _strip(qtbot, stub_backend, state=state)
     assert strip.isVisible()
     assert _page(strip) == "runMessagePage"
-    assert _text(strip, "runStatusHeading") == ""
+    assert _text(strip, "runStatusHeading") == heading
+    assert _tone(strip) == "alert"
     assert not _arm(strip).isEnabled()
 
 
 def test_focus_chain_and_auto_default(qtbot, stub_backend):
     strip = _strip(qtbot, stub_backend)
-    assert strip.focus_chain() == [_picker(strip), _arm(strip)]
+    assert strip.focus_chain() == [
+        _picker(strip),
+        _arm(strip),
+        _w(strip, QPushButton, "runDisarmButton"),
+        _w(strip, QPushButton, "runAcknowledgeButton"),
+        _w(strip, QPushButton, "runResetButton"),
+    ]
     for button in strip.findChildren(QPushButton):
         assert not button.autoDefault()
