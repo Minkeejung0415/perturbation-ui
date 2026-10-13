@@ -419,6 +419,10 @@ class ScheduleTrialList(QScrollArea):
         self._body = body
         self._park_body()
 
+    def set_trailer(self, widget: QWidget) -> None:
+        """Place ``widget`` below the last trial, inside the scrolled area."""
+        self._layout.insertWidget(len(self._sections), widget)
+
     def _park_body(self) -> None:
         body = self._body
         if body is None:
@@ -432,7 +436,7 @@ class ScheduleTrialList(QScrollArea):
         section.toggle_requested.connect(self.toggle_requested)
         section.rest_committed.connect(self.rest_committed)
         section.set_locked(self._locked)
-        self._layout.insertWidget(self._layout.count() - 1, section)
+        self._layout.insertWidget(len(self._sections), section)
         self._sections.append(section)
         section.show()
         return section

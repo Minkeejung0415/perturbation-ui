@@ -1,7 +1,6 @@
 """Schedule feedback widgets and copy helpers.
 
-Covers SCHED-04 display, D-02 terminology, D-13 complete issue list, D-14
-kept-trials copy, D-15 locked chip, D-16 semantics note, SCHED-08 trial-level
+Covers SCHED-04 display, D-02 terminology, D-13 complete issue list, D-15 locked chip, D-16 semantics note, SCHED-08 trial-level
 copy (D-21, D-24: four-part footer, rest hint, timing note) and UI-SPEC copy.
 """
 
@@ -30,7 +29,6 @@ from perturbation_ui.widgets.tabs.schedule_feedback import (
     ScheduleLockedChip,
     ScheduleValidationChip,
     format_issue_count,
-    format_kept_trials,
     format_summary,
     format_timing_note,
 )
@@ -64,15 +62,6 @@ def test_copy_issue_count_and_summary():
     )
     assert format_summary(3, 6, 13.105, 10.0) == (
         "3 trials · 6 steps · Total duration 13.105 s · Total rest 10.0 s"
-    )
-
-
-def test_copy_kept_trials():
-    assert format_kept_trials(1) == (
-        "Your 1 trial is kept and will be checked against the next library you load."
-    )
-    assert format_kept_trials(2) == (
-        "Your 2 trials are kept and will be checked against the next library you load."
     )
 
 

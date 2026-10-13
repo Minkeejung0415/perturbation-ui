@@ -1,11 +1,11 @@
 """MainWindow-level Schedule integration tests for Plan 03.1-06.
 
 Covers UISH-01 / D-06 (the Schedule tab sits at index 2 of the shell),
-SCHED-05 / D-14 (Setup's library_changed re-validates the kept schedule and
-never resets it), PERT-07 / D-19 (browsing in the Perturbations tab never
-feeds the schedule) and D-01 (no separate quick-test path exists in src).
+SCHED-05 (Setup's library_changed starts an empty schedule), PERT-07 / D-19
+(browsing in the Perturbations tab never feeds the schedule) and D-01 (no
+separate quick-test path exists in src).
 SCHED-08 (D-21, D-24): the schedule is an ordered list of trials; steps are
-built inside the expanded trial and every trial is kept across library changes.
+built inside the expanded trial.
 """
 
 from __future__ import annotations
@@ -114,17 +114,9 @@ def test_e2e_build_and_flag(qtbot, loaded_stub_backend, sample_metadata):
     loaded_stub_backend.metadata = _without_profile(sample_metadata, "elbow_torque", "D")
     setup.library_changed.emit("VALID")
 
-    assert not schedule.is_valid()
     assert schedule.schedule_editor is editor
-    steps = editor.schedule.trials[0].steps
-    assert len(steps) == 2
-    assert steps[1].perturbations["elbow_torque"] == "D"
-
-    loaded_stub_backend.metadata = sample_metadata
-    setup.library_changed.emit("VALID")
-
-    assert schedule.is_valid()
-    assert len(schedule.schedule_editor.schedule.trials[0].steps) == 2
+    assert editor.schedule.trials == ()
+    assert not _visible(schedule, QWidget, "scheduleIssuePanel")
 
 
 def test_e2e_cleared(qtbot, loaded_stub_backend):
@@ -132,16 +124,12 @@ def test_e2e_cleared(qtbot, loaded_stub_backend):
     setup.library_changed.emit("VALID")
     window.tabs.setCurrentWidget(schedule)
     _add(schedule, 2)
-    before = schedule.schedule_editor.schedule
 
     loaded_stub_backend.metadata = None
     setup.library_changed.emit("NOT LOADED")
 
     assert _visible(schedule, QWidget, "scheduleEmptyPage")
-    assert _visible(schedule, QLabel, "scheduleEmptyKeptSteps")
-    assert schedule.schedule_editor.schedule is before
-    assert len(before.trials) == 1
-    assert len(before.trials[0].steps) == 2
+    assert schedule.schedule_editor.schedule.trials == ()
     assert not schedule.is_valid()
     assert _visible(perturbations, QLabel, "perturbationsEmptyHeading")
     assert perturbations.rows() == ()

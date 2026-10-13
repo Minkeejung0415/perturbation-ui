@@ -437,9 +437,17 @@ class ScheduleTableModel(QAbstractTableModel):
 
     # -- metadata and lock -------------------------------------------------
 
-    def set_metadata(self, metadata: LibraryMetadata | None) -> None:
-        """Re-render against new metadata; never touches the schedule (D-14)."""
+    def set_metadata(
+        self, metadata: LibraryMetadata | None, *, clear_schedule: bool = False
+    ) -> None:
+        """Re-render against new metadata; ``clear_schedule`` starts an empty schedule.
+
+        A locked (running) schedule is never cleared.
+        """
         self.beginResetModel()
+        if clear_schedule and not self._editor.locked:
+            self._editor.clear()
+            self._trial = None
         self._metadata = metadata
         self.revalidate()
         self.endResetModel()

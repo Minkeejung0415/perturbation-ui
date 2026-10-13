@@ -252,5 +252,7 @@ def test_library_change_after_complete_shows_notice(qtbot, window, fake_clock, s
 
     assert window.backend.get_experiment_state() is S.READY
     assert _text(_strip(window), "runSessionText") == "Session reset because the library changed."
+    assert window._schedule_tab.schedule_editor.schedule.trials == ()
+    _build_schedule(window)
     _arm(window)
     assert _text(_strip(window), "runSessionText") == "No trials run yet"

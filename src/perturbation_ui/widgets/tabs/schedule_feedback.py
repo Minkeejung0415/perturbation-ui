@@ -2,7 +2,6 @@
 
 D-13: the issue panel lists every validation issue, specific and in order.
 D-16: SEMANTICS_NOTE states how a step plays profiles shorter/longer than it.
-D-14: format_kept_trials is the empty-state copy for a kept schedule.
 D-24 / SCHED-08: the footer reports trials, steps, step time and rest time
 separately; REST_HINT is the rest-time entry hint.
 D-15: ScheduleLockedChip marks the locked presentation.
@@ -69,12 +68,6 @@ def format_summary(trial_count: int, step_count: int, total_s: float, rest_s: fl
         f"{trial_count} {trials} · {step_count} {steps} · "
         f"Total duration {format_duration(total_s)} · Total rest {format_duration(rest_s)}"
     )
-
-
-def format_kept_trials(n: int) -> str:
-    if n == 1:
-        return "Your 1 trial is kept and will be checked against the next library you load."
-    return f"Your {n} trials are kept and will be checked against the next library you load."
 
 
 def format_timing_note(metadata: LibraryMetadata) -> str:

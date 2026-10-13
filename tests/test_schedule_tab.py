@@ -172,7 +172,6 @@ def test_empty_states_heading_body_and_no_toolbar(qtbot, stub_backend):
     assert _label_text(tab, "scheduleEmptyBody") == EMPTY_BODY
     assert EMPTY_BODY == "Load a valid perturbation library in the Setup tab to build a schedule."
     assert _visible(tab, "scheduleEmptyPage")
-    assert not _visible(tab, "scheduleEmptyKeptSteps")
     assert not _visible(tab, "scheduleToolbar")
     assert not _visible(tab, "scheduleContent")
 
@@ -453,15 +452,12 @@ def test_invalid_duration_flags_and_hint(qtbot, loaded_stub_backend):
 # --- library_change ----------------------------------------------------------
 
 
-def test_library_change_keeps_schedule_and_flags_stale_profile(
-    qtbot, loaded_stub_backend, sample_metadata
-):
+def test_library_change_starts_an_empty_schedule(qtbot, loaded_stub_backend, sample_metadata):
     tab = _make_tab(qtbot, loaded_stub_backend)
     editor = tab.schedule_editor
     model = tab.table_model
     _add(tab)
     _choose(tab, 0, "elbow_torque", "D")
-    tab.table_view.select_row(0)
     assert _chip(tab) == "VALID"
 
     loaded_stub_backend.metadata = _without_profile(sample_metadata, "elbow_torque", "D")
@@ -469,23 +465,15 @@ def test_library_change_keeps_schedule_and_flags_stale_profile(
 
     assert tab.schedule_editor is editor
     assert tab.table_model is model
-    assert editor.schedule.trials[0].steps[0].perturbations["elbow_torque"] == "D"
-    assert _chip(tab) == "INVALID"
-    assert (
-        "✕ Trial 1 / Step 1 / elbow_torque: profile D is not in the loaded library" in _issue_text(tab)
-    )
-    assert _combo(tab, 0, "elbow_torque").currentText() == "D (not in library)"
-    assert tab.table_view.selected_row() == 0
-
-    loaded_stub_backend.metadata = sample_metadata
-    tab.on_library_changed("VALID")
-
-    assert tab.schedule_editor is editor
-    assert _chip(tab) == "VALID"
-    assert _combo(tab, 0, "elbow_torque").currentText() == "D"
+    assert editor.schedule.trials == ()
+    assert tab.expanded_trial() is None
+    assert tab.trial_step_selection(0) is None
+    assert _visible(tab, "scheduleNoTrialsPage")
+    assert not _visible(tab, "scheduleIssuePanel")
+    assert _summary(tab) == "0 trials · 0 steps · Total duration 0.0 s · Total rest 0.0 s"
 
 
-def test_library_change_rebuilds_columns_from_new_metadata(
+def test_library_change_with_new_variable_shows_no_stale_issues(
     qtbot, loaded_stub_backend, sample_metadata
 ):
     tab = _make_tab(qtbot, loaded_stub_backend)
@@ -497,17 +485,20 @@ def test_library_change_rebuilds_columns_from_new_metadata(
 
     tab.on_library_changed("VALID")
 
+    assert tab.schedule_editor.schedule.trials == ()
+    assert "force_z" not in _issue_text(tab)
+    assert not _visible(tab, "scheduleIssuePanel")
+
+    _add(tab)
     assert tab.table_model.columnCount() == 6
     assert tab.table_model.variable_for_column(5) == "force_z"
-    assert _combo(tab, 0, "force_z").currentText() == "— not set"
-    assert "✕ Trial 1 / Step 1 / force_z: choose None or a profile" in _issue_text(tab)
-    assert _chip(tab) == "INVALID"
+    assert _combo(tab, 0, "force_z").currentText() == "None"
+    assert _chip(tab) == "VALID"
 
 
-def test_library_cleared_keeps_steps(qtbot, loaded_stub_backend, sample_metadata):
+def test_library_cleared_empties_schedule(qtbot, loaded_stub_backend, sample_metadata):
     tab = _make_tab(qtbot, loaded_stub_backend)
     _add(tab, 2)
-    before = tab.schedule_editor.schedule
 
     loaded_stub_backend.metadata = None
     tab.on_library_changed("NOT LOADED")
@@ -515,20 +506,64 @@ def test_library_cleared_keeps_steps(qtbot, loaded_stub_backend, sample_metadata
     assert _visible(tab, "scheduleEmptyPage")
     assert not _visible(tab, "scheduleToolbar")
     assert _label_text(tab, "scheduleEmptyHeading") == "No library loaded"
-    assert _visible(tab, "scheduleEmptyKeptSteps")
-    assert _label_text(tab, "scheduleEmptyKeptSteps") == (
-        "Your 1 trial is kept and will be checked against the next library you load."
-    )
-    assert tab.schedule_editor.schedule is before
+    assert tab.schedule_editor.schedule.trials == ()
     assert not tab.is_valid()
 
     loaded_stub_backend.metadata = sample_metadata
     tab.on_library_changed("VALID")
 
     assert _visible(tab, "scheduleContent")
+    assert _visible(tab, "scheduleNoTrialsPage")
+    assert tab.schedule_editor.schedule.trials == ()
+
+
+def test_library_change_never_clears_a_locked_schedule(qtbot, loaded_stub_backend):
+    tab = _make_tab(qtbot, loaded_stub_backend)
+    _add(tab, 2)
+    before = tab.schedule_editor.schedule
+    tab.set_locked(True)
+
+    tab.on_library_changed("VALID")
+
     assert tab.schedule_editor.schedule is before
-    assert tab.table_model.rowCount() == 2
-    assert _chip(tab) == "VALID"
+
+
+def test_working_library_edit_keeps_schedule_unless_variables_change(
+    qtbot, loaded_stub_backend, sample_metadata
+):
+    tab = _make_tab(qtbot, loaded_stub_backend)
+    _add(tab)
+    _choose(tab, 0, "elbow_torque", "D")
+    before = tab.schedule_editor.schedule
+
+    loaded_stub_backend.metadata = _without_profile(sample_metadata, "elbow_torque", "D")
+    tab.on_working_library_changed()
+
+    assert tab.schedule_editor.schedule is before
+    assert (
+        "✕ Trial 1 / Step 1 / elbow_torque: profile D is not in the loaded library" in _issue_text(tab)
+    )
+
+    extra = VariableInfo("force_z", "N", "force_z.csv", ("A",), 200, None, None)
+    loaded_stub_backend.metadata = dataclasses.replace(
+        sample_metadata, variables=sample_metadata.variables + (extra,)
+    )
+    tab.on_working_library_changed()
+
+    assert tab.schedule_editor.schedule.trials == ()
+    assert not _visible(tab, "scheduleIssuePanel")
+
+
+def test_issue_panel_scrolls_with_the_trials(qtbot, loaded_stub_backend):
+    tab = _make_tab(qtbot, loaded_stub_backend)
+    _add(tab)
+    _type_duration(tab, 0, "0.105")
+
+    panel = _child(tab, QWidget, "scheduleIssuePanel")
+    assert _visible(tab, "scheduleIssuePanel")
+    assert tab.trial_list.widget().isAncestorOf(panel)
+    sections = tab.trial_list.sections()
+    assert panel.geometry().top() >= sections[-1].geometry().bottom()
 
 
 def test_library_fetch_failure_changes_nothing(qtbot, loaded_stub_backend, monkeypatch):
@@ -637,17 +672,18 @@ def test_locked_injected_editor_is_presented_locked(qtbot, loaded_stub_backend):
 
 
 def test_archive_names_render_literally(qtbot, loaded_stub_backend, sample_metadata):
-    hostile = VariableInfo("<b>x</b>", "N", "x.csv", ("A",), 200, None, None)
+    hostile = VariableInfo("<b>x</b>", "N", "x.csv", ("A", "B"), 200, None, None)
     loaded_stub_backend.metadata = dataclasses.replace(sample_metadata, variables=(hostile,))
     tab = _make_tab(qtbot, loaded_stub_backend)
     _add(tab)
+    _choose(tab, 0, "<b>x</b>", "A")
 
     assert tab.table_model.headerData(2, Qt.Orientation.Horizontal) == "<b>x</b>"
 
-    loaded_stub_backend.metadata = sample_metadata
-    tab.on_library_changed("VALID")
+    loaded_stub_backend.metadata = _without_profile(loaded_stub_backend.metadata, "<b>x</b>", "A")
+    tab.on_working_library_changed()
 
-    assert "✕ Trial 1 / Step 1 / <b>x</b>: variable is not in the loaded library" in _issue_text(tab)
+    assert "✕ Trial 1 / Step 1 / <b>x</b>: profile A is not in the loaded library" in _issue_text(tab)
     for label in tab.findChildren(QLabel):
         assert label.textFormat() == Qt.TextFormat.PlainText, label.objectName()
 

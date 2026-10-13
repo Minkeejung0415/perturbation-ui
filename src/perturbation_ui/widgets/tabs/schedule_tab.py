@@ -3,9 +3,10 @@
 D-01: the Experiment Schedule is the single execution mechanism; a short check
 is simply a schedule with few steps, never a separate mode. D-04: the tab
 renders the Qt-free schedule editor through ``ScheduleTableModel``; no widget
-owns schedule state. D-14: a library change re-renders and re-validates the
-same editor and never resets it, deliberately unlike the Perturbations tab
-(D-09 there). D-15: ``set_locked`` is the hook the later RUNNING state uses; the
+owns schedule state. A loaded, replaced or cleared library starts an empty
+schedule, like the Perturbations tab (D-09); a Generator edit keeps the
+schedule unless the set of variables changes. A locked (running) schedule is
+never cleared. D-15: ``set_locked`` is the hook the later RUNNING state uses; the
 model enforces the lock and the tab presents it. Widgets never import the
 concrete mock backend or the Perturbations selection model; data comes only
 through ``BackendInterface.get_library_metadata``.
@@ -57,7 +58,6 @@ from perturbation_ui.widgets.tabs.schedule_feedback import (
     ScheduleIssuePanel,
     ScheduleLockedChip,
     ScheduleValidationChip,
-    format_kept_trials,
     format_timing_note,
 )
 from perturbation_ui.widgets.tabs.schedule_run_strip import (
@@ -128,7 +128,7 @@ QPushButton#addStepButton:disabled { background: #e8e8e8; color: #8a8a8a; border
 QPushButton#duplicateStepButton, QPushButton#deleteStepButton, QPushButton#moveStepUpButton, QPushButton#moveStepDownButton, QPushButton#addStepButton { min-height: 32px; padding: 4px 12px; font-size: 12px; font-weight: 600; }
 QPushButton#addTrialButton, QPushButton#duplicateTrialButton, QPushButton#deleteTrialButton, QPushButton#moveTrialUpButton, QPushButton#moveTrialDownButton { min-height: 32px; padding: 4px 12px; font-size: 12px; font-weight: 600; }
 QLabel#scheduleLockedNote { background: #e8e8e8; border: 1px solid #c8c8c8; border-radius: 3px; padding: 8px 16px; color: #1a1a1a; }
-QLabel#scheduleSemanticsNote, QLabel#scheduleEmptyBody, QLabel#scheduleEmptyKeptSteps, QLabel#scheduleNoStepsBody, QLabel#scheduleNoTrialsBody { color: #5c5c5c; }
+QLabel#scheduleSemanticsNote, QLabel#scheduleEmptyBody, QLabel#scheduleNoStepsBody, QLabel#scheduleNoTrialsBody { color: #5c5c5c; }
 QLabel#scheduleEmptyHeading, QLabel#scheduleNoStepsHeading, QLabel#scheduleNoTrialsHeading { font-size: 14px; font-weight: 600; }
 """
 _TAB_STYLESHEET = (
@@ -253,11 +253,7 @@ class ScheduleTab(QWidget):
         # Page A: no valid library.
         self._empty_heading = _plain_label(EMPTY_HEADING_NOT_LOADED, "scheduleEmptyHeading")
         self._empty_body = _plain_label(EMPTY_BODY, "scheduleEmptyBody", wrap=True)
-        self._kept_steps = _plain_label("", "scheduleEmptyKeptSteps", wrap=True)
-        self._kept_steps.setVisible(False)
-        self._empty_page = _message_page(
-            "scheduleEmptyPage", self._empty_heading, self._empty_body, self._kept_steps
-        )
+        self._empty_page = _message_page("scheduleEmptyPage", self._empty_heading, self._empty_body)
 
         # Page B: content.
         self._content = QWidget()
@@ -378,9 +374,10 @@ class ScheduleTab(QWidget):
         trial_group.addWidget(trial_container, 1)
         content.addLayout(trial_group, 1)
 
+        # Scrolls with the trials so a long issue list never shrinks the trial area.
         self._issue_panel = ScheduleIssuePanel()
+        self._trial_list.set_trailer(self._issue_panel)
         self._footer = ScheduleFooter()
-        content.addWidget(self._issue_panel)
         content.addWidget(self._footer)
 
         self._stack.addWidget(self._empty_page)
@@ -452,7 +449,20 @@ class ScheduleTab(QWidget):
         return self._run_strip
 
     def on_library_changed(self, status: str) -> None:
-        self.refresh_from_backend(status)
+        self.refresh_from_backend(status, clear_schedule=True)
+        self._run_strip.clear_refusal()
+        self._run_strip.refresh()
+
+    def on_working_library_changed(self) -> None:
+        """Keep the schedule while editing the session library, unless its variables change."""
+        before = self._model.metadata
+        after = self.backend.get_library_metadata()
+        same_variables = (
+            before is not None
+            and after is not None
+            and [v.name for v in before.variables] == [v.name for v in after.variables]
+        )
+        self.refresh_from_backend(STATUS_VALID, clear_schedule=not same_variables)
         self._run_strip.clear_refusal()
         self._run_strip.refresh()
 
@@ -477,18 +487,19 @@ class ScheduleTab(QWidget):
         elif progress.step_index != self._presented_step:
             self._present_markers(progress)
 
-    def refresh_from_backend(self, status: str | None = None) -> None:
+    def refresh_from_backend(
+        self, status: str | None = None, *, clear_schedule: bool = False
+    ) -> None:
         # Fetch first: a failing backend must leave the model and pages untouched.
         metadata = self.backend.get_library_metadata()
         effective = metadata if metadata is not None and status in (None, STATUS_VALID) else None
-        self._model.set_metadata(effective)
+        if clear_schedule and not self._editor.locked:
+            self._trial_rows.clear()
+        self._model.set_metadata(effective, clear_schedule=clear_schedule)
         if effective is None:
             self._empty_heading.setText(
                 EMPTY_HEADING_INVALID if status == STATUS_INVALID else EMPTY_HEADING_NOT_LOADED
             )
-            count = len(self._editor.schedule.trials)
-            self._kept_steps.setText(format_kept_trials(count) if count else "")
-            self._kept_steps.setVisible(count > 0)
             self._stack.setCurrentWidget(self._empty_page)
         else:
             self._semantics_note.setText(SEMANTICS_NOTE + "\n" + format_timing_note(effective))

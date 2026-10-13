@@ -246,6 +246,9 @@ class ScheduleEditor:
 
         self._apply(build)
 
+    def clear(self) -> None:
+        self._apply(lambda _s: ExperimentSchedule())
+
     def add_trial(self) -> int:
         self._apply(lambda s: add_trial(s, Trial()))
         return len(self._schedule.trials) - 1

@@ -99,8 +99,8 @@ class MainWindow(QMainWindow):
         publishes working-library changes through this window. Setup's
         `library_changed` drives both: the Perturbations tab resets its
         selections on every library change (D-09) and shows the empty state
-        for a non-VALID library (D-11), while the Schedule tab re-validates its
-        kept steps against the new library and never resets them (D-14).
+        for a non-VALID library (D-11), and the Schedule tab starts an empty
+        schedule.
         """
         built: dict[type[QWidget], QWidget] = {}
         for tab_class, label in TAB_SPECS:
@@ -141,9 +141,10 @@ class MainWindow(QMainWindow):
         self._setup_tab.show_working_library(result.metadata, draft.source_path, dirty)
         if dirty:
             self._perturbations_tab.on_working_library_changed()
+            self._schedule_tab.on_working_library_changed()
         else:
             self._perturbations_tab.on_library_changed(STATUS_VALID)
-        self._schedule_tab.on_library_changed(STATUS_VALID)
+            self._schedule_tab.on_library_changed(STATUS_VALID)
 
     def _on_generated_library_saved(self, path: str) -> None:
         """Load a Generator-saved library through Setup and report the outcome back.

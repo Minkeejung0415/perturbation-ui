@@ -112,6 +112,13 @@ Last activity: 2026-10-13
 - [Phase 05]: 05-06: The armed trial is expanded and revealed once from ScheduleRunStrip.armed; an extra stylesheet rule keeps the 3px expanded border on a running header, and the delegate keeps the playing cell's inverse fill when selected
 - [Phase 05]: 05-07: The run strip applies enable states disable-first so the Qt focus hand-off from a newly disabled control never lands on Acknowledge (T-05-31)
 - [Phase 05]: 05-07: The abort e2e schedule uses force_x profile B because profile A is all zeros in the sample library
+- [Quick 20261013]: Supersedes D-14: a loaded/replaced/cleared library starts an empty schedule; Generator edits keep it unless variable names change; a locked schedule is never cleared. The issue panel scrolls with the trials.
+
+### Quick Tasks Completed
+
+| Date | Slug | Summary |
+|------|------|---------|
+| 2026-10-13 | schedule-reset-on-library-change | Reset schedule on library change; issue panel scrolls with trials |
 
 ## Session
 

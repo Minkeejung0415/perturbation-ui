@@ -2,8 +2,8 @@
 
 Covers SCHED-01..06, PERT-07, UISH-01, D-01 (a quick check is a one-step
 schedule), D-07/D-08 (columns and per-variable choices from the manifest), D-12
-(typed durations stored exactly, never rounded), D-14 and S-03 (a library
-replacement re-validates the kept schedule and never resets it). The sample
+(typed durations stored exactly, never rounded) and S-03 (a library
+replacement starts an empty schedule). The sample
 folder and an incompatible variant are zipped into tmp_path (no committed
 archives) and loaded through the real Setup tab in MainWindow + MockBackend.
 SCHED-08 (D-21, D-24): every schedule is built as one trial of steps.
@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 import yaml
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QFileDialog, QLabel, QLineEdit, QPushButton
+from PySide6.QtWidgets import QComboBox, QFileDialog, QLabel, QLineEdit, QPushButton, QWidget
 
 import perturbation_ui.widgets.tabs.setup_tab as setup_tab_module
 from perturbation_ui.backend.mock_backend import MockBackend
@@ -257,12 +257,11 @@ def test_invalid_duration_flagged_not_rounded(session):
     ).splitlines()
 
 
-def test_replace_with_incompatible_library_keeps_steps(session, tmp_path):
+def test_replace_with_different_library_starts_empty_schedule(session, tmp_path):
     schedule = session.schedule
     _build_steps(schedule, FOUR_STEPS)
     assert schedule.is_valid()
     editor = schedule.schedule_editor
-    before = [(s.duration_s, dict(s.perturbations)) for s in _steps(schedule)]
 
     session.replace_with(_zip_incompatible_variant(tmp_path))
 
@@ -270,34 +269,17 @@ def test_replace_with_incompatible_library_keeps_steps(session, tmp_path):
     assert metadata is not None, "variant library failed to load"
     assert [v.name for v in metadata.variables] == ["force_x", "force_z", "elbow_torque"]
     assert schedule.schedule_editor is editor
-    after = [(s.duration_s, dict(s.perturbations)) for s in _steps(schedule)]
-    assert after == before
-    assert _steps(schedule)[3].perturbations["elbow_torque"] == "D"
+    assert editor.schedule.trials == ()
+    assert not _child(schedule, QWidget, "scheduleIssuePanel").isVisibleTo(schedule)
+    assert "force_z" not in _issue_text(schedule)
 
-    assert not schedule.is_valid()
-    assert _chip(schedule) == "INVALID"
-    issues = _issue_text(schedule)
-    assert "profile D is not in the loaded library" in issues
-    assert "force_z: choose None or a profile" in issues
-    assert "force_y: variable is not in the loaded library" in issues
-
-
-def test_reload_compatible_library_restores_valid(session, tmp_path):
-    schedule = session.schedule
-    _build_steps(schedule, FOUR_STEPS)
-    editor = schedule.schedule_editor
-    before = [(s.duration_s, dict(s.perturbations)) for s in _steps(schedule)]
-
-    session.replace_with(_zip_incompatible_variant(tmp_path))
-    assert not schedule.is_valid()
-
-    session.replace_with(session.archive)
-
-    assert schedule.schedule_editor is editor
-    assert [(s.duration_s, dict(s.perturbations)) for s in _steps(schedule)] == before
+    _build_steps(schedule, (("1.0", {"force_z": "A"}),))
+    assert _steps(schedule)[0].perturbations == {
+        "force_x": None,
+        "force_z": "A",
+        "elbow_torque": None,
+    }
     assert schedule.is_valid()
-    assert _chip(schedule) == "VALID"
-    assert _summary(schedule) == "1 trial · 4 steps · Total duration 12.0 s · Total rest 0.0 s"
 
 
 # --- multi-trial evidence (SCHED-08, D-21, D-22, D-24, D-26) -------------------
@@ -335,13 +317,6 @@ def _trials(schedule):
     return schedule.schedule_editor.schedule.trials
 
 
-def _snapshot(schedule):
-    return [
-        (t.rest_s, [(s.duration_s, dict(s.perturbations)) for s in t.steps])
-        for t in _trials(schedule)
-    ]
-
-
 def _chips(schedule):
     return [s.chip.text() for s in schedule.trial_list.sections()]
 
@@ -361,42 +336,18 @@ def test_multi_trial_schedule_is_valid(session):
     assert _summary(schedule) == FOOTER_3
 
 
-def test_multi_trial_incompatible_library_keeps_everything(session, tmp_path):
+def test_multi_trial_library_replacement_clears_every_trial(session, tmp_path):
     schedule = session.schedule
     _build_three(schedule)
-    before = _snapshot(schedule)
-    expanded = schedule.expanded_trial()
-    assert [rest for rest, _ in before] == [0.0, 5.0, 5.0]
+    assert _summary(schedule) == FOOTER_3
 
     session.replace_with(_zip_incompatible_variant(tmp_path))
 
     assert schedule.table_model.metadata is not None
-    assert _snapshot(schedule) == before
-    assert [len(t.steps) for t in _trials(schedule)] == [1, 3, 4]
-    assert _trials(schedule)[2].steps[3].perturbations["elbow_torque"] == "D"
-    assert schedule.expanded_trial() == expanded
-    assert not schedule.is_valid()
-    assert _chip(schedule) == "INVALID"
-    assert _chips(schedule) == ["INVALID"] * 3
-    lines = _issue_text(schedule).splitlines()
-    assert "✕ Trial 3 / Step 4 / elbow_torque: profile D is not in the loaded library" in lines
-    assert "✕ Trial 1 / Step 1 / force_z: choose None or a profile" in lines
-    assert "✕ Trial 1 / Step 1 / force_y: variable is not in the loaded library" in lines
-
-
-def test_multi_trial_reload_restores_valid(session, tmp_path):
-    schedule = session.schedule
-    _build_three(schedule)
-    before = _snapshot(schedule)
-
-    session.replace_with(_zip_incompatible_variant(tmp_path))
-    assert not schedule.is_valid()
-    session.replace_with(session.archive)
-
-    assert _snapshot(schedule) == before
-    assert schedule.is_valid()
-    assert _chips(schedule) == ["VALID"] * 3
-    assert _summary(schedule) == FOOTER_3
+    assert _trials(schedule) == ()
+    assert schedule.expanded_trial() is None
+    assert schedule.trial_list.sections() == ()
+    assert _summary(schedule) == "0 trials · 0 steps · Total duration 0.0 s · Total rest 0.0 s"
 
 
 def test_rest_time_off_the_sample_grid_is_flagged(session):
@@ -418,18 +369,13 @@ def test_rest_time_off_the_sample_grid_is_flagged(session):
     assert _chip(schedule) == "VALID"
 
 
-def test_clearing_library_keeps_the_trials(session, monkeypatch):
+def test_clearing_library_clears_the_trials(session, monkeypatch):
     schedule = session.schedule
     _build_three(schedule)
-    before = _snapshot(schedule)
 
     monkeypatch.setattr(setup_tab_module, "confirm_replace_library", lambda *_: True)
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: ("", ""))
     _child(session.setup, QPushButton, "replaceLibraryButton").click()
 
     assert _child(schedule, QLabel, "scheduleEmptyHeading").text() == "No library loaded"
-    assert (
-        _child(schedule, QLabel, "scheduleEmptyKeptSteps").text()
-        == "Your 3 trials are kept and will be checked against the next library you load."
-    )
-    assert _snapshot(schedule) == before
+    assert _trials(schedule) == ()

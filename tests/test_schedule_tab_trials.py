@@ -2,8 +2,8 @@
 
 Covers D-21 (the schedule is an ordered list of trials; a row is a step, never a
 trial), D-22 (one shared step section under the expanded trial: T-01, T-02),
-D-24 (aggregated issues with Trial/Step prefixes, per-trial chips, library
-change keeps every trial), D-26 / T-05 (zero trials at start, nothing
+D-24 (aggregated issues with Trial/Step prefixes, per-trial chips; a library
+change clears every trial), D-26 / T-05 (zero trials at start, nothing
 auto-created), T-04 (focus moves to Add Step after Add Trial) and the
 03.1-UI-SPEC "Trial Level" copy contract.
 """
@@ -279,7 +279,7 @@ def test_aggregated_issues_survive_collapse(qtbot, loaded_stub_backend):
     assert _visible(tab, "scheduleIssuePanel")
 
 
-def test_library_change_keeps_every_trial(qtbot, loaded_stub_backend, sample_metadata):
+def test_library_change_clears_every_trial(qtbot, loaded_stub_backend, sample_metadata):
     tab = _make_tab(qtbot, loaded_stub_backend)
     editor = tab.schedule_editor
     _add_trial(tab)
@@ -288,38 +288,17 @@ def test_library_change_keeps_every_trial(qtbot, loaded_stub_backend, sample_met
     _add_steps(tab)
     _choose(tab, 0, "elbow_torque", "D")
     assert _chip(tab) == "VALID"
-    before = editor.schedule
 
     loaded_stub_backend.metadata = _without_profile(sample_metadata, "elbow_torque", "D")
     tab.on_library_changed("VALID")
 
     assert tab.schedule_editor is editor
-    assert editor.schedule is before
-    assert tab.expanded_trial() == 1
-    assert _section(tab, 0).chip.text() == "VALID"
-    assert _section(tab, 1).chip.text() == "INVALID"
-    assert _chip(tab) == "INVALID"
-    assert (
-        "✕ Trial 2 / Step 1 / elbow_torque: profile D is not in the loaded library"
-        in _issue_text(tab)
-    )
-
-    loaded_stub_backend.metadata = None
-    tab.on_library_changed("NOT LOADED")
-
-    assert _visible(tab, "scheduleEmptyPage")
-    assert _label_text(tab, "scheduleEmptyKeptSteps") == (
-        "Your 2 trials are kept and will be checked against the next library you load."
-    )
-    assert editor.schedule is before
-
-    loaded_stub_backend.metadata = sample_metadata
-    tab.on_library_changed("VALID")
-
-    assert editor.schedule is before
-    assert tab.expanded_trial() == 1
-    assert _chip(tab) == "VALID"
-    assert _section(tab, 1).chip.text() == "VALID"
+    assert editor.schedule.trials == ()
+    assert tab.expanded_trial() is None
+    assert tab.trial_list.sections() == ()
+    assert _visible(tab, "scheduleNoTrialsPage")
+    assert not _visible(tab, "scheduleIssuePanel")
+    assert _summary(tab) == EMPTY_FOOTER
 
 
 def test_row_is_never_called_a_trial(qtbot, loaded_stub_backend):
