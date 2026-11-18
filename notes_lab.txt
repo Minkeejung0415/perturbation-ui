@@ -1,0 +1,6 @@
+notes
+
+the syncms is just for synchronization
+existing variables need to be able to edited via the interface like adding min and max
+all the trials should run in one arm after asking for user's intention with 3sec timer
+what are we saving? 

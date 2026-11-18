@@ -19,12 +19,14 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QPushButton,
     QStackedLayout,
     QVBoxLayout,
     QWidget,
 )
 
 from perturbation_ui.backend.generator import signals
+from perturbation_ui.backend.generator.frequency_presets import frequency_preset
 from perturbation_ui.backend.generator.validation import GeneratorIssue, format_number
 
 SIGNAL_TYPE_CAPTION = "Signal type"
@@ -100,7 +102,7 @@ PAGE_SPECS: tuple[PageSpec, ...] = (
             FieldSpec("sync_dur", "Sync pulse (s)", "2.0"),
             FieldSpec("amplitude", "Amplitude ({unit})", "1.0"),
             FieldSpec("seed", "Seed (optional)", "", "The same seed and parameters always give the same waveform. If left empty, a random seed is drawn and recorded with the profile.", "Random"),
-        ), True, "A sync pulse at the start and the end with a random multisine (0.01–0.5 Hz) between them. The library duration must be longer than 2 × the sync pulse.",
+        ), True, "A sync pulse at the start and the end with a random multisine (0.01–0.5 Hz) between them. The preview or trial duration must be longer than 2 × the sync pulse.",
     ),
 )
 
@@ -127,6 +129,7 @@ class _Page:
         self.edits: dict[str, QLineEdit] = {}
         self.captions: dict[str, QLabel] = {}
         self.mode_combo: QComboBox | None = None
+        self.preset_combo: QComboBox | None = None
 
         grid = QGridLayout(self.widget)
         grid.setContentsMargins(0, 0, 0, 0)
@@ -174,6 +177,39 @@ class _Page:
                 grid.addWidget(edit, row, base + 1, Qt.AlignmentFlag.AlignLeft)
             grid.setColumnMinimumWidth(base + 2, 8)
         grid.setColumnStretch(5, 1)
+        if spec.kind == "mvs":
+            row = (len(spec.fields) + 1) // 2
+            presets = QHBoxLayout()
+            self.preset_combo = QComboBox()
+            self.preset_combo.setObjectName("mvsSpacingCombo")
+            self.preset_combo.addItem("Linear", "linear")
+            self.preset_combo.addItem("Logarithmic", "log")
+            preset_label = QLabel("Frequency preset")
+            preset_label.setBuddy(self.preset_combo)
+            presets.addWidget(preset_label)
+            presets.addWidget(self.preset_combo)
+            self.preset_edits = {}
+            for key, caption, default in (("start", "Start (Hz)", "0.5"),
+                                          ("stop", "End (Hz)", "20"),
+                                          ("count", "Count", "6")):
+                edit = QLineEdit(default)
+                edit.setObjectName(f"mvsPreset{key.title()}")
+                edit.setMaximumWidth(90)
+                label = QLabel(caption)
+                label.setBuddy(edit)
+                presets.addWidget(label)
+                presets.addWidget(edit)
+                self.preset_edits[key] = edit
+            self.preset_apply = QPushButton("Use frequencies")
+            self.preset_apply.setObjectName("mvsApplyPreset")
+            presets.addWidget(self.preset_apply)
+            presets.addStretch(1)
+            grid.addLayout(presets, row, 0, 1, 6)
+            self.preset_status = QLabel("Presets use the nearest multiples of 1 / duration; log spacing is approximate. Apply, then review or edit the frequency list above.")
+            self.preset_status.setObjectName("mvsPresetStatus")
+            self.preset_status.setWordWrap(True)
+            self.preset_status.setTextFormat(Qt.TextFormat.PlainText)
+            grid.addWidget(self.preset_status, row + 1, 0, 1, 6)
 
     def set_unit(self, unit: str) -> None:
         for field in self.spec.fields:
@@ -185,7 +221,7 @@ class SignalForm(QWidget):
 
     kind_changed = Signal(str)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, synchronization: bool = False) -> None:
         super().__init__(parent)
         self.setObjectName("generatorSignalForm")
         self._pages: dict[str, _Page] = {}
@@ -224,11 +260,18 @@ class SignalForm(QWidget):
         root.addWidget(self._hint)
 
         for spec in PAGE_SPECS:
+            if (spec.kind == "syncms") != synchronization:
+                continue
             page = _Page(spec)
             self._pages[spec.kind] = page
             self._combo.addItem(spec.label, spec.kind)
             self._stack.addWidget(page.widget)
+            if spec.kind == "mvs":
+                page.preset_apply.clicked.connect(self._apply_mvs_preset)
         self._combo.currentIndexChanged.connect(self._on_combo_changed)
+        if synchronization:
+            self._combo.hide()
+            caption.setText("SyncMs")
         self._update_page()
 
     # -- queries -----------------------------------------------------------
@@ -287,6 +330,24 @@ class SignalForm(QWidget):
         self._update_hint()
 
     # -- internals ---------------------------------------------------------
+
+    def _apply_mvs_preset(self) -> None:
+        page = self._pages["mvs"]
+        try:
+            values = frequency_preset(
+                str(page.preset_combo.currentData()),
+                *(page.preset_edits[key].text() for key in ("start", "stop", "count")),
+                self._rate, self._duration,
+            )
+        except ValueError as error:
+            page.preset_status.setText(str(error))
+            return
+        page.edits["frequencies"].setText(", ".join(repr(value) for value in values))
+        self._set_invalid(page.edits["frequencies"], False)
+        page.preset_status.setText(
+            "Applied nearest duration bins; spacing may be approximate. Review or edit the frequencies above. "
+            "After changing duration or preset settings, click Use frequencies again."
+        )
 
     def _on_combo_changed(self, _index: int) -> None:
         self._update_page()

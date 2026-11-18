@@ -482,10 +482,13 @@ def _synthesize_syncms(spec: SyncMsSpec, t: np.ndarray, sample_rate_hz: float) -
     amplitudes = rng.uniform(*SYNCMS_AMP_RANGE, SYNCMS_COMPONENTS)
     phases = rng.uniform(*SYNCMS_PHASE_RANGE, SYNCMS_COMPONENTS)
     middle = np.zeros(n_middle, dtype=np.float64)
-    for start in range(0, SYNCMS_COMPONENTS, 100):
-        stop = min(start + 100, SYNCMS_COMPONENTS)
-        angles = 2 * np.pi * frequencies[start:stop, None] * middle_time + phases[start:stop, None]
-        middle += np.sum(amplitudes[start:stop, None] * np.sin(angles), axis=0)
+    # Bound the temporary component-by-time matrix for long trial durations.
+    for time_start in range(0, n_middle, max(1, _CHUNK_ELEMENTS // 100)):
+        time_stop = min(n_middle, time_start + max(1, _CHUNK_ELEMENTS // 100))
+        for start in range(0, SYNCMS_COMPONENTS, 100):
+            stop = min(start + 100, SYNCMS_COMPONENTS)
+            angles = 2 * np.pi * frequencies[start:stop, None] * middle_time[time_start:time_stop] + phases[start:stop, None]
+            middle[time_start:time_stop] += np.sum(amplitudes[start:stop, None] * np.sin(angles), axis=0)
     peak = float(np.max(np.abs(middle)))
     if not math.isfinite(peak) or peak == 0:
         raise _SynthesisError(GeneratorIssue("syncMS", "middle signal is all zeros and cannot be scaled"))

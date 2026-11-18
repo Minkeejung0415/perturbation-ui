@@ -1,18 +1,8 @@
-"""The run strip on the Schedule tab: choose a trial, arm it, watch it run.
+"""Confirm and arm the full schedule, display countdown/rest/progress, and stop safely.
 
-D-04: every enable/disable comes from ``BackendInterface.get_run_controls``;
-the strip never decides legality itself. D-06: the armed page shows a large
-rest countdown and the running page shows ``Trial t of T · Step s of S · e s /
-d s`` with a bar. D-07: an arm refused by the compile shows a refusal block
-here and its issues in the existing issue panel (the host connects
-``arm_refused``). D-08/D-09: COMPLETE names the finished trial and Arm stays
-enabled so any trial can be redone. D-23: the host places the strip above the
-tab's page stack. There is no Start control (D-03): a trial starts by itself
-when its rest ends. D-05: Disarm returns an armed trial to Ready with nothing
-recorded. D-12..D-15: ABORTED and ERROR show where the trial stopped or why it
-failed, and Acknowledge is the only enabled control until the latch is cleared.
-Copy, layout and stylesheet follow 05-UI-SPEC "Run strip". The strip owns no
-clock; the host calls ``refresh`` / ``refresh_progress``.
+Enablement comes from BackendInterface. The strip owns no clock; the host
+refreshes state and progress. Trial-level formatting helpers remain available
+for displaying existing session records.
 """
 
 from __future__ import annotations
@@ -52,6 +42,25 @@ from perturbation_ui.backend.schedule import ExperimentSchedule
 
 _S = ExperimentState
 
+
+def build_arm_confirmation(parent: QWidget, count: int) -> tuple[QMessageBox, QPushButton, QPushButton]:
+    box = QMessageBox(parent)
+    box.setWindowTitle("Run all trials?")
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setText(f"Run all {count} trials in order from Trial 1? A 3-second countdown begins after arming, followed by each trial's rest period. ABORT stops the entire sequence.")
+    affirm = box.addButton("Arm All Trials", QMessageBox.ButtonRole.AcceptRole)
+    cancel = box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(cancel)
+    box.setEscapeButton(cancel)
+    return box, affirm, cancel
+
+
+def confirm_arm_schedule(parent: QWidget, count: int) -> bool:
+    box, affirm, _ = build_arm_confirmation(parent, count)
+    box.exec()
+    return box.clickedButton() is affirm
+
 PICKER_CAPTION = "Trial"
 PICKER_ENTRY = "Trial {n} · {status}"
 PICKER_ATTEMPTS = " · {k} attempts"
@@ -60,10 +69,10 @@ STATUS_NOT_RUN = "not run"
 PICKER_TOOLTIP = "Choose which trial to arm. By default this is the next trial that has not completed."
 PICKER_TOOLTIP_DISABLED = "The trial can only be chosen while the experiment is Ready or Complete."
 PICKER_ACCESSIBLE_NAME = "Trial to arm"
-ARM_TEXT = "Arm Trial {n}"
-ARM_TEXT_NO_TRIALS = "Arm Trial"
+ARM_TEXT = "Arm All Trials"
+ARM_TEXT_NO_TRIALS = "Arm All Trials"
 ARM_TOOLTIP = (
-    "Check the schedule, then arm Trial {n}. The trial starts by itself when its rest time ends."
+    "Confirm and run every trial in order after a 3-second countdown, preserving trial rest periods."
 )
 ARM_TOOLTIP_ARMED = "Trial {n} is already armed."
 ARM_TOOLTIP_RUNNING = "A trial is running."
@@ -99,8 +108,8 @@ SESSION_LINE = "Completed {m} of {t} trials · {k}"
 SESSION_RESET = "Session reset because the library changed."
 
 READY_HEADING = "Ready"
-READY_NEXT = "Trial {n} is next. Arm it to start its rest countdown."
-READY_RERUN = "Trial {n} has already run. Arming it records a new attempt."
+READY_NEXT = "Arm All Trials to confirm and run the full schedule from Trial 1."
+READY_RERUN = "Arm All Trials runs the full schedule again and records new attempts."
 READY_NO_TRIALS = "Add a trial to the schedule to arm it."
 COMPLETE_HEADING = "Trial {n} complete"
 COMPLETE_DETAIL = "Attempt {k} · {d} s recorded · {m} of {t} trials complete"
@@ -124,7 +133,7 @@ COUNTDOWN_CAPTION = "Trial {n} starts in"
 COUNTDOWN_VALUE = "{t} s"
 COUNTDOWN_ACCESSIBLE_NAME = "Rest countdown"
 COUNTDOWN_DESCRIPTION = "Trial {n} starts in {s} s"
-ARMED_HINT = "The trial starts automatically. Press Disarm Trial {n} to cancel, or ABORT to stop."
+ARMED_HINT = "All trials run automatically in order. Disarm cancels the countdown; ABORT stops the sequence."
 PROGRESS_TEXT = "Trial {t} of {T} · Step {s} of {S} · {e} s / {d} s"
 PROGRESS_ACCESSIBLE_NAME = "Trial progress"
 STATUS_ACCESSIBLE_NAME = "Run status"
@@ -392,6 +401,8 @@ class ScheduleRunStrip(QFrame):
         self._reset_button.setMinimumWidth(140)
         self._controls_layout.addWidget(self._caption)
         self._controls_layout.addWidget(self._picker)
+        self._caption.hide()
+        self._picker.hide()
         self._controls_layout.addWidget(self._arm_button)
         self._controls_layout.addWidget(self._disarm_button)
         self._controls_layout.addWidget(self._acknowledge_button)
@@ -570,10 +581,12 @@ class ScheduleRunStrip(QFrame):
         if state is not self._rendered_state:
             self.refresh()
             return
-        if state is _S.ARMED:
+        if state in (_S.ARMED, _S.RUNNING) and progress.rest_remaining_s is not None:
             self._show_countdown(progress)
+            self._display.setCurrentWidget(self._armed_page)
         elif state is _S.RUNNING:
             self._show_running(progress)
+            self._display.setCurrentWidget(self._progress_page)
 
     # -- internals ----------------------------------------------------------------
 
@@ -616,7 +629,7 @@ class ScheduleRunStrip(QFrame):
     ) -> str:
         if can_arm and target is not None:
             return ARM_TOOLTIP.format(n=target)
-        if state is _S.ARMED:
+        if state in (_S.ARMED, _S.RUNNING) and progress.rest_remaining_s is not None:
             n = progress.trial_index if progress.trial_index is not None else target
             return ARM_TOOLTIP_ARMED.format(n=n)
         if state is _S.RUNNING:
@@ -741,7 +754,10 @@ class ScheduleRunStrip(QFrame):
             self._status_block.style().polish(self._status_block)
 
     def _show_countdown(self, progress: RunProgress) -> None:
-        remaining = progress.rest_remaining_s or 0.0
+        startup = progress.startup_remaining_s > 0
+        remaining = progress.startup_remaining_s if startup else (progress.rest_remaining_s or 0.0)
+        self._countdown_caption.setText("Experiment starts in" if startup else COUNTDOWN_CAPTION.format(n=progress.trial_index))
+        self._armed_hint.setText(ARMED_HINT if progress.state is _S.ARMED else "Rest before the next trial. ABORT stops the sequence.")
         self._countdown_value.setText(format_countdown(remaining))
         second = math.ceil(max(0.0, remaining) - 1e-6)
         if second != self._countdown_second:
@@ -763,13 +779,16 @@ class ScheduleRunStrip(QFrame):
         self.refresh()
 
     def _on_arm(self) -> None:
-        target = self._target()
-        if target is None:
+        if not self.backend.get_run_controls().can_arm:
             return
         # Focus first: a pending cell edit commits now, so it is in the snapshot
         # and its model change cannot clear the refusal shown below.
         self._arm_button.setFocus(Qt.FocusReason.OtherFocusReason)
-        result = self.backend.arm_trial(self._schedule_provider(), target)
+        schedule = self._schedule_provider()
+        if not schedule.trials or not confirm_arm_schedule(self, len(schedule.trials)):
+            return
+        target = 1
+        result = self.backend.arm_schedule(schedule)
         if result.ok:
             self._refusal = None
             self.armed.emit(target)

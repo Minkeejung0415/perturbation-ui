@@ -121,9 +121,9 @@ def test_frozen_dataclasses():
         d.sample_rate_hz = 1.0  # type: ignore[misc]
 
 
-def test_no_edit_helpers_exposed():
+def test_profile_samples_still_have_no_edit_helpers():
     banned = ("edit", "replace", "update", "set_profile")
-    names = [n for n in dir(draft_module) if not n.startswith("__")]
+    names = [n for n in dir(draft_module) if not n.startswith("__") and n != "update_variable"]
     offenders = [n for n in names if any(b in n.lower() for b in banned)]
     # dataclasses.replace is not re-exported under another name; allow no match at all
     assert offenders == [] or offenders == ["replace"]

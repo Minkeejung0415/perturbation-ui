@@ -484,7 +484,7 @@ class ScheduleTab(QWidget):
     def refresh_run_progress(self) -> None:
         self._run_strip.refresh_progress()
         progress = self.backend.get_run_progress()
-        if progress.state != self._presented_state:
+        if progress.state != self._presented_state or progress.trial_index != self._presented_run[0]:
             self._present_run(progress)
         elif progress.step_index != self._presented_step:
             self._present_markers(progress)

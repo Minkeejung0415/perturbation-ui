@@ -97,7 +97,7 @@ def test_tracer_two_trials_to_all_complete(window, fake_clock, sample_library_zi
     trials = tab.schedule_editor.schedule.trials
     assert len(trials) == 2 and trials[0].rest_s == 1.0
     assert tab.is_valid()
-    assert _child(strip, QPushButton, "runArmButton").text() == "Arm Trial 1"
+    assert _child(strip, QPushButton, "runArmButton").text() == "Arm All Trials"
 
     _arm(window)
     assert _banner(window, "experiment") == "ARMED"
@@ -105,9 +105,12 @@ def test_tracer_two_trials_to_all_complete(window, fake_clock, sample_library_zi
     assert tab.schedule_editor.locked
     assert _child(tab, QLabel, "scheduleLockedChip").isVisible()
     assert not _child(tab, QPushButton, "addTrialButton").isEnabled()
-    assert _text(strip, "runCountdownValue") == "1.0 s"
+    assert _text(strip, "runCountdownValue") == "3.0 s"
     assert window.run_controller.is_ticking
 
+    _step(window, fake_clock, 3.0)
+    assert _banner(window, "experiment") == "ARMED"
+    assert _text(strip, "runCountdownValue") == "1.0 s"
     _step(window, fake_clock, 1.0)
     assert _banner(window, "experiment") == "RUNNING"
     assert _banner(window, "recording") == "RECORDING"
@@ -115,20 +118,12 @@ def test_tracer_two_trials_to_all_complete(window, fake_clock, sample_library_zi
     assert tab.schedule_editor.locked
 
     _step(window, fake_clock, 2.0)
-    assert _banner(window, "experiment") == "COMPLETE"
-    assert _banner(window, "trial") == "—"
-    assert _text(strip, "runStatusHeading") == "Trial 1 complete"
-    assert not tab.schedule_editor.locked
-    assert not _child(tab, QLabel, "scheduleLockedChip").isVisible()
-    assert _child(tab, QPushButton, "addTrialButton").isEnabled()
-    assert not window.run_controller.is_ticking
-
-    assert _child(strip, QPushButton, "runArmButton").text() == "Arm Trial 2"
-    _arm(window)
-    assert _banner(window, "experiment") == "ARMED"
-    assert _banner(window, "trial") == "2"
-    _step(window, fake_clock, 0.0)
     assert _banner(window, "experiment") == "RUNNING"
+    assert _banner(window, "trial") == "2"
+    assert tab.schedule_editor.locked
+    assert window.run_controller.is_ticking
+    assert not _child(strip, QPushButton, "runArmButton").isEnabled()
+    _step(window, fake_clock, 0.0)
     assert _text(strip, "runProgressText").startswith("Trial 2 of 2 · Step 1 of 1 ·")
     _step(window, fake_clock, 2.0)
     assert _banner(window, "experiment") == "COMPLETE"
@@ -141,8 +136,8 @@ def test_quick_check_one_step_rest_zero(window, fake_clock, sample_library_zip):
     _add_trial_with_step(_tab(window))
     _arm(window)
     assert _banner(window, "experiment") == "ARMED"
-    assert _text(_strip(window), "runCountdownValue") == "0.0 s"
-    window.run_controller.tick()
+    assert _text(_strip(window), "runCountdownValue") == "3.0 s"
+    _step(window, fake_clock, 3.0)
     assert _banner(window, "experiment") == "RUNNING"
     _step(window, fake_clock, 2.0)
     assert _banner(window, "experiment") == "COMPLETE"
@@ -185,7 +180,7 @@ def test_lock_blocks_model_edits_while_running(window, fake_clock, sample_librar
     _load(window, sample_library_zip)
     _add_trial_with_step(tab)
     _arm(window)
-    window.run_controller.tick()
+    _step(window, fake_clock, 3.0)
     assert _banner(window, "experiment") == "RUNNING"
     with pytest.raises(ScheduleLockedError):
         tab.schedule_editor.add_trial()

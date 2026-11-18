@@ -21,6 +21,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def accept_schedule_confirmation(monkeypatch):
+    """Run-flow tests model explicit confirmation; cancellation is tested separately."""
+    monkeypatch.setattr(
+        "perturbation_ui.widgets.tabs.schedule_run_strip.confirm_arm_schedule", lambda *_: True
+    )
+
 from perturbation_ui.backend.experiment.dto import (
     ARM_REFUSED_STATE,
     ArmResult,
@@ -116,6 +124,16 @@ class StubBackend:
     acknowledge_calls: int = 0
     reset_calls: int = 0
     intent_result: bool = True
+    synchronization: object = None
+
+    def get_synchronization(self):
+        return self.synchronization
+
+    def set_synchronization(self, spec):
+        self.synchronization = spec
+
+    def arm_schedule(self, schedule):
+        return self.arm_trial(schedule, 1)
 
     def get_hardware_state(self) -> str:
         return self.hardware_state

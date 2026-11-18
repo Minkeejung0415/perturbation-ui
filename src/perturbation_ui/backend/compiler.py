@@ -56,6 +56,7 @@ class TrialPlan:
     time_s: np.ndarray
     samples: Mapping[str, np.ndarray]
     steps: tuple[CompiledStep, ...]
+    synchronization: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "samples", MappingProxyType(dict(self.samples)))

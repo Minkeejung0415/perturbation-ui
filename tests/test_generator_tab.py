@@ -142,8 +142,9 @@ def test_add_variable_selects_row_and_enables_generate(qtbot):
     )
     assert _child(tab, QPushButton, "generateButton").isEnabled()
     assert _child(tab, QLineEdit, "variableNameEdit").text() == "force_x"
-    for name in ("variableUnitEdit", "variableMinEdit", "variableMaxEdit"):
-        assert _child(tab, QLineEdit, name).text() == ""
+    assert _child(tab, QLineEdit, "variableUnitEdit").text() == "N"
+    assert float(_child(tab, QLineEdit, "variableMinEdit").text()) == -20
+    assert float(_child(tab, QLineEdit, "variableMaxEdit").text()) == 20
     assert _visible(tab, QTableWidget, "generatorVariableTable")
     assert not _visible(tab, QWidget, "generatorNoVariablesPage")
 

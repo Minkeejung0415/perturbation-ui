@@ -256,9 +256,10 @@ def run_tab(qtbot, fake_clock, sample_library_zip):
 
 def _arm_trial_2(tab):
     strip = tab.run_strip
-    strip.picker.setCurrentIndex(1)
-    assert strip.arm_button.text() == "Arm Trial 2"
-    strip.arm_button.click()
+    # Exercise the display for a specific backend trial independently of full-schedule UI arming.
+    assert tab.backend.arm_trial(tab.schedule_editor.schedule, 2).ok
+    strip.armed.emit(2)
+    tab.refresh_run_state()
     assert tab.backend.get_experiment_state() == _S.ARMED
 
 
@@ -416,6 +417,7 @@ def test_app_presents_run_without_manual_refresh(qtbot, fake_clock, sample_libra
     tab.run_strip.arm_button.click()
     assert tab.expanded_trial() == 0
     assert _tab_badges(tab) == {0: "ARMED"}
+    fake_clock.advance(3.0)
     window.run_controller.tick()
     assert _tab_badges(tab) == {0: "RUNNING"}
     assert _step_cells(model) == ["▶ 1", "2"]

@@ -13,9 +13,11 @@ import os
 from types import MappingProxyType
 
 import numpy as np
+import yaml
 
 from perturbation_ui.backend.library.archive import inspect_archive, read_members
-from perturbation_ui.backend.library.manifest import parse_manifest
+from perturbation_ui.backend.library.manifest import StrictSafeLoader, parse_manifest
+from perturbation_ui.backend.library import limits
 from perturbation_ui.backend.library.models import (
     LibraryLoadResult,
     LibraryMetadata,
@@ -45,6 +47,28 @@ def load_library_zip(
     spec, issues = parse_manifest(manifest_bytes[listing.manifest_name], listing)
     if spec is None:
         return _failed(issues)
+
+    # Older generated ZIPs could label SyncMs as an ordinary profile. Refuse
+    # those explicit declarations instead of exposing sync as a perturbation.
+    sidecar_name = listing.manifest_dir + "generator.yaml"
+    if sidecar_name in listing.names:
+        data, sidecar_issues = read_members(path, [sidecar_name])
+        issues.extend(sidecar_issues)
+        raw = data.get(sidecar_name, b"")
+        if len(raw) <= limits.MAX_MANIFEST_BYTES:
+            try:
+                doc = yaml.load(raw.decode("utf-8"), Loader=StrictSafeLoader)
+            except (UnicodeError, yaml.YAMLError, ValueError, RecursionError):
+                doc = None  # Optional legacy metadata remains optional.
+            entries = doc.get("profiles", []) if isinstance(doc, dict) else []
+            if isinstance(entries, list):
+                for entry in entries:
+                    if isinstance(entry, dict) and entry.get("type") == "syncms":
+                        issues.append(ValidationIssue(
+                            "SyncMs is synchronization only. Remove this perturbation profile and configure SyncMs in Synchronization.",
+                            file="generator.yaml", variable=str(entry.get("variable", "")),
+                            profile=str(entry.get("profile", "")),
+                        ))
 
     csv_bytes, read_issues = read_members(path, [v.member_name for v in spec.variables])
     issues.extend(read_issues)

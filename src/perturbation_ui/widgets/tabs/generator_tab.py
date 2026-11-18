@@ -155,7 +155,7 @@ _ROW_HEIGHT = 32
 _TAB_STYLESHEET = """
 QPushButton#generateButton { background: #2f6fed; color: #ffffff; border: 1px solid #2f6fed; border-radius: 3px; }
 QPushButton#generateButton:disabled { background: #e8e8e8; color: #8a8a8a; border: 1px solid #c8c8c8; }
-QPushButton#generateButton, QPushButton#saveLoadButton, QPushButton#newLibraryButton, QPushButton#openExtendButton, QPushButton#addVariableButton, QPushButton#deleteVariableButton, QPushButton#deleteProfileButton { min-height: 32px; padding: 4px 12px; font-size: 12px; font-weight: 600; }
+QPushButton#generateButton, QPushButton#saveLoadButton, QPushButton#newLibraryButton, QPushButton#openExtendButton, QPushButton#addVariableButton, QPushButton#updateVariableButton, QPushButton#deleteVariableButton, QPushButton#deleteProfileButton { min-height: 32px; padding: 4px 12px; font-size: 12px; font-weight: 600; }
 QGroupBox { font-size: 14px; font-weight: 600; }
 QWidget#generatorContent { font-size: 13px; font-weight: 400; }
 QGroupBox QWidget { font-size: 13px; font-weight: 400; }
@@ -455,6 +455,7 @@ class GeneratorTab(QScrollArea):
             self._min_edit,
             self._max_edit,
             self._add_variable_button,
+            self._update_variable_button,
             self._delete_variable_button,
             self._delete_profile_button,
             self._generate_button,
@@ -590,6 +591,11 @@ class GeneratorTab(QScrollArea):
         )
         self._add_variable_button.clicked.connect(self._on_add_variable_clicked)
         buttons.addWidget(self._add_variable_button)
+        self._update_variable_button = _make_button(
+            "updateVariableButton", "Update Variable", "Apply unit and limits to the selected variable"
+        )
+        self._update_variable_button.clicked.connect(self._on_update_variable_clicked)
+        buttons.addWidget(self._update_variable_button)
         self._delete_variable_button = _make_button("deleteVariableButton", "Delete Variable", "Remove the selected variable and all its profiles from the draft")
         self._delete_variable_button.clicked.connect(self._on_delete_variable_clicked)
         buttons.addWidget(self._delete_variable_button)
@@ -748,6 +754,7 @@ class GeneratorTab(QScrollArea):
             widget.setEnabled(True)
         self._save_load_button.setEnabled(not self._busy)
         self._delete_variable_button.setEnabled(self._selected_variable() is not None)
+        self._update_variable_button.setEnabled(self._selected_variable() is not None)
         self._delete_profile_button.setEnabled(self._selected_letter() is not None)
         self._update_target(self._selected_variable())
 
@@ -988,6 +995,9 @@ class GeneratorTab(QScrollArea):
                 self._set_status("")
             self._creating_variable = False
             self._name_edit.setText(var.name)
+            self._unit_edit.setText(var.unit)
+            self._min_edit.setText("" if var.min_value is None else repr(var.min_value))
+            self._max_edit.setText("" if var.max_value is None else repr(var.max_value))
         lst = self._profile_list
         lst.blockSignals(True)
         try:
@@ -1017,6 +1027,7 @@ class GeneratorTab(QScrollArea):
         self._update_timing_views()
         self._update_preview()
         self._delete_variable_button.setEnabled(var is not None)
+        self._update_variable_button.setEnabled(var is not None)
         self._delete_profile_button.setEnabled(self._selected_letter() is not None)
         self._apply_library_lock()
 
@@ -1252,9 +1263,35 @@ class GeneratorTab(QScrollArea):
         )
         self._apply_draft(updated, select_variable=new_variable.name)
         self._mark_dirty()
-        for edit in (self._unit_edit, self._min_edit, self._max_edit):
-            edit.clear()
         self._name_edit.setFocus()
+
+    def _on_update_variable_clicked(self) -> None:
+        if self._library_locked or self._busy:
+            return
+        var = self._selected_variable()
+        if var is None:
+            return
+        fields, issues = validation.validate_new_variable(
+            var.name, self._unit_edit.text(), self._min_edit.text(), self._max_edit.text(), ()
+        )
+        for field, name in _ADD_FORM_FIELDS.items():
+            _set_invalid(self.findChild(QLineEdit, name), any(i.field == field for i in issues))
+        if issues:
+            self._show_issues("Variable Not Updated", [i.format_line() for i in issues],
+                              "Correct the values and click Update Variable again.")
+            return
+        try:
+            updated = draft_model.update_variable(
+                self._draft, var.name, fields.unit, fields.min_value, fields.max_value
+            )
+        except ValueError as exc:
+            self._show_issues("Variable Not Updated", [str(exc)],
+                              "Limits must include every existing profile. No samples were changed.")
+            return
+        self._hide_issues()
+        self._apply_draft(updated, select_variable=var.name, select_letter=self._selected_letter())
+        self._mark_dirty()
+        self._set_status(f"Updated {var.name}")
 
     # --- Generate --------------------------------------------------------------------
 

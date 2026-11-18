@@ -22,6 +22,7 @@ from perturbation_ui.widgets.tabs.live_monitor_tab import LiveMonitorTab
 from perturbation_ui.widgets.tabs.perturbations_tab import PerturbationsTab
 from perturbation_ui.widgets.tabs.results_tab import ResultsTab
 from perturbation_ui.widgets.tabs.safety_tab import SafetyTab
+from perturbation_ui.widgets.tabs.synchronization_tab import SynchronizationTab
 from perturbation_ui.widgets.tabs.schedule_tab import ScheduleTab
 from perturbation_ui.widgets.tabs.setup_tab import STATUS_VALID, STATUS_NOT_LOADED, SetupTab
 
@@ -29,6 +30,7 @@ from perturbation_ui.widgets.tabs.setup_tab import STATUS_VALID, STATUS_NOT_LOAD
 TAB_SPECS: list[tuple[type[QWidget], str]] = [
     (SetupTab, "Setup"),
     (GeneratorTab, "Generator"),
+    (SynchronizationTab, "Synchronization"),
     (PerturbationsTab, "Perturbations"),
     (ScheduleTab, "Schedule"),
     (LiveMonitorTab, "Live Monitor"),
@@ -82,8 +84,11 @@ class MainWindow(QMainWindow):
         controls = self.backend.get_run_controls()
         self._setup_tab.set_library_locked(not controls.can_change_library)
         self._generator_tab.set_library_locked(not controls.can_change_library)
+        self._synchronization_tab.refresh()
         self.status_banner.refresh_from_backend()
         self._schedule_tab.refresh_run_state()
+        state = self.backend.get_experiment_state()
+        self._live_monitor_tab.set_capture_allowed(str(getattr(state, "value", state)) not in ("ARMED", "RUNNING"))
 
     def _library_change_allowed(self) -> bool:
         return self.backend.get_run_controls().can_change_library
@@ -104,7 +109,7 @@ class MainWindow(QMainWindow):
         """
         built: dict[type[QWidget], QWidget] = {}
         for tab_class, label in TAB_SPECS:
-            if tab_class in (SetupTab, PerturbationsTab, ScheduleTab):
+            if tab_class in (SetupTab, PerturbationsTab, ScheduleTab, SynchronizationTab):
                 widget = tab_class(self.backend)
             else:
                 widget = tab_class()
@@ -114,13 +119,17 @@ class MainWindow(QMainWindow):
         built[SetupTab].library_changed.connect(built[ScheduleTab].on_library_changed)
         self._setup_tab = built[SetupTab]
         self._generator_tab = built[GeneratorTab]
+        self._synchronization_tab = built[SynchronizationTab]
         self._perturbations_tab = built[PerturbationsTab]
         self._schedule_tab = built[ScheduleTab]
+        self._live_monitor_tab = built[LiveMonitorTab]
+        self._live_monitor_tab.capture_changed.connect(self._on_capture_changed)
         self._setup_tab.library_changed.connect(self._on_setup_library_changed)
         self._generator_tab.working_library_changed.connect(self._on_working_library_changed)
         built[GeneratorTab].library_saved.connect(self._on_generated_library_saved)
 
     def _on_setup_library_changed(self, status: str) -> None:
+        self._synchronization_tab.refresh()
         if status == STATUS_VALID:
             draft, issues = open_for_extend(self._setup_tab._path_edit.text())
             if draft is not None:
@@ -138,6 +147,7 @@ class MainWindow(QMainWindow):
             self._schedule_tab.on_library_changed(STATUS_NOT_LOADED)
             return
         result = self.backend.set_working_library(draft)
+        self._synchronization_tab.refresh()
         self._setup_tab.show_working_library(result.metadata, draft.source_path, dirty)
         if dirty:
             self._perturbations_tab.on_working_library_changed()
@@ -162,3 +172,11 @@ class MainWindow(QMainWindow):
         self._generator_tab.show_load_outcome(path, outcome)
         if outcome == LOAD_OUTCOME_LOADED:
             self._generator_tab.mark_saved(path)
+
+    def _on_capture_changed(self, active: bool) -> None:
+        # A diagnostic FPGA session must not overlap an experiment started in this UI.
+        self._schedule_tab.setEnabled(not active)
+
+    def closeEvent(self, event) -> None:
+        self._live_monitor_tab.shutdown()
+        super().closeEvent(event)

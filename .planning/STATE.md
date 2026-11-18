@@ -1,17 +1,19 @@
 ---
-gsd_state_version: 1.0
+gsd_state_version: "1.0"
 milestone: v1.0
-milestone_name: milestone
+current_phase: 05
 status: milestone_complete
 stopped_at: Milestone complete (Phase 05 was final phase)
-last_updated: 2026-10-13T22:35:53.749Z
+last_updated: "2026-10-14T17:38:04.907Z"
 last_activity: 2026-10-13
+state_head: 27217c6be3b735d6e71a64bda08f707aa118914a
 progress:
   total_phases: 7
   completed_phases: 6
   total_plans: 53
   completed_plans: 52
   percent: 86
+milestone_name: milestone
 ---
 
 # Project State
@@ -114,10 +116,12 @@ Last activity: 2026-10-13
 
 ### Quick Tasks Completed
 
-| Date | Slug | Summary |
-|------|------|---------|
-| 2026-10-13 | schedule-reset-on-library-change | Reset schedule on library change; issue panel scrolls with trials |
-| 2026-10-13 | schedule-page-scroll | Run strip, toolbar and notes scroll with the trials; strip moves to the empty page without a library |
+MVS preset follow-up (2026-10-14): added explicit linear/log frequency-list helpers under `.planning/quick/261014-iye-add-mvs-linear-and-logarithmic-frequency/`. User request supersedes the Phase 03.2 deferral for these two presets only. Focused verification: 91 passed; final defaults/form rerun: 33 passed. Uncommitted alongside existing work.
+
+| # | Description | Date | Commit | Status | Directory |
+| --- | ------------- | ------ | -------- | -------- | ----------- |
+| 1 | schedule-reset-on-library-change · Reset schedule on library change; issue panel scrolls with trials | 2026-10-13 | — | — | — |
+| 2 | schedule-page-scroll · Run strip, toolbar and notes scroll with the trials; strip moves to the empty page without a library | 2026-10-13 | — | — | — |
 
 ## Session
 

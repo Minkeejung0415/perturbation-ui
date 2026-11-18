@@ -245,21 +245,21 @@ def test_ready_two_trials(qtbot, stub_backend):
     assert picker.currentIndex() == 0
     assert picker.isEnabled()
     assert picker.accessibleName() == "Trial to arm"
-    assert _arm(strip).text() == "Arm Trial 1"
+    assert _arm(strip).text() == "Arm All Trials"
     assert _arm(strip).isEnabled()
     assert _arm(strip).toolTip() == (
-        "Check the schedule, then arm Trial 1. The trial starts by itself when its rest time ends."
+        "Confirm and run every trial in order after a 3-second countdown, preserving trial rest periods."
     )
     assert _page(strip) == "runMessagePage"
     assert _text(strip, "runStatusHeading") == "Ready"
-    assert _text(strip, "runStatusDetail") == "Trial 1 is next. Arm it to start its rest countdown."
+    assert _text(strip, "runStatusDetail") == "Arm All Trials to confirm and run the full schedule from Trial 1."
     assert _tone(strip) == "neutral"
     assert _text(strip, "runSessionText") == "No trials run yet"
 
 
 def test_ready_no_trials(qtbot, stub_backend):
     strip = _strip(qtbot, stub_backend, trials=0)
-    assert _arm(strip).text() == "Arm Trial"
+    assert _arm(strip).text() == "Arm All Trials"
     assert not _arm(strip).isEnabled()
     assert _arm(strip).toolTip() == "Add a trial to the schedule first."
     assert not _picker(strip).isEnabled()
@@ -269,9 +269,9 @@ def test_ready_no_trials(qtbot, stub_backend):
 def test_ready_target_already_ran(qtbot, stub_backend):
     records = (_record(1, outcome=Outcome.ABORTED),)
     strip = _strip(qtbot, stub_backend, trials=2, records=records)
-    assert _arm(strip).text() == "Arm Trial 1"
+    assert _arm(strip).text() == "Arm All Trials"
     assert _text(strip, "runStatusDetail") == (
-        "Trial 1 has already run. Arming it records a new attempt."
+        "Arm All Trials runs the full schedule again and records new attempts."
     )
 
 
@@ -340,14 +340,14 @@ def test_clear_refusal_restores_ready_copy(qtbot, stub_backend):
     assert _tone(strip) == "neutral"
 
 
-def test_picker_choice_changes_arm_target(qtbot, stub_backend):
+def test_hidden_picker_does_not_change_full_schedule_arm(qtbot, stub_backend):
     stub_backend.arm_result = ArmResult(True, (), None, 2)
     strip = _strip(qtbot, stub_backend, trials=2)
     _picker(strip).setCurrentIndex(1)
-    assert _arm(strip).text() == "Arm Trial 2"
-    assert _text(strip, "runStatusDetail") == "Trial 2 is next. Arm it to start its rest countdown."
+    assert _arm(strip).text() == "Arm All Trials"
+    assert _text(strip, "runStatusDetail") == "Arm All Trials to confirm and run the full schedule from Trial 1."
     _arm(strip).click()
-    assert stub_backend.arm_calls[-1][1] == 2
+    assert stub_backend.arm_calls[-1][1] == 1
 
 
 def test_manual_choice_survives_unchanged_refresh(qtbot, stub_backend):
@@ -356,7 +356,7 @@ def test_manual_choice_survives_unchanged_refresh(qtbot, stub_backend):
     strip.refresh_progress()
     strip.refresh()
     assert _picker(strip).currentIndex() == 2
-    assert _arm(strip).text() == "Arm Trial 3"
+    assert _arm(strip).text() == "Arm All Trials"
 
 
 def test_manual_choice_resets_when_records_change(qtbot, stub_backend):
@@ -365,7 +365,7 @@ def test_manual_choice_resets_when_records_change(qtbot, stub_backend):
     _set(stub_backend, S.READY, records=(_record(1),))
     strip.refresh()
     assert _picker(strip).currentIndex() == 1
-    assert _arm(strip).text() == "Arm Trial 2"
+    assert _arm(strip).text() == "Arm All Trials"
 
 
 def test_manual_choice_resets_when_trial_count_changes(qtbot, stub_backend):
@@ -384,7 +384,7 @@ def test_armed_page(qtbot, stub_backend):
     assert _text(strip, "runCountdownCaption") == "Trial 1 starts in"
     assert _text(strip, "runCountdownValue") == "1.0 s"
     assert _text(strip, "runArmedHint") == (
-        "The trial starts automatically. Press Disarm Trial 1 to cancel, or ABORT to stop."
+        "All trials run automatically in order. Disarm cancels the countdown; ABORT stops the sequence."
     )
     assert not _picker(strip).isEnabled()
     assert not _arm(strip).isEnabled()
@@ -457,7 +457,7 @@ def test_complete_one_of_two(qtbot, stub_backend):
     assert _text(strip, "runStatusDetail") == "Attempt 1 · 2.0 s recorded · 1 of 2 trials complete"
     assert _tone(strip) == "ok"
     assert _arm(strip).isEnabled()
-    assert _arm(strip).text() == "Arm Trial 2"
+    assert _arm(strip).text() == "Arm All Trials"
     assert _text(strip, "runSessionText") == "Completed 1 of 2 trials · 1 attempt"
 
 
@@ -468,7 +468,7 @@ def test_complete_all_trials(qtbot, stub_backend):
     assert _text(strip, "runStatusDetail") == "Trial 2 finished · attempt 1 · 2.0 s recorded"
     assert _tone(strip) == "ok"
     assert _arm(strip).isEnabled()
-    assert _arm(strip).text() == "Arm Trial 2"
+    assert _arm(strip).text() == "Arm All Trials"
     assert _text(strip, "runSessionText") == "Completed 2 of 2 trials · 2 attempts"
 
 

@@ -10,7 +10,7 @@ def test_signal_order(qtbot):
     form = SignalForm()
     qtbot.addWidget(form)
     combo = form.findChild(QComboBox, "signalTypeCombo")
-    assert [combo.itemData(i) for i in range(combo.count())] == ["sine", "svs", "mvs", "square", "syncms"]
+    assert [combo.itemData(i) for i in range(combo.count())] == ["sine", "svs", "mvs", "square"]
 
 
 def test_svs_defaults(qtbot):
@@ -44,7 +44,7 @@ def test_square_defaults(qtbot):
 
 
 def test_syncms_defaults(qtbot):
-    form = SignalForm()
+    form = SignalForm(synchronization=True)
     qtbot.addWidget(form)
     form.set_current_kind("syncms")
     assert form.edit("sync_dur").text() == "2.0"
@@ -85,7 +85,7 @@ def _tab_with_variable(qtbot):
 def test_seed_placeholder_and_tooltip(qtbot):
     form = SignalForm()
     qtbot.addWidget(form)
-    for kind in ("svs", "mvs", "syncms"):
+    for kind in ("svs", "mvs"):
         seed = form.edit("seed", kind)
         assert seed.placeholderText() == "Random"
         assert "recorded" in seed.toolTip()
@@ -129,19 +129,28 @@ def test_square_invalid_duty_marks_edit(qtbot):
     assert "less than 100" in tab.findChild(QLabel, "generatorIssueList").text()
 
 
-def test_syncms_default_requires_longer_duration(qtbot):
-    tab = _tab_with_variable(qtbot)
-    tab._form.set_current_kind("syncms")
-    tab.findChild(QPushButton, "generateButton").click()
-    assert tab.draft.profile_count == 0
-    assert "must be longer" in tab.findChild(QLabel, "generatorIssueList").text()
+def test_syncms_default_requires_longer_duration(qtbot, loaded_stub_backend):
+    from perturbation_ui.widgets.tabs.synchronization_tab import SynchronizationTab
+    from perturbation_ui.backend.experiment.dto import compute_run_controls
+    from perturbation_ui.backend.experiment.state import ExperimentState
+    loaded_stub_backend.run_controls = compute_run_controls(ExperimentState.READY, library_present=True, has_attempts=False)
+    tab = SynchronizationTab(loaded_stub_backend)
+    qtbot.addWidget(tab)
+    tab.duration.setText("2")
+    tab.apply()
+    assert loaded_stub_backend.get_synchronization() is None
+    assert "must be longer" in tab.status.text()
 
 
-def test_syncms_generates_after_duration_commit(qtbot):
-    tab = _tab_with_variable(qtbot)
-    tab.findChild(QLineEdit, "durationEdit").setText("10.0")
-    tab._on_settings_committed("duration")
-    tab._form.set_current_kind("syncms")
-    tab._form.edit("seed").setText("7")
-    tab.findChild(QPushButton, "generateButton").click()
-    assert tab.draft.profile_count == 1
+def test_syncms_generates_without_perturbation_profiles(qtbot, loaded_stub_backend):
+    from perturbation_ui.widgets.tabs.synchronization_tab import SynchronizationTab
+    from perturbation_ui.backend.experiment.dto import compute_run_controls
+    from perturbation_ui.backend.experiment.state import ExperimentState
+    loaded_stub_backend.run_controls = compute_run_controls(ExperimentState.READY, library_present=True, has_attempts=False)
+    tab = SynchronizationTab(loaded_stub_backend)
+    qtbot.addWidget(tab)
+    tab.form.edit("seed").setText("7")
+    before = loaded_stub_backend.get_library_metadata()
+    tab.apply()
+    assert loaded_stub_backend.get_synchronization() is not None
+    assert loaded_stub_backend.get_library_metadata() is before

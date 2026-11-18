@@ -19,10 +19,12 @@ from perturbation_ui.widgets.tabs.results_tab import ResultsTab
 from perturbation_ui.widgets.tabs.safety_tab import SafetyTab
 from perturbation_ui.widgets.tabs.schedule_tab import ScheduleTab
 from perturbation_ui.widgets.tabs.setup_tab import SetupTab
+from perturbation_ui.widgets.tabs.synchronization_tab import SynchronizationTab
 
 EXPECTED_LABELS = [
     "Setup",
     "Generator",
+    "Synchronization",
     "Perturbations",
     "Schedule",
     "Live Monitor",
@@ -32,6 +34,7 @@ EXPECTED_LABELS = [
 EXPECTED_CLASSES = [
     SetupTab,
     GeneratorTab,
+    SynchronizationTab,
     PerturbationsTab,
     ScheduleTab,
     LiveMonitorTab,
@@ -46,7 +49,7 @@ def test_seven_tabs_present(qtbot):
     window = MainWindow(MockBackend())
     qtbot.addWidget(window)
 
-    assert window.tabs.count() == 7
+    assert window.tabs.count() == 8
 
 
 def test_tab_labels_and_order(qtbot):
@@ -97,7 +100,7 @@ def test_every_tab_has_descriptive_placeholder(qtbot):
     # The Schedule tab is real since Phase 3.1 and has no placeholder either.
     assert window.tabs.widget(3).findChild(QLabel, "placeholderMessage") is None
 
-    for i in range(4, window.tabs.count()):
+    for i in range(6, window.tabs.count()):
         expected_label = EXPECTED_LABELS[i]
         tab_widget = window.tabs.widget(i)
         label = tab_widget.findChild(QLabel, "placeholderMessage")
@@ -110,7 +113,7 @@ def test_placeholder_copy_has_no_roadmap_references(qtbot):
     window = MainWindow(MockBackend())
     qtbot.addWidget(window)
 
-    for i in range(4, window.tabs.count()):
+    for i in range(6, window.tabs.count()):
         tab_widget = window.tabs.widget(i)
         label = tab_widget.findChild(QLabel, "placeholderMessage")
         lowered = label.text().lower()

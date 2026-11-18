@@ -38,6 +38,7 @@ from perturbation_ui.backend.experiment.state import ExperimentState
 from perturbation_ui.backend.library.models import LibraryLoadResult, LibraryMetadata
 
 if TYPE_CHECKING:
+    from perturbation_ui.backend.generator.signals import SyncMsSpec
     import numpy as np
     from perturbation_ui.backend.generator.draft import DraftLibrary
     from perturbation_ui.backend.schedule import ExperimentSchedule
@@ -46,6 +47,14 @@ if TYPE_CHECKING:
 @runtime_checkable
 class BackendInterface(Protocol):
     """Contract for anything that can supply live experiment/hardware state."""
+
+    def get_synchronization(self) -> SyncMsSpec | None:
+        """Return optional synchronization settings, separate from the library."""
+        ...
+
+    def set_synchronization(self, spec: SyncMsSpec | None) -> None:
+        """Set synchronization while unlocked; validate trial timing at ARM."""
+        ...
 
     def get_hardware_state(self) -> str:
         """Return the current hardware connection/state as display text."""
@@ -93,6 +102,10 @@ class BackendInterface(Protocol):
 
     def arm_trial(self, schedule: "ExperimentSchedule", trial_index: int | None = None) -> ArmResult:
         """Compile the schedule and arm one trial; refusals change no state."""
+        ...
+
+    def arm_schedule(self, schedule: "ExperimentSchedule") -> ArmResult:
+        """Compile all trials, count down three seconds, then run the full schedule."""
         ...
 
     def advance(self) -> None:

@@ -61,6 +61,7 @@ class RunProgress:
     samples_played: int
     sample_count: int
     library_reset_notice: bool
+    startup_remaining_s: float = 0.0
 
 
 def compute_run_controls(

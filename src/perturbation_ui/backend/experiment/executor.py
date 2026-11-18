@@ -41,15 +41,17 @@ class ScheduleExecutor:
         self._armed_at: float | None = None
         self._started_at: float | None = None
         self._deadline = 0.0
+        self._startup_deadline = 0.0
         self._step_ends: tuple[int, ...] = ()
         self._variables: tuple[str, ...] = ()
 
-    def arm(self, plan: TrialPlan) -> None:
+    def arm(self, plan: TrialPlan, *, startup_delay_s: float = 0.0) -> None:
         now = self._clock()
         self._plan = plan
         self._armed_at = now
         self._started_at = None
-        self._deadline = now + plan.rest_s
+        self._startup_deadline = now + startup_delay_s
+        self._deadline = self._startup_deadline + plan.rest_s
         self._step_ends = tuple(step.end for step in plan.steps)
         self._variables = tuple(plan.samples)
 
@@ -87,7 +89,12 @@ class ScheduleExecutor:
     def rest_remaining_s(self) -> float | None:
         if self._plan is None or self._started_at is not None:
             return None
-        return max(0.0, self._deadline - self._clock())
+        return min(self._plan.rest_s, max(0.0, self._deadline - self._clock()))
+
+    def startup_remaining_s(self) -> float:
+        if self._plan is None or self._started_at is not None:
+            return 0.0
+        return max(0.0, self._startup_deadline - self._clock())
 
     def samples_played(self) -> int:
         plan = self._plan
@@ -133,3 +140,13 @@ class ScheduleExecutor:
         self._deadline = 0.0
         self._step_ends = ()
         return played
+
+    def synchronization_output(self) -> float:
+        """Separate mock sync channel, zero during countdown/rest or after stop."""
+        plan = self._plan
+        if plan is None or self._started_at is None or plan.synchronization is None:
+            return 0.0
+        index = self.samples_played()
+        if index >= plan.sample_count:
+            return 0.0
+        return float(plan.synchronization[index])

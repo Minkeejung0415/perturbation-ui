@@ -187,7 +187,7 @@ def test_reset_kept_does_not_reset(qtbot, stub_backend, monkeypatch):
 def test_ready_copy_already_run(qtbot, stub_backend):
     strip = _stub_strip(qtbot, stub_backend, S.READY, records=(_record(1),), trials=1)
     assert _w(strip, QLabel, "runStatusDetail").text() == (
-        "Trial 1 has already run. Arming it records a new attempt."
+        "Arm All Trials runs the full schedule again and records new attempts."
     )
 
 
@@ -208,9 +208,12 @@ def mock_strip(qtbot, fake_clock, sample_library_zip, schedule_factory):
 
 def _complete_trial_one(strip, clock):
     _w(strip, QPushButton, "runArmButton").click()
+    clock.advance(3.0)
     strip.backend_.advance()
-    clock.advance(1.0)
-    strip.backend_.advance()
+    for _ in range(2):
+        strip.backend_.advance()
+        clock.advance(1.0)
+        strip.backend_.advance()
     assert strip.backend_.get_experiment_state() is S.COMPLETE
     strip.refresh()
 
@@ -219,7 +222,7 @@ def test_reset_confirmed(qtbot, mock_strip, fake_clock, monkeypatch):
     strip = mock_strip
     _complete_trial_one(strip, fake_clock)
     picker = _w(strip, QComboBox, "runTrialPicker")
-    assert picker.currentText() == "Trial 2 · not run"
+    assert picker.currentText() == "Trial 2 · complete"
     calls = []
     monkeypatch.setattr(
         schedule_run_strip, "confirm_reset_session", lambda *a: calls.append(a[1:]) or True
@@ -229,7 +232,7 @@ def test_reset_confirmed(qtbot, mock_strip, fake_clock, monkeypatch):
 
     _reset(strip).click()
 
-    assert calls == [(1, 1)]
+    assert calls == [(2, 2)]
     assert strip.backend_.get_session_records() == ()
     assert strip.backend_.get_experiment_state() is S.READY
     assert picker.currentIndex() == 0
@@ -247,7 +250,7 @@ def test_reset_returns_manual_choice_to_trial_one(qtbot, mock_strip, fake_clock,
     monkeypatch.setattr(schedule_run_strip, "confirm_reset_session", lambda *a: True)
     _reset(strip).click()
     assert picker.currentIndex() == 0
-    assert _w(strip, QPushButton, "runArmButton").text() == "Arm Trial 1"
+    assert _w(strip, QPushButton, "runArmButton").text() == "Arm All Trials"
 
 
 def test_reset_kept_with_mock_backend(qtbot, mock_strip, fake_clock, monkeypatch):

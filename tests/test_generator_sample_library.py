@@ -59,7 +59,7 @@ def _sample_zip(tmp_path):
     return path
 
 
-def test_five_types_save_load_and_downstream_choices(qtbot, monkeypatch, tmp_path):
+def test_four_perturbation_types_save_load_and_downstream_choices(qtbot, monkeypatch, tmp_path):
     window, tab, setup = _window(qtbot)
     duration = _child(tab, QLineEdit, "durationEdit")
     duration.setText("10.0")
@@ -70,7 +70,6 @@ def test_five_types_save_load_and_downstream_choices(qtbot, monkeypatch, tmp_pat
     _generate(tab, "square", frequency=1, duty=25, amplitude=2, offset=0.5)
     _add(tab, "angle", "deg")
     _generate(tab, "mvs", frequencies="0.5, 1.0, 2.0", amplitude=3, seed=4, candidates=20)
-    _generate(tab, "syncms", sync_dur=2, amplitude=1, seed=9)
     draft = tab.draft
     path = tmp_path / "five_types.zip"
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(path), ""))
@@ -82,10 +81,10 @@ def test_five_types_save_load_and_downstream_choices(qtbot, monkeypatch, tmp_pat
         for profile in variable.profiles:
             assert np.array_equal(profile.values, loaded.waveforms[(variable.name, profile.letter)])
     with zipfile.ZipFile(path) as archive:
-        assert len(parse_sidecar(archive.read("generator.yaml"))) == 5
+        assert len(parse_sidecar(archive.read("generator.yaml"))) == 4
     perturbations = window.findChild(PerturbationsTab)
     assert [perturbations.row("force_x").combo.itemData(i) for i in range(4)] == [None, "A", "B", "C"]
-    assert [perturbations.row("angle").combo.itemData(i) for i in range(3)] == [None, "A", "B"]
+    assert [perturbations.row("angle").combo.itemData(i) for i in range(2)] == [None, "A"]
     schedule = window.findChild(ScheduleTab)
     assert schedule.table_model.metadata is not None
     _child(schedule, QPushButton, "addTrialButton").click()

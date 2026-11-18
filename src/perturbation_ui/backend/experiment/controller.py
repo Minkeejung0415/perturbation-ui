@@ -1,20 +1,11 @@
-"""Experiment controller: the one owner of state, executor and session.
+"""Qt-free experiment manager with precompiled schedule-wide execution.
 
-Implements the tracer workflow (D-01, D-02, D-03, D-07..D-11, D-16, D-17, D-20,
-D-21, D-24): a library gates IDLE/READY; every arm compiles the whole schedule
-before any transition and refuses without side effects otherwise; the armed
-trial counts down its rest, starts by itself and completes with one TrialRecord.
-The controller is the only caller of ``ExperimentStateMachine.transition`` and
-offers no start or force API. Listeners are notified only after state is
-committed. Qt-free; the clock is injected.
-
-Safe stopping (D-05, D-12..D-15, D-18, D-20, D-22): Disarm returns an armed
-trial to READY without a record; ABORT ends the armed or running trial at once;
-a fault, an executor exception or a plan/library mismatch at start ends it in
-ERROR. Every stop zeroes the output before anything is recorded or committed.
-ABORTED and ERROR latch until Acknowledge; Reset Session clears the records
-from READY or COMPLETE only. Every intent refuses illegal source states by
-returning False with no change.
+The UI confirms intent and calls arm_schedule. All buffers are prepared before
+ARMED, then a three-second countdown and the first trial rest precede RUNNING.
+Later trials run automatically, keeping RUNNING and edit locks during rests.
+Every completed trial has its own record. Abort/error stop the entire sequence;
+disarm cancels the initial countdown. arm_trial remains a lower-level
+single-trial intent for adapters and focused tests.
 """
 
 from __future__ import annotations
@@ -22,7 +13,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping
 
-from perturbation_ui.backend.compiler import compile_schedule
+from perturbation_ui.backend.compiler import CompileResult, ExecutionPlan, TrialPlan, compile_schedule
 from perturbation_ui.backend.experiment.dto import (
     ARM_REFUSED_ALL_COMPLETE,
     ARM_REFUSED_BAD_INDEX,
@@ -68,10 +59,12 @@ class ExperimentController:
     """Library gate, compile-at-arm, rest countdown, auto start and completion."""
 
     def __init__(
-        self, clock: Clock, get_library: Callable[[], LoadedLibrary | None]
+        self, clock: Clock, get_library: Callable[[], LoadedLibrary | None],
+        prepare_plan: Callable[[ExecutionPlan], CompileResult] | None = None,
     ) -> None:
         self._clock = clock
         self._get_library = get_library
+        self._prepare_plan = prepare_plan
         self._machine = ExperimentStateMachine()
         self._executor = ScheduleExecutor(clock)
         self._session = Session()
@@ -81,6 +74,7 @@ class ExperimentController:
         self._armed_metadata: LibraryMetadata | None = None
         self._armed_library: LoadedLibrary | None = None
         self._library_reset_notice = False
+        self._remaining_trials: tuple[TrialPlan, ...] = ()
 
     @property
     def state(self) -> ExperimentState:
@@ -141,6 +135,14 @@ class ExperimentController:
     def arm_trial(
         self, schedule: ExperimentSchedule, trial_index: int | None = None
     ) -> ArmResult:
+        """Legacy single-trial intent; the researcher UI uses arm_schedule."""
+        return self._arm(schedule, trial_index, all_trials=False)
+
+    def arm_schedule(self, schedule: ExperimentSchedule) -> ArmResult:
+        """Prepare all trials, then run in order after one three-second countdown."""
+        return self._arm(schedule, 1, all_trials=True)
+
+    def _arm(self, schedule: ExperimentSchedule, trial_index: int | None, *, all_trials: bool) -> ArmResult:
         state = self.state
         if state not in _ARMABLE_STATES:
             return ArmResult(False, (), ARM_REFUSED_STATE)
@@ -161,6 +163,8 @@ class ExperimentController:
         ):
             return ArmResult(False, (), ARM_REFUSED_BAD_INDEX)
         result = compile_schedule(schedule, library)
+        if result.ok and result.plan is not None and self._prepare_plan is not None:
+            result = self._prepare_plan(result.plan)
         if not result.ok or result.plan is None:
             return ArmResult(False, result.issues, None)
         plan = result.plan
@@ -168,7 +172,8 @@ class ExperimentController:
             self._machine.transition(_S.READY)
         self._machine.transition(_S.ARMED)
         # Armed after compiling, so a slow compile never eats rest time.
-        self._executor.arm(plan.trials[trial_index - 1])
+        self._executor.arm(plan.trials[trial_index - 1], startup_delay_s=3.0 if all_trials else 0.0)
+        self._remaining_trials = plan.trials[1:] if all_trials else ()
         self._armed_trial = trial_index
         self._trial_count = count
         self._armed_metadata = plan.metadata
@@ -198,11 +203,22 @@ class ExperimentController:
             if self._get_library() is not self._armed_library:
                 self._enter_error(LIBRARY_MISMATCH_REASON, started=False)
                 return
-            self._machine.transition(_S.RUNNING)
+            if self.state is _S.ARMED:
+                self._machine.transition(_S.RUNNING)
             self._notify()
         elif event is TickEvent.COMPLETED:
+            remaining = self._remaining_trials
+            library = self._armed_library
             self._stop_and_record(Outcome.COMPLETE)
-            self._machine.transition(_S.COMPLETE)
+            if remaining:
+                # Stay RUNNING across inter-trial rest: edits remain locked and
+                # ABORT remains available. All buffers were prepared at ARM.
+                self._remaining_trials = remaining[1:]
+                self._executor.arm(remaining[0])
+                self._armed_trial = remaining[0].index
+                self._armed_library = library
+            else:
+                self._machine.transition(_S.COMPLETE)
             self._notify()
 
     def disarm(self) -> bool:
@@ -298,6 +314,7 @@ class ExperimentController:
     def _clear_armed(self) -> None:
         self._armed_trial = None
         self._armed_library = None
+        self._remaining_trials = ()
 
     def get_run_progress(self) -> RunProgress:
         state = self.state
@@ -317,6 +334,7 @@ class ExperimentController:
                 samples_played=executor.samples_played(),
                 sample_count=plan.sample_count,
                 library_reset_notice=self._library_reset_notice,
+                startup_remaining_s=executor.startup_remaining_s(),
             )
         return RunProgress(
             state=state,
@@ -342,6 +360,9 @@ class ExperimentController:
 
     def commanded_output(self) -> Mapping[str, float]:
         return self._executor.commanded_output()
+
+    def synchronization_output(self) -> float:
+        return self._executor.synchronization_output()
 
     def _notify(self) -> None:
         for callback in list(self._listeners):

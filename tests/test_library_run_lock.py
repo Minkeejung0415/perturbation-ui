@@ -152,13 +152,16 @@ def _arm(window):
 
 
 def _run(window):
+    window.backend._clock.advance(3.0)
     window.run_controller.tick()
     assert _state(window) is ExperimentState.RUNNING
 
 
 def _complete(window, fake_clock):
-    fake_clock.advance(2.0)
-    window.run_controller.tick()
+    for _ in range(2):
+        window.run_controller.tick()
+        fake_clock.advance(2.0)
+        window.run_controller.tick()
     assert _state(window) is ExperimentState.COMPLETE
 
 
@@ -176,7 +179,7 @@ def _to_running(window, sample_library_zip):
 def _to_complete(window, sample_library_zip, fake_clock):
     _to_running(window, sample_library_zip)
     _complete(window, fake_clock)
-    assert len(window.backend.get_session_records()) == 1
+    assert len(window.backend.get_session_records()) == 2
 
 
 def _enablement(widget, names) -> dict[str, bool]:
@@ -376,7 +379,7 @@ def test_generator_delete_last_variable_resets_session(window, sample_library_zi
         assert calls.clear == 0
         assert _state(window) is ExperimentState.COMPLETE
         records = window.backend.get_session_records()
-        assert len(records) == 1 and str(records[0].outcome) == "COMPLETE"
+        assert len(records) == 2 and str(records[0].outcome) == "COMPLETE"
 
     delete.click()
     assert not generator.draft.variables
@@ -390,7 +393,7 @@ def test_draft_publish_while_complete_keeps_complete_in_window(window, sample_li
     generator = window._generator_tab
     _to_complete(window, sample_library_zip, fake_clock)
     heading = _child(window._schedule_tab.run_strip, QLabel, "runStatusHeading")
-    assert heading.text() == "Trial 1 complete"
+    assert heading.text() == "All trials complete"
     records = window.backend.get_session_records()
     calls = LibraryCalls(window.backend, monkeypatch)
 
@@ -402,7 +405,7 @@ def test_draft_publish_while_complete_keeps_complete_in_window(window, sample_li
     assert len(generator.draft.variables[0].profiles) == profiles_before + 1
     assert calls.set_working == 1 and calls.clear == 0
     assert _state(window) is ExperimentState.COMPLETE
-    assert heading.text() == "Trial 1 complete"
+    assert heading.text() == "All trials complete"
     assert window.backend.get_session_records() == records
 
 

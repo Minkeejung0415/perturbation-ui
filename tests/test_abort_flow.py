@@ -117,7 +117,7 @@ def _arm(window):
 def _run_to_nonzero_sample(window, fake_clock):
     """Arm, start, then stop at the first sample where force_x is non-zero."""
     _arm(window)
-    _step(window, fake_clock, REST_S)
+    _step(window, fake_clock, 3.0 + REST_S)
     assert window.backend.get_experiment_state() is S.RUNNING
     wave = np.asarray(window.backend.get_waveform(VARIABLE, PROFILE))
     index = int(np.flatnonzero(wave)[0])
@@ -205,7 +205,7 @@ def test_abort_while_armed(qtbot, window, fake_clock):
 def test_error_via_dev_hook(qtbot, window, fake_clock):
     backend = window.backend
     _arm(window)
-    _step(window, fake_clock, REST_S)
+    _step(window, fake_clock, 3.0 + REST_S)
     assert backend.get_experiment_state() is S.RUNNING
     assert backend.inject_fault("simulated fault")
     _step(window, fake_clock, 0.1)
@@ -228,7 +228,7 @@ def test_error_via_dev_hook(qtbot, window, fake_clock):
 def test_abort_after_end_without_tick(qtbot, window, fake_clock):
     backend = window.backend
     _arm(window)
-    _step(window, fake_clock, REST_S)
+    _step(window, fake_clock, 3.0 + REST_S)
     assert backend.get_experiment_state() is S.RUNNING
     fake_clock.advance(60.0)
 
@@ -243,10 +243,12 @@ def test_abort_after_end_without_tick(qtbot, window, fake_clock):
 
 def test_library_change_after_complete_shows_notice(qtbot, window, fake_clock, sample_library_zip):
     _arm(window)
+    _step(window, fake_clock, 3.0 + REST_S)
+    _step(window, fake_clock, 60.0)
     _step(window, fake_clock, REST_S)
     _step(window, fake_clock, 60.0)
     assert window.backend.get_experiment_state() is S.COMPLETE
-    assert _text(_strip(window), "runSessionText") == "Completed 1 of 2 trials · 1 attempt"
+    assert _text(_strip(window), "runSessionText") == "Completed 2 of 2 trials · 2 attempts"
 
     window._setup_tab.load_path(str(sample_library_zip))
 

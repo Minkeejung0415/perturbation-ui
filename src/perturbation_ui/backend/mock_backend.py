@@ -13,8 +13,12 @@ RUNNING is simulated from an injected clock, with no hardware involved.
 from __future__ import annotations
 
 import time
+import math
+from dataclasses import replace
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
+from perturbation_ui.backend.generator.signals import SyncMsSpec, resolve_seed
+from perturbation_ui.backend.synchronization import prepare_synchronization
 
 from perturbation_ui.backend.experiment.controller import (
     ExperimentController,
@@ -49,7 +53,34 @@ class MockBackend:
         """
         self._library: LoadedLibrary | None = None
         self._clock: Clock = clock if clock is not None else time.monotonic
-        self._controller = ExperimentController(self._clock, lambda: self._library)
+        self._synchronization: SyncMsSpec | None = None
+        self._controller = ExperimentController(
+            self._clock, lambda: self._library,
+            lambda plan: prepare_synchronization(plan, self._synchronization),
+        )
+
+    def get_synchronization(self) -> SyncMsSpec | None:
+        return self._synchronization
+
+    def set_synchronization(self, spec: SyncMsSpec | None) -> None:
+        self._assert_library_change_allowed()
+        if spec is not None:
+            if not isinstance(spec, SyncMsSpec):
+                raise ValueError("Synchronization requires SyncMs settings")
+            # Trial duration/rate are validated for every prepared trial at ARM.
+            if (isinstance(spec.sync_duration_s, bool) or not math.isfinite(spec.sync_duration_s)
+                    or spec.sync_duration_s <= 0 or isinstance(spec.amplitude, bool)
+                    or not math.isfinite(spec.amplitude) or spec.amplitude <= 0
+                    or spec.amplitude_mode not in ("peak", "rms")
+                    or (spec.seed is not None and (isinstance(spec.seed, bool)
+                        or not isinstance(spec.seed, int) or spec.seed < 0))):
+                raise ValueError("SyncMs requires positive finite pulse/amplitude, peak or rms mode, and a nonnegative integer seed")
+            spec = replace(spec, seed=resolve_seed(spec.seed))
+        self._synchronization = spec
+
+    def synchronization_output(self) -> float:
+        """Mock-only test hook; never routed to perturbation commands."""
+        return self._controller.synchronization_output()
 
     def get_hardware_state(self) -> str:
         return "N/A (mock)"
@@ -111,6 +142,9 @@ class MockBackend:
 
     def arm_trial(self, schedule: ExperimentSchedule, trial_index: int | None = None) -> ArmResult:
         return self._controller.arm_trial(schedule, trial_index)
+
+    def arm_schedule(self, schedule: ExperimentSchedule) -> ArmResult:
+        return self._controller.arm_schedule(schedule)
 
     def advance(self) -> None:
         self._controller.advance()

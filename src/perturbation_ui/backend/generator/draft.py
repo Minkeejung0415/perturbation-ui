@@ -135,6 +135,28 @@ def delete_variable(draft: DraftLibrary, name: str) -> DraftLibrary:
     return replace(draft, variables=tuple(v for v in draft.variables if v.name != name))
 
 
+def update_variable(
+    draft: DraftLibrary, name: str, unit: str,
+    min_value: float | None, max_value: float | None,
+) -> DraftLibrary:
+    """Update metadata atomically, checking every existing profile against limits."""
+    from perturbation_ui.backend.generator.validation import validate_new_variable, check_limits
+
+    var = draft.variable(name)
+    _, issues = validate_new_variable(
+        name, unit, "" if min_value is None else str(min_value),
+        "" if max_value is None else str(max_value), (),
+    )
+    if issues:
+        raise ValueError("; ".join(i.format_line() for i in issues))
+    for profile in var.profiles:
+        issues.extend(check_limits(f"{name} / profile {profile.letter}", profile.values,
+                                   unit, min_value, max_value))
+    if issues:
+        raise ValueError("; ".join(i.format_line() for i in issues))
+    return _with_variable(draft, replace(var, unit=unit, min_value=min_value, max_value=max_value))
+
+
 def next_free_letter(letters: Iterable[str]) -> str | None:
     used = set(letters)
     for letter in PROFILE_LETTERS:
@@ -165,6 +187,8 @@ def add_profile(
     description: str,
     provenance: Mapping[str, object] | None = None,
 ) -> tuple[DraftLibrary, str]:
+    if provenance is not None and provenance.get("type") == "syncms":
+        raise ValueError("SyncMs is synchronization only; configure it in Synchronization")
     var = draft.variable(variable_name)
     problem = profile_capacity_problem(var)
     if problem is not None:
@@ -192,7 +216,13 @@ def delete_profile(draft: DraftLibrary, variable_name: str, letter: str) -> Draf
 def save_problems(draft: DraftLibrary) -> list[str]:
     if not draft.variables:
         return ["Library: add at least one variable"]
-    return [f"{v.name}: generate at least one profile" for v in draft.variables if not v.profiles]
+    return [f"{v.name}: generate at least one profile" for v in draft.variables if not v.profiles] + synchronization_profile_problems(draft)
+
+
+def synchronization_profile_problems(draft: DraftLibrary) -> list[str]:
+    return [f"{v.name} / {p.letter}: SyncMs is synchronization only; use the Synchronization tab"
+            for v in draft.variables for p in v.profiles
+            if p.provenance is not None and p.provenance.get("type") == "syncms"]
 
 
 def to_variable_info(variable: DraftVariable, sample_count: int) -> VariableInfo:

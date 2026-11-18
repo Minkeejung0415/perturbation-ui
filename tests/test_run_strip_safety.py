@@ -274,7 +274,7 @@ def _arm(strip):
 
 
 def _run_to(strip, clock, seconds):
-    clock.advance(1.0)
+    clock.advance(4.0)
     strip.backend_.advance()
     assert strip.backend_.get_experiment_state() is S.RUNNING
     clock.advance(seconds)
