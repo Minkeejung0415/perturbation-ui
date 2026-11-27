@@ -301,6 +301,30 @@ Plans:
 - Full Safety tab: live hardware/controller/limits, watchdog, live abort state (SAFE-01..03)
 - Full Results tab: trial browsing, export (RES-01, RES-02)
 
+### Phase 6: RISER Gazebo backend - run full experiment through the UI
+
+**Goal:** A researcher runs a complete balance experiment from the UI against the RISER ROS 2 / Gazebo simulation (riser-control-main, used unmodified), with the UI running inside WSL Ubuntu 24.04. The UI drives the lab sequence end to end — launch, homing, tare, participant spawn, force-plate weighing, pendulum configuration and switch-on, AP torque perturbation, rosbag recording and abort — through an rclpy adapter behind the existing abstract backend interface.
+**Requirements**: TBD (to be derived in /gsd-discuss-phase 6)
+**Depends on:** Phase 5, quick task 261127-f3r (Parameters tab / ros__parameters YAML)
+**Plans:** 0 plans
+
+**Constraints:**
+- riser-control-main is read-only; only capabilities it already exposes are used.
+- Only one perturbation channel exists: AP ankle torque (`ankle_wrench` multisine + one CSV → `inverted_pendulum` backboard). One library variable maps to it; others are preview-only and flagged.
+- Controller parameters change only while the controller is inactive (deactivate → set/reconfigure → activate), i.e. between trials.
+- Gazebo / mock only — the EtherCAT hardware backend is unimplemented.
+
+**Success Criteria** (draft):
+1. From the UI, the researcher can launch RISER (`control.launch.py backend:=gazebo calibrate:=true human:=true controllers_file:=<Parameters YAML>`), see homing complete, and tare the empty platform without using a terminal.
+2. The UI spawns a participant SDF it generates from the Fixed subject parameters (visual only; links `body`/`feet`, joint `ankle`), weighs the subject via `/ankle_wrench/measure_mass`, shows `subject_mass_kg`, and captures the standing tare.
+3. The UI configures `inverted_pendulum` from the Parameters YAML (mass editable, 0 = measured) and switches calibration → pendulum in one strict switch.
+4. The selected AP-torque perturbation is exported as a valid CSV (absolute path, N·m, zero endpoints, period from the library), `ankle_wrench` is reconfigured, and `play_perturbation` / `set_multisine` are triggered at trial start; invalid exports are shown in the error panel, never repaired.
+5. RECORD runs `ros2 bag record` on the experiment topics into a user-chosen folder; ABORT stops the perturbation and resets the RISER controllers to stock defaults (mass 0, perturbation peak 0, robot holds home), keeping the saved Parameters YAML.
+6. The UI still never depends on ROS directly: everything goes through BackendInterface, with the mock backend still working, and adapter logic tested with pytest (ROS calls behind fakes).
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 6 to break down)
+
 ---
 *Roadmap created: 2026-09-24*
 *Last updated: 2026-10-05 after inserting Phase 3.2 (Signal Generator)*

@@ -1,19 +1,17 @@
 ---
-gsd_state_version: "1.0"
+gsd_state_version: 1.0
 milestone: v1.0
-current_phase: 05
-status: milestone_complete
-stopped_at: Milestone complete (Phase 05 was final phase)
-last_updated: "2026-10-14T17:38:04.907Z"
+milestone_name: milestone
+status: completed
+stopped_at: Completed 05-08-PLAN.md (human check approved)
+last_updated: "2026-11-27T19:24:37.493Z"
 last_activity: 2026-10-13
-state_head: 27217c6be3b735d6e71a64bda08f707aa118914a
 progress:
-  total_phases: 7
+  total_phases: 8
   completed_phases: 6
   total_plans: 53
   completed_plans: 52
-  percent: 86
-milestone_name: milestone
+  percent: 75
 ---
 
 # Project State
@@ -30,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-24)
 Phase: 05
 Plan: Not started
 Status: Milestone complete
-Last activity: 2026-10-13
+Last activity: 2026-11-27 - Completed quick task 261127-f3r (Parameters tab); added Phase 6 (RISER Gazebo backend)
 
 ## Roadmap Status
 
@@ -122,6 +120,7 @@ MVS preset follow-up (2026-10-14): added explicit linear/log frequency-list help
 | --- | ------------- | ------ | -------- | -------- | ----------- |
 | 1 | schedule-reset-on-library-change · Reset schedule on library change; issue panel scrolls with trials | 2026-10-13 | — | — | — |
 | 2 | schedule-page-scroll · Run strip, toolbar and notes scroll with the trials; strip moves to the empty page without a library | 2026-10-13 | — | — | — |
+| 261127-f3r | Parameters tab (first tab): Fixed/Before lock levels, ros__parameters YAML persisted by backend, staged Update + unapplied warning, error panel, custom params | 2026-11-27 | e1c72f8 | Verified (targeted 144 passed; full suite 2 pre-existing failures) — mock_backend.py edits left uncommitted with user's WIP | [261127-f3r-add-parameters-tab-with-staged-update-an](./quick/261127-f3r-add-parameters-tab-with-staged-update-an/) |
 
 ## Session
 
@@ -145,3 +144,4 @@ MVS preset follow-up (2026-10-14): added explicit linear/log frequency-list help
 - Phase 4 edited: re-scoped around the Experiment Schedule (goal, requirements, success criteria)
 - Phase 5 edited: re-scoped around the Experiment Schedule (goal, requirements, success criteria)
 - Phase 3.2 inserted after Phase 3: Signal Generator: generate Sine/SVS/MVS/Square waveforms in-app and add them to the schedule for quick tests without authoring a CSV library
+- Phase 6 added: RISER Gazebo backend: run full experiment through the UI against unmodified riser-control-main in WSL
