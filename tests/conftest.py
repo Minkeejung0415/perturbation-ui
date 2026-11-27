@@ -274,6 +274,10 @@ class StubBackend:
 @pytest.fixture(autouse=True)
 def _isolated_parameters_file(monkeypatch, tmp_path):
     """No test may read or write the real per-user parameters file."""
+    monkeypatch.setattr(
+        "perturbation_ui.backend.parameters.SCHEMA_PATH",
+        Path(__file__).parent / "fixtures" / "parameter_schema_full.yaml",
+    )
     monkeypatch.setenv("EXPMASTER_PARAMETERS_PATH", str(tmp_path / "parameters.yaml"))
 
 

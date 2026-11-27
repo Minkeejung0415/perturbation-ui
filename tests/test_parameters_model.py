@@ -291,3 +291,23 @@ def test_in_memory_store_updates_without_files():
 def test_default_path_env_override(monkeypatch, tmp_path):
     monkeypatch.setenv(P.ENV_VAR, str(tmp_path / "x.yaml"))
     assert P.default_parameters_path() == tmp_path / "x.yaml"
+
+
+def test_pendulum_mass_defaults_to_measured() -> None:
+    """Mass comes from the force plates: 0 tells inverted_pendulum to use subject_mass_kg."""
+    mass = {d.key: d for d in load_schema()}["inverted_pendulum.mass"]
+    assert mass.default == 0.0
+    assert mass.value == 0.0
+    assert mass.minimum == 0.0
+
+
+def test_bundled_schema_only_enables_riser_supported_parameters(monkeypatch) -> None:
+    """For testing convenience the shipped schema enables only what RISER consumes;
+    unsupported LabVIEW entries stay in the file as comments for later use."""
+    bundled = Path(P.__file__).with_name("parameter_schema.yaml")
+    monkeypatch.setattr(P, "SCHEMA_PATH", bundled)
+    defs = load_schema()
+    assert defs and all(d.supported and d.ros_node for d in defs)
+    text = bundled.read_text(encoding="utf-8")
+    for key in ("leg_length", "arm_length_m", "delay_ap", "ap_upper_limit", "footplate_scaling"):
+        assert f"# - {{key: {key}," in text

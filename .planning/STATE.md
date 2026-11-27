@@ -121,6 +121,7 @@ MVS preset follow-up (2026-10-14): added explicit linear/log frequency-list help
 | 1 | schedule-reset-on-library-change · Reset schedule on library change; issue panel scrolls with trials | 2026-10-13 | — | — | — |
 | 2 | schedule-page-scroll · Run strip, toolbar and notes scroll with the trials; strip moves to the empty page without a library | 2026-10-13 | — | — | — |
 | 261127-f3r | Parameters tab (first tab): Fixed/Before lock levels, ros__parameters YAML persisted by backend, staged Update + unapplied warning, error panel, custom params | 2026-11-27 | e1c72f8 | Verified (targeted 144 passed; full suite 2 pre-existing failures) — mock_backend.py edits left uncommitted with user's WIP | [261127-f3r-add-parameters-tab-with-staged-update-an](./quick/261127-f3r-add-parameters-tab-with-staged-update-an/) |
+| 261127-g1j | Pendulum mass default 0 (use measured); Parameters schema trimmed to RISER-supported entries (others commented out, kept) | 2026-11-27 | (this commit) | Verified (162 focused passed; full suite 2 pre-existing failures) | [261127-g1j-default-inverted-pendulum-mass-to-0-use-](./quick/261127-g1j-default-inverted-pendulum-mass-to-0-use-/) |
 
 ## Session
 

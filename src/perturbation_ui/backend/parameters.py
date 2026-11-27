@@ -282,8 +282,12 @@ def _validate_entry(
     )
 
 
+# Bundled schema location; tests point this at a fuller fixture schema.
+SCHEMA_PATH = Path(__file__).with_name("parameter_schema.yaml")
+
+
 def load_schema() -> tuple[ParameterDef, ...]:
-    path = Path(__file__).with_name("parameter_schema.yaml")
+    path = SCHEMA_PATH
     issues: list[ParameterIssue] = []
     defs: list[ParameterDef] = []
     try:
