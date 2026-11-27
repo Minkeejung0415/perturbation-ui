@@ -32,3 +32,7 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 qt_api = "pyside6"
 addopts = "-q"
+markers = [
+    "ros: needs a sourced ROS 2 Jazzy environment (skipped otherwise)",
+    "gazebo: manual WSL + Gazebo integration run",
+]

@@ -1,0 +1,105 @@
+controller_manager:
+  ros__parameters:
+    update_rate: 1000
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    riser_actuator_position_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+    riser_actuator_velocity_controller:
+      type: forward_command_controller/ForwardCommandController
+    riser_position_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+    riser_velocity_controller:
+      type: forward_command_controller/ForwardCommandController
+    calibration_controller:
+      type: riser_calibration/CalibrationController
+    ankle_wrench:
+      type: riser_wrench_aggregation/WrenchAggregationController
+    inverted_pendulum:
+      type: riser_inverted_pendulum/InvertedPendulumController
+    ankle_wrench_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    ankle_wrench_plot_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+joint_state_broadcaster:
+  ros__parameters:
+    # Actuator GPIOs have no URDF joints but must remain in /joint_states.
+    use_urdf_to_filter: false
+
+riser_position_controller:
+  ros__parameters:
+    joints: [backboard_pitch, foot_plate_pitch, ml_angle]
+    command_interfaces: [position]
+    state_interfaces: [position, velocity]
+    allow_partial_joints_goal: false
+
+riser_velocity_controller:
+  ros__parameters:
+    joints: [backboard_pitch, foot_plate_pitch, ml_angle]
+    interface_name: velocity
+
+riser_actuator_position_controller:
+  ros__parameters:
+    joints: [top_actuator, torso_actuator, hip_actuator, bottom_actuator]
+    command_interfaces: [position]
+    state_interfaces: [position, velocity]
+    allow_partial_joints_goal: false
+
+riser_actuator_velocity_controller:
+  ros__parameters:
+    joints: [top_actuator, torso_actuator, hip_actuator, bottom_actuator]
+    interface_name: velocity
+
+calibration_controller:
+  ros__parameters:
+    # Fixed order: top, torso, hip, bottom. Bounds match model/kinematics.yaml.
+    lower_limits: [-0.335, -0.335, -0.335, -0.08]
+    upper_limits: [0.335, 0.335, 0.335, 0.24]
+    speeds: [0.45, 0.45, 0.45, 0.22]  # m/s position ramps
+
+ankle_wrench:
+  ros__parameters:
+    # Physical axes: X left, Y forward, Z down, attached to the foot platform.
+    # Origin: foot-platform pitch pivot (the approximate ankle midpoint).
+    # Pivot -> plate surface centres, metres, from the robot model.
+    ankle_to_left_plate_origin: [0.127, 0.1016, 0.08509]
+    ankle_to_right_plate_origin: [-0.127, 0.1016, 0.08509]
+    # Match sensor timestamps to the hardware read cycle, independent of /clock delivery.
+    read_time_interface: RiserSystem/read_time
+    custom_transformation: false
+    matrix_transformation: true
+    same_transformation: true
+    # Row-major operations on force AND torque, retaining the physical axes.
+    symmetric_wrench_transformation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    left_wrench_transformation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    right_wrench_transformation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    scaling: true
+    # Independent of same_transformation: false selects the per-plate gains.
+    same_scaling: true
+    ankle_wrench_gain: 1.0
+    left_wrench_gain: 1.0
+    right_wrench_gain: 1.0
+    perturbation:
+      multisine_peak_nm: 0.0
+      multisine_low_hz: 0.2
+      multisine_high_hz: 2.0
+      csv_path: ""
+      csv_sample_period_s: 0.001
+
+ankle_wrench_state_broadcaster:
+  ros__parameters:
+    joints: [ankle_wrench]
+    interfaces: [force.x, force.y, force.z, torque.x, torque.y, torque.z, sample_time, valid]
+    use_urdf_to_filter: false
+    use_local_topics: true
+
+ankle_wrench_plot_broadcaster:
+  ros__parameters:
+    update_rate: 25
+    joints: [ankle_wrench]
+    interfaces: [force.x, force.y, force.z, torque.x, torque.y, torque.z,
+                 torque.x_before_perturbation, subject_mass_kg, sample_time, valid]
+    frame_id: ankle_wrench
+    use_urdf_to_filter: false
+    use_local_topics: true

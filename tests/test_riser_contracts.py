@@ -76,3 +76,49 @@ def test_settings_defaults_and_environ() -> None:
     assert t.bag_topics == ("/clock", "/tf")
     with pytest.raises(ValueError):
         RiserSettings.from_environ({"EXPMASTER_RISER_BAG_TOPICS": "clock"})
+
+
+# --- fakes satisfy the contracts -------------------------------------------
+
+from pathlib import Path  # noqa: E402
+
+from fakes_riser import (  # noqa: E402
+    FakeProcessPort,
+    FakeRobotSession,
+    FakeRosPort,
+    FakeTrialDriver,
+)
+from perturbation_ui.backend.riser.ports import (  # noqa: E402
+    ProcessPort,
+    RosPort,
+    TrialDriver,
+)
+from perturbation_ui.backend.robot_session import RobotSession  # noqa: E402
+
+
+def test_fakes_satisfy_protocols() -> None:
+    assert isinstance(FakeRosPort(), RosPort)
+    assert isinstance(FakeProcessPort(), ProcessPort)
+    assert isinstance(FakeTrialDriver(), TrialDriver)
+    assert isinstance(FakeRobotSession(), RobotSession)
+
+
+def test_fake_ros_strict_switch() -> None:
+    ros = FakeRosPort(launched=True)
+    res = ros.switch_controllers([], ["inverted_pendulum"], 1.0)
+    assert not res.ok
+    ros.controllers["inverted_pendulum"] = "inactive"
+    assert not ros.switch_controllers([], ["inverted_pendulum"], 1.0).ok
+
+
+def test_fake_ros_refuses_params_on_active_node() -> None:
+    ros = FakeRosPort(launched=True)
+    res = ros.set_parameters("ankle_wrench", {"x": 1.0}, 1.0)
+    assert not res[0].ok
+
+
+def test_fixtures_present() -> None:
+    d = Path(__file__).parent / "fixtures" / "riser"
+    for name in ("controllers.yaml", "pendulum.yaml", "participant.sdf", "ap_perturbation_plot.xml"):
+        assert (d / name).is_file()
+    assert "controller_manager:" in (d / "controllers.yaml").read_text(encoding="utf-8")
