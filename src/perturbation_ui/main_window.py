@@ -19,6 +19,7 @@ from perturbation_ui.widgets.tabs.generator_tab import (
     GeneratorTab,
 )
 from perturbation_ui.widgets.tabs.live_monitor_tab import LiveMonitorTab
+from perturbation_ui.widgets.tabs.parameters_tab import DIRTY_TAB_LABEL, TAB_LABEL, ParametersTab
 from perturbation_ui.widgets.tabs.perturbations_tab import PerturbationsTab
 from perturbation_ui.widgets.tabs.results_tab import ResultsTab
 from perturbation_ui.widgets.tabs.safety_tab import SafetyTab
@@ -26,8 +27,10 @@ from perturbation_ui.widgets.tabs.synchronization_tab import SynchronizationTab
 from perturbation_ui.widgets.tabs.schedule_tab import ScheduleTab
 from perturbation_ui.widgets.tabs.setup_tab import STATUS_VALID, STATUS_NOT_LOADED, SetupTab
 
-# Module-level ordered tab registry. Setup is active by default (D-07).
+# Module-level ordered tab registry. Parameters is first and active by default
+# (quick task 261127-f3r placement decision; supersedes D-07 Setup-first).
 TAB_SPECS: list[tuple[type[QWidget], str]] = [
+    (ParametersTab, "Parameters"),
     (SetupTab, "Setup"),
     (GeneratorTab, "Generator"),
     (SynchronizationTab, "Synchronization"),
@@ -88,7 +91,13 @@ class MainWindow(QMainWindow):
         self.status_banner.refresh_from_backend()
         self._schedule_tab.refresh_run_state()
         state = self.backend.get_experiment_state()
-        self._live_monitor_tab.set_capture_allowed(str(getattr(state, "value", state)) not in ("ARMED", "RUNNING"))
+        state_text = str(getattr(state, "value", state))
+        self._live_monitor_tab.set_capture_allowed(state_text not in ("ARMED", "RUNNING"))
+        self._parameters_tab.on_run_state_changed(state_text)
+
+    def _on_parameters_dirty_changed(self, dirty: bool) -> None:
+        index = self.tabs.indexOf(self._parameters_tab)
+        self.tabs.setTabText(index, DIRTY_TAB_LABEL if dirty else TAB_LABEL)
 
     def _library_change_allowed(self) -> bool:
         return self.backend.get_run_controls().can_change_library
@@ -109,7 +118,7 @@ class MainWindow(QMainWindow):
         """
         built: dict[type[QWidget], QWidget] = {}
         for tab_class, label in TAB_SPECS:
-            if tab_class in (SetupTab, PerturbationsTab, ScheduleTab, SynchronizationTab):
+            if tab_class in (ParametersTab, SetupTab, PerturbationsTab, ScheduleTab, SynchronizationTab):
                 widget = tab_class(self.backend)
             else:
                 widget = tab_class()
@@ -117,6 +126,8 @@ class MainWindow(QMainWindow):
             self.tabs.addTab(widget, label)
         built[SetupTab].library_changed.connect(built[PerturbationsTab].on_library_changed)
         built[SetupTab].library_changed.connect(built[ScheduleTab].on_library_changed)
+        self._parameters_tab = built[ParametersTab]
+        self._parameters_tab.dirty_changed.connect(self._on_parameters_dirty_changed)
         self._setup_tab = built[SetupTab]
         self._generator_tab = built[GeneratorTab]
         self._synchronization_tab = built[SynchronizationTab]

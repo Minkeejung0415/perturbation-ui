@@ -14,6 +14,7 @@ from perturbation_ui.backend.mock_backend import MockBackend
 from perturbation_ui.main_window import MainWindow
 from perturbation_ui.widgets.tabs.generator_tab import GeneratorTab
 from perturbation_ui.widgets.tabs.live_monitor_tab import LiveMonitorTab
+from perturbation_ui.widgets.tabs.parameters_tab import ParametersTab
 from perturbation_ui.widgets.tabs.perturbations_tab import PerturbationsTab
 from perturbation_ui.widgets.tabs.results_tab import ResultsTab
 from perturbation_ui.widgets.tabs.safety_tab import SafetyTab
@@ -22,6 +23,7 @@ from perturbation_ui.widgets.tabs.setup_tab import SetupTab
 from perturbation_ui.widgets.tabs.synchronization_tab import SynchronizationTab
 
 EXPECTED_LABELS = [
+    "Parameters",
     "Setup",
     "Generator",
     "Synchronization",
@@ -32,6 +34,7 @@ EXPECTED_LABELS = [
     "Results",
 ]
 EXPECTED_CLASSES = [
+    ParametersTab,
     SetupTab,
     GeneratorTab,
     SynchronizationTab,
@@ -45,11 +48,11 @@ EXPECTED_CLASSES = [
 BANNED_SUBSTRINGS = ["phase", "v1", "v2", "milestone", "todo", "tbd"]
 
 
-def test_seven_tabs_present(qtbot):
+def test_nine_tabs_present(qtbot):
     window = MainWindow(MockBackend())
     qtbot.addWidget(window)
 
-    assert window.tabs.count() == 8
+    assert window.tabs.count() == 9
 
 
 def test_tab_labels_and_order(qtbot):
@@ -68,11 +71,12 @@ def test_tab_widget_classes(qtbot):
         assert isinstance(window.tabs.widget(i), expected_class)
 
 
-def test_setup_is_default_tab(qtbot):
+def test_parameters_is_default_tab(qtbot):
     window = MainWindow(MockBackend())
     qtbot.addWidget(window)
 
     assert window.tabs.currentIndex() == 0
+    assert isinstance(window.tabs.currentWidget(), ParametersTab)
 
 
 def test_every_tab_is_switchable(qtbot):
@@ -91,16 +95,17 @@ def test_every_tab_has_descriptive_placeholder(qtbot):
     window = MainWindow(MockBackend())
     qtbot.addWidget(window)
 
-    # Setup is the first interactive tab (Phase 2) and has no placeholder.
+    # Parameters and Setup are real interactive tabs and have no placeholder.
     assert window.tabs.widget(0).findChild(QLabel, "placeholderMessage") is None
-    # The Generator tab is real since Phase 3.2 and has no placeholder either.
     assert window.tabs.widget(1).findChild(QLabel, "placeholderMessage") is None
-    # The Perturbations tab is real since Phase 3 and has no placeholder either.
+    # The Generator tab is real since Phase 3.2 and has no placeholder either.
     assert window.tabs.widget(2).findChild(QLabel, "placeholderMessage") is None
-    # The Schedule tab is real since Phase 3.1 and has no placeholder either.
+    # The Perturbations tab is real since Phase 3 and has no placeholder either.
     assert window.tabs.widget(3).findChild(QLabel, "placeholderMessage") is None
+    # The Schedule tab is real since Phase 3.1 and has no placeholder either.
+    assert window.tabs.widget(4).findChild(QLabel, "placeholderMessage") is None
 
-    for i in range(6, window.tabs.count()):
+    for i in range(7, window.tabs.count()):
         expected_label = EXPECTED_LABELS[i]
         tab_widget = window.tabs.widget(i)
         label = tab_widget.findChild(QLabel, "placeholderMessage")
@@ -113,7 +118,7 @@ def test_placeholder_copy_has_no_roadmap_references(qtbot):
     window = MainWindow(MockBackend())
     qtbot.addWidget(window)
 
-    for i in range(6, window.tabs.count()):
+    for i in range(7, window.tabs.count()):
         tab_widget = window.tabs.widget(i)
         label = tab_widget.findChild(QLabel, "placeholderMessage")
         lowered = label.text().lower()
