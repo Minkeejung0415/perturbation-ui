@@ -50,6 +50,10 @@ def test_schema_loads_clean_and_has_builtins():
               "leg_length", "torque_addition", "ap_upper_limit"):
         assert k in keys
     assert not any(k in ("height", "mass", "sex", "is_male") for k in keys)
+    arm = next(d for d in defs if d.key == "arm_length_m")
+    assert (arm.category, arm.group, arm.unit, arm.supported, arm.read_only) == ("fixed", "Subject", "m", False, False)
+    assert arm.default == 0.75 and arm.minimum > 0
+    assert [d.key for d in defs if "mass" in d.key] == ["inverted_pendulum.mass"]
     assert all(d.category in P.CATEGORIES for d in defs)
     for d in defs:
         if d.supported:
