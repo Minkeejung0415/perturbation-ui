@@ -1,0 +1,49 @@
+# Bundled parameter schema: UI metadata, defaults and ROS mapping.
+# The researcher's VALUES live in a separate per-user ros__parameters file.
+# min/max are input-sanity ranges, NOT hardware safety limits (the controllers
+# keep their own limits). Categories: fixed | before (no "during").
+version: 1
+parameters:
+  # ---- Subject (RISER-mapped, inverted_pendulum) ----
+  - {key: inverted_pendulum.is_male, label: "Sex: male", unit: "", type: bool, default: true, category: fixed, group: Subject, supported: true, ros_node: inverted_pendulum, ros_param: is_male}
+  - {key: inverted_pendulum.height, label: Height, unit: m, type: number, default: 1.78, min: 0.5, max: 2.5, category: fixed, group: Subject, supported: true, ros_node: inverted_pendulum, ros_param: height, note: "pendulum.yaml default 1.7"}
+  - {key: inverted_pendulum.mass, label: Mass, unit: kg, type: number, default: 70.0, min: 0.0, max: 200.0, category: fixed, group: Subject, supported: true, ros_node: inverted_pendulum, ros_param: mass, note: "0 = use measured mass from ankle_wrench"}
+  # ---- Subject (LabVIEW extras) ----
+  - {key: g, label: Gravity g, unit: "m/s^2", type: number, default: 9.81, min: 9.0, max: 10.0, category: fixed, group: Subject}
+  - {key: ankle_width, label: Ankle width, unit: m, type: number, default: 0.2, min: 0.01, max: 3.0, category: fixed, group: Subject}
+  - {key: leg_length, label: Leg length, unit: m, type: number, default: 0.819, min: 0.01, max: 3.0, category: fixed, group: Subject}
+  - {key: trunk_length, label: Trunk length, unit: m, type: number, default: 0.525, min: 0.01, max: 3.0, category: fixed, group: Subject}
+  - {key: pelvis_length, label: Pelvis length, unit: m, type: number, default: 0.2, min: 0.01, max: 3.0, category: fixed, group: Subject}
+  - {key: ankle_height, label: Ankle height, unit: m, type: number, default: 0.085, min: 0.01, max: 3.0, category: fixed, group: Subject}
+  - {key: stance_width, label: Stance width, unit: m, type: number, default: 0.085, min: 0.01, max: 3.0, category: fixed, group: Subject}
+  - {key: torso_bracket_height, label: Torso bracket height, unit: m, type: number, default: 0.819, min: 0.01, max: 3.0, category: fixed, group: Subject}
+  - {key: torso_bracket_depth, label: Torso bracket depth, unit: m, type: number, default: 0.819, min: 0.01, max: 3.0, category: fixed, group: Subject}
+  - {key: pelvis_bracket_height, label: Pelvis bracket height, unit: m, type: number, default: 0.819, min: 0.01, max: 3.0, category: fixed, group: Subject}
+  - {key: pelvis_bracket_depth, label: Pelvis bracket depth, unit: m, type: number, default: 0.819, min: 0.01, max: 3.0, category: fixed, group: Subject}
+  # ---- Safety limits (read-only) ----
+  - {key: ap_upper_limit, label: AP upper limit, unit: deg, type: number, default: 6.0, min: -90.0, max: 90.0, category: before, group: Safety Limits, read_only: true}
+  - {key: ap_lower_limit, label: AP lower limit, unit: deg, type: number, default: -3.0, min: -90.0, max: 90.0, category: before, group: Safety Limits, read_only: true}
+  - {key: ml_upper_limit, label: ML upper limit, unit: deg, type: number, default: 6.0, min: -90.0, max: 90.0, category: before, group: Safety Limits, read_only: true}
+  - {key: ml_lower_limit, label: ML lower limit, unit: deg, type: number, default: -6.0, min: -90.0, max: 90.0, category: before, group: Safety Limits, read_only: true}
+  # ---- Inverted Pendulum ----
+  - {key: inverted_pendulum.viscosity, label: Viscosity, unit: "N m s/rad", type: number, default: 250.0, min: 0.0, max: 2000.0, category: before, group: Inverted Pendulum, supported: true, ros_node: inverted_pendulum, ros_param: viscosity}
+  - {key: inverted_pendulum.max_backboard_rate_rad_s, label: Max backboard rate, unit: "rad/s", type: number, default: 0.0, min: 0.0, max: 10.0, category: before, group: Inverted Pendulum, supported: true, ros_node: inverted_pendulum, ros_param: max_backboard_rate_rad_s, note: "0 = model limit"}
+  - {key: delay_ap, label: Delay AP, unit: ms, type: number, default: 0.0, min: 0.0, max: 1000.0, category: before, group: Inverted Pendulum}
+  - {key: delay_ml, label: Delay ML, unit: ms, type: number, default: 0.0, min: 0.0, max: 1000.0, category: before, group: Inverted Pendulum}
+  - {key: passive_stiffness_compensation, label: Passive stiffness compensation, unit: "", type: bool, default: false, category: before, group: Inverted Pendulum}
+  - {key: passive_stiffness_scaling, label: Passive stiffness scaling, unit: "", type: number, default: 0.0, min: 0.0, max: 2.0, category: before, group: Inverted Pendulum}
+  # ---- Ankle Wrench ----
+  - {key: ankle_wrench.scaling, label: Scaling, unit: "", type: bool, default: true, category: before, group: Ankle Wrench, supported: true, ros_node: ankle_wrench, ros_param: scaling}
+  - {key: ankle_wrench.same_scaling, label: Same scaling, unit: "", type: bool, default: true, category: before, group: Ankle Wrench, supported: true, ros_node: ankle_wrench, ros_param: same_scaling}
+  - {key: ankle_wrench.ankle_wrench_gain, label: Ankle wrench gain, unit: "", type: number, default: 1.0, min: 0.0, max: 10.0, category: before, group: Ankle Wrench, supported: true, ros_node: ankle_wrench, ros_param: ankle_wrench_gain}
+  - {key: ankle_wrench.left_wrench_gain, label: Left wrench gain, unit: "", type: number, default: 1.0, min: 0.0, max: 10.0, category: before, group: Ankle Wrench, supported: true, ros_node: ankle_wrench, ros_param: left_wrench_gain}
+  - {key: ankle_wrench.right_wrench_gain, label: Right wrench gain, unit: "", type: number, default: 1.0, min: 0.0, max: 10.0, category: before, group: Ankle Wrench, supported: true, ros_node: ankle_wrench, ros_param: right_wrench_gain}
+  - {key: ankle_wrench.perturbation.multisine_peak_nm, label: Multisine peak, unit: "N m", type: number, default: 0.0, min: 0.0, max: 50.0, category: before, group: Ankle Wrench, supported: true, ros_node: ankle_wrench, ros_param: perturbation.multisine_peak_nm}
+  - {key: ankle_wrench.perturbation.multisine_low_hz, label: Multisine low, unit: Hz, type: number, default: 0.2, min: 0.01, max: 50.0, category: before, group: Ankle Wrench, supported: true, ros_node: ankle_wrench, ros_param: perturbation.multisine_low_hz}
+  - {key: ankle_wrench.perturbation.multisine_high_hz, label: Multisine high, unit: Hz, type: number, default: 2.0, min: 0.01, max: 50.0, category: before, group: Ankle Wrench, supported: true, ros_node: ankle_wrench, ros_param: perturbation.multisine_high_hz}
+  - {key: ankle_wrench.perturbation.csv_sample_period_s, label: CSV sample period, unit: s, type: number, default: 0.001, min: 0.0001, max: 0.1, category: before, group: Ankle Wrench, supported: true, ros_node: ankle_wrench, ros_param: perturbation.csv_sample_period_s}
+  # ---- Motors (formerly During; configure-time per Revision 1) ----
+  - {key: torque_addition, label: Torque addition, unit: "N m", type: number, default: 0.0, min: -50.0, max: 50.0, category: before, group: Motors}
+  - {key: footplate_scaling, label: FootPlate scaling, unit: "", type: number, default: 1.0, min: 0.0, max: 2.0, category: before, group: Motors, note: "1 = natural standing"}
+  - {key: ml_scaling, label: ML scaling, unit: "", type: number, default: 1.0, min: 0.0, max: 2.0, category: before, group: Motors, note: "1 = natural standing"}
+  - {key: backboard_scaling, label: Backboard scaling, unit: "", type: number, default: 1.0, min: 0.0, max: 2.0, category: before, group: Motors, note: "1 = natural standing"}
