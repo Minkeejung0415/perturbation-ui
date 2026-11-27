@@ -1,0 +1,78 @@
+"""Contract tests for the RISER ports, settings and RobotSession."""
+
+from __future__ import annotations
+
+import pytest
+
+from perturbation_ui.backend.riser.ports import RiserError, TrialStatus, wait_for
+from perturbation_ui.backend.riser.settings import DEFAULT_BAG_TOPICS, RiserSettings
+from perturbation_ui.backend.robot_session import (
+    ACTION_ATTACH,
+    ACTION_LAUNCH,
+    RobotSessionSnapshot,
+    SessionStep,
+)
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, dt: float) -> None:
+        self.now += dt
+
+
+def test_wait_for_returns_when_true() -> None:
+    c = _Clock()
+    wait_for(lambda: c.now >= 0.2, timeout_s=1.0, what="x", clock=c, sleep=c.sleep)
+    assert c.now <= 1.0
+
+
+def test_wait_for_times_out_without_oversleeping() -> None:
+    c = _Clock()
+    with pytest.raises(RiserError) as ei:
+        wait_for(lambda: False, timeout_s=1.0, what="x", clock=c, sleep=c.sleep)
+    assert str(ei.value) == "timed out after 1 s waiting for x"
+    assert c.now <= 1.0 + 1e-9
+
+
+def test_wait_for_abort() -> None:
+    c = _Clock()
+    with pytest.raises(RiserError, match="aborted while waiting for x"):
+        wait_for(
+            lambda: False,
+            timeout_s=1.0,
+            what="x",
+            clock=c,
+            sleep=c.sleep,
+            abort=lambda: True,
+        )
+
+
+def test_snapshot_defaults() -> None:
+    s = RobotSessionSnapshot()
+    assert s.step is SessionStep.DISCONNECTED
+    assert s.busy is False
+    assert s.allowed == frozenset({ACTION_LAUNCH, ACTION_ATTACH})
+    assert s.errors == ()
+
+
+def test_trial_status() -> None:
+    assert TrialStatus().phase == "idle"
+    with pytest.raises(ValueError):
+        TrialStatus(phase="bogus")
+
+
+def test_settings_defaults_and_environ() -> None:
+    s = RiserSettings()
+    assert s.bag_topics == DEFAULT_BAG_TOPICS
+    assert s.csv_cap_nm == 50.0
+    assert s.headless is False
+    assert s.ap_variable is None
+    t = RiserSettings.from_environ({"EXPMASTER_RISER_BAG_TOPICS": "/clock, /tf"})
+    assert t.bag_topics == ("/clock", "/tf")
+    with pytest.raises(ValueError):
+        RiserSettings.from_environ({"EXPMASTER_RISER_BAG_TOPICS": "clock"})
