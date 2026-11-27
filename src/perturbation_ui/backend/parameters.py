@@ -286,6 +286,17 @@ def _validate_entry(
 SCHEMA_PATH = Path(__file__).with_name("parameter_schema.yaml")
 
 
+_DISABLED_ENTRY = re.compile(r"^\s*#\s*-\s*\{\s*key:\s*([A-Za-z0-9_.]+)\s*,", re.MULTILINE)
+
+
+def disabled_schema_keys() -> frozenset[str]:
+    """Keys of built-in entries commented out (``# - {key: ...``) in the bundled schema."""
+    try:
+        return frozenset(_DISABLED_ENTRY.findall(SCHEMA_PATH.read_text(encoding="utf-8")))
+    except OSError:
+        return frozenset()
+
+
 def load_schema() -> tuple[ParameterDef, ...]:
     path = SCHEMA_PATH
     issues: list[ParameterIssue] = []
@@ -321,8 +332,14 @@ def _flatten(prefix: str, node: object, out: dict[str, object]) -> None:
 
 
 def parse_values_document(
-    text: str, source: str, defs: tuple[ParameterDef, ...]
+    text: str, source: str, defs: tuple[ParameterDef, ...],
+    inactive: dict[str, object] | None = None,
+    disabled_keys: frozenset[str] = frozenset(),
 ) -> tuple[dict[str, object], list[ParameterIssue]]:
+    """Parse a values file. If ``inactive`` is given, ``expmaster_ui`` values for built-ins
+    commented out of parameter_schema.yaml (``disabled_keys``) are kept there verbatim
+    instead of being reported, so they survive until re-enabled. Any other unknown key
+    is still an error."""
     issues: list[ParameterIssue] = []
     try:
         doc = yaml.load(text, Loader=yaml.SafeLoader)
@@ -355,6 +372,12 @@ def parse_values_document(
         for name, raw in flat.items():
             key = name if node == UI_NODE else f"{node}.{name}"
             d = by_key.get(key)
+            if d is None and node == UI_NODE and inactive is not None and key in disabled_keys:
+                if isinstance(raw, (bool, int, float, str)):
+                    inactive[key] = raw
+                else:
+                    issues.append(ParameterIssue(key, f"{source}: inactive value {name!r} must be a scalar"))
+                continue
             if d is None or (node == UI_NODE and d.supported):
                 issues.append(ParameterIssue(key, f"{source}: unknown parameter {name!r} under {node!r}"))
                 continue
@@ -394,8 +417,10 @@ def parse_custom_schema(
 # ---------------------------------------------------------------- serializing
 
 
-def serialize_values(params) -> dict:
+def serialize_values(params, inactive: dict[str, object] | None = None) -> dict:
     nodes: dict[str, dict] = {n: {} for n in (*RISER_NODES, UI_NODE)}
+    # Preserved values of disabled parameters first; active parameters win on clash.
+    nodes[UI_NODE].update(inactive or {})
     for p in params:
         if p.read_only:
             continue
@@ -465,6 +490,7 @@ class ParameterStore:
         self._schema = load_schema()
         self._params: tuple[ParameterDef, ...] = self._schema
         self._load_issues: tuple[ParameterIssue, ...] = ()
+        self._inactive: dict[str, object] = {}
         if self._path is not None and self._path.exists():
             self._load_from_disk()
 
@@ -486,7 +512,9 @@ class ParameterStore:
             self._load_issues = tuple(issues)
             return
         defs = (*self._schema, *customs)
-        values, found = parse_values_document(text, str(self._path), defs)
+        inactive: dict[str, object] = {}
+        values, found = parse_values_document(
+            text, str(self._path), defs, inactive, disabled_schema_keys())
         issues.extend(found)
         for c in customs:
             if c.key not in values and not any(i.key == c.key for i in issues):
@@ -496,6 +524,7 @@ class ParameterStore:
             self._load_issues = tuple(issues)
             return
         self._params = tuple(replace(d, value=values.get(d.key, d.default)) for d in defs)
+        self._inactive = inactive
 
     @property
     def fixed_locked(self) -> bool:
@@ -527,8 +556,9 @@ class ParameterStore:
             where = self._path if self._path is not None else "the parameters file"
             return ParameterUpdateResult(
                 False,
-                (ParameterIssue(None, f"{where} could not be loaded (see errors above); fix or delete the "
-                                      "file and restart ExpMaster — Update will not overwrite it"),),
+                (*self._load_issues,
+                 ParameterIssue(None, f"{where} could not be loaded (errors listed above); fix or delete the "
+                                      "file and restart ExpMaster — Update will not overwrite it")),
                 self.snapshot(state),
             )
         issues: list[ParameterIssue] = []
@@ -568,7 +598,7 @@ class ParameterStore:
 
         builtin_keys = {d.key for d in self._schema}
         for add in request.added:
-            new = self._validate_addition(add, set(candidate) | builtin_keys, state, issues)
+            new = self._validate_addition(add, set(candidate) | builtin_keys | set(self._inactive), state, issues)
             if new is not None:
                 candidate[new.key] = new
 
@@ -618,7 +648,7 @@ class ParameterStore:
                 target = side
                 write_atomic(side, _dump(serialize_custom_schema(params), _SIDECAR_HEADER))
             target = path
-            write_atomic(path, _dump(serialize_values(params), _VALUES_HEADER))
+            write_atomic(path, _dump(serialize_values(params, self._inactive), _VALUES_HEADER))
         except OSError as exc:
             if target is path:
                 try:
