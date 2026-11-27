@@ -29,6 +29,7 @@ def accept_schedule_confirmation(monkeypatch):
         "perturbation_ui.widgets.tabs.schedule_run_strip.confirm_arm_schedule", lambda *_: True
     )
 
+from perturbation_ui.backend.parameters import ParameterStore
 from perturbation_ui.backend.experiment.dto import (
     ARM_REFUSED_STATE,
     ArmResult,
@@ -125,6 +126,15 @@ class StubBackend:
     reset_calls: int = 0
     intent_result: bool = True
     synchronization: object = None
+    parameter_store: ParameterStore = field(default_factory=lambda: ParameterStore(None))
+    parameter_update_calls: list = field(default_factory=list)
+
+    def get_parameters(self):
+        return self.parameter_store.snapshot(self.experiment_state)
+
+    def update_parameters(self, update):
+        self.parameter_update_calls.append(update)
+        return self.parameter_store.update(update, self.experiment_state)
 
     def get_synchronization(self):
         return self.synchronization
@@ -259,6 +269,12 @@ class StubBackend:
         """Test helper: fire every registered state listener."""
         for callback in list(self.listeners):
             callback()
+
+
+@pytest.fixture(autouse=True)
+def _isolated_parameters_file(monkeypatch, tmp_path):
+    """No test may read or write the real per-user parameters file."""
+    monkeypatch.setenv("EXPMASTER_PARAMETERS_PATH", str(tmp_path / "parameters.yaml"))
 
 
 @pytest.fixture

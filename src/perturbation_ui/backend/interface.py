@@ -38,6 +38,11 @@ from perturbation_ui.backend.experiment.state import ExperimentState
 from perturbation_ui.backend.library.models import LibraryLoadResult, LibraryMetadata
 
 if TYPE_CHECKING:
+    from perturbation_ui.backend.parameters import (
+        ParameterSnapshot,
+        ParameterUpdate,
+        ParameterUpdateResult,
+    )
     from perturbation_ui.backend.generator.signals import SyncMsSpec
     import numpy as np
     from perturbation_ui.backend.generator.draft import DraftLibrary
@@ -47,6 +52,14 @@ if TYPE_CHECKING:
 @runtime_checkable
 class BackendInterface(Protocol):
     """Contract for anything that can supply live experiment/hardware state."""
+
+    def get_parameters(self) -> ParameterSnapshot:
+        """Return applied parameters, load issues, fixed-lock state and the categories editable now."""
+        ...
+
+    def update_parameters(self, update: ParameterUpdate) -> ParameterUpdateResult:
+        """Validate and apply a staged edit set atomically and persist it; rejected sets change nothing."""
+        ...
 
     def get_synchronization(self) -> SyncMsSpec | None:
         """Return optional synchronization settings, separate from the library."""
