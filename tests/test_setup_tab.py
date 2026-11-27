@@ -180,7 +180,7 @@ def test_connection_status_strip_visible_with_setup_active(qtbot):
     window.show()
     qtbot.waitExposed(window)
 
-    assert window.tabs.currentIndex() == 0
+    window.tabs.setCurrentWidget(window._setup_tab)
     assert isinstance(window.tabs.currentWidget(), setup_tab_module.SetupTab)
     assert window.findChild(QWidget, "statusBanner").isVisible()
 

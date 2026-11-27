@@ -30,12 +30,12 @@ def test_window_is_resizable(qtbot):
     assert window.maximumSize() != window.minimumSize()
 
 
-def test_setup_tab_is_initial_tab(qtbot):
+def test_parameters_tab_is_initial_tab(qtbot):
     window = MainWindow(MockBackend())
     qtbot.addWidget(window)
 
     assert window.tabs.count() >= 1
-    assert window.tabs.tabText(window.tabs.currentIndex()) == "Setup"
+    assert window.tabs.tabText(window.tabs.currentIndex()) == "Parameters"
 
 
 def test_status_banner_is_above_tabs(qtbot):
