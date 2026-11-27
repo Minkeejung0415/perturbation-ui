@@ -72,6 +72,24 @@ Terminology: **Perturbation Configuration** = one selection (None or a profile) 
 - [x] **SETUP-01**: Setup tab lets the researcher configure an experiment/session
 - [x] **SETUP-02**: Setup tab shows current backend connection status
 
+### RISER Gazebo backend (Phase 6)
+
+Against unmodified `riser-control-main` (ROS 2 Jazzy, Gazebo Harmonic, ros2_control), UI running inside WSL Ubuntu-24.04. Gazebo simulation only; no hardware.
+
+- [ ] **RISER-01**: From the UI the researcher launches and owns `riser_bringup control.launch.py` (gazebo backend, calibrate, human, merged controllers file = stock `controllers.yaml` + `pendulum.yaml` + the Parameters YAML RISER sections with `expmaster_ui` dropped, `plot:=false plot_telemetry:=true wrench_input:=false`), sees progress and a log tail, stops it cleanly (SIGINT -> SIGTERM -> SIGKILL on its own process group), or attaches to an already running launch without ever killing a launch it did not start
+- [ ] **RISER-02**: Homing completion is detected from `/rosout` (`calibration_controller` "bottom_actuator: home commanded") plus a settle check on `/riser/physical_joint_states`; calibration failures and timeouts are reported with the controller's own text
+- [ ] **RISER-03**: The empty platform is tared via `/ankle_wrench/tare` (`data: true`) with success checking; `success: false` messages are shown verbatim
+- [ ] **RISER-04**: The UI generates a participant SDF from the Fixed subject parameters (height and segment lengths; visual only — links `body`/`feet`, joint `ankle`, `<inertial>` and plugin `riser_human_balance::HumanBalanceSystem` with `<pulse_nm>0</pulse_nm>` untouched), validates it, and spawns it with `ros_gz_sim create` at the settled foot-plate pitch
+- [ ] **RISER-05**: The subject is weighed via `/ankle_wrench/measure_mass`, `subject_mass_kg` is shown, and the standing tare (`data: false`) is captured; the measured mass is carried into `inverted_pendulum.mass` for later trials (reconfiguring `ankle_wrench` wipes tares and measured mass) unless the Parameters mass is a manual override (> 0)
+- [ ] **RISER-06**: `inverted_pendulum` is configured from the Parameters YAML (mass 0 = measured / carried value, > 0 = override) and engaged by one STRICT switch that deactivates `calibration_controller` and activates `inverted_pendulum`
+- [ ] **RISER-07**: The mapped AP-torque library variable (explicit mapping, unit N·m) is exported per trial as a strictly validated CSV (absolute path, one value per line, finite, zero first/last, |value| <= configurable cap, period = 1 / library sample rate); `ankle_wrench` is reconfigured between trials (deactivate chain -> set parameters -> configure -> activate -> standing tare -> engage pendulum); `play_perturbation` / `set_multisine` are triggered at trial start and completion is judged on sim time (`/clock`)
+- [ ] **RISER-08**: RECORD runs one `ros2 bag record` per trial (mcap, `--use-sim-time`, default experiment topic list incl. the `/expmaster/trial_event` marker topic, editable in config) into a unique child folder of a user-chosen folder; it is started before playback, stopped with SIGINT, and the bag's `metadata.yaml` is required before the trial is reported finished
+- [ ] **RISER-09**: ABORT stops the multisine/CSV, deactivates `inverted_pendulum` (the robot holds its CURRENT pose via the Gazebo servos), and restores the RISER controller parameters to stock defaults (read from the stock files, never hard-coded); the saved Parameters YAML and subject lengths are kept. A separate explicit "Return to home" action re-activates `calibration_controller`. Abort preempts any queued RISER work
+- [ ] **RISER-10**: Everything goes through `BackendInterface` (via the existing `executor_factory` seam) and a Qt-free `RobotSession` contract; `rclpy` is imported lazily only inside the ROS port module; the mock backend stays the default; all adapter logic is tested with pytest fakes on Windows without ROS
+- [ ] **RISER-11**: The UI launches PlotJuggler (own process group, same ROS environment) with a generated ExpMaster layout (AP torque before/after perturbation, joint states, force-plate wrenches, `subject_mass_kg`) for live monitoring only; absence of PlotJuggler gives an actionable install message (rosbag review in PlotJuggler is out of scope)
+- [ ] **RISER-12**: The UI runs under WSLg in Ubuntu-24.04 with documented, user-run prerequisites (PySide6/pyqtgraph venv with system site packages, `libxcb-cursor0`, `python3-venv`/`python3-pip`, `ros-jazzy-plotjuggler-ros`); Windows <-> WSL paths are converted and validated in one helper module
+- [ ] **RISER-13**: Library variables other than the mapped AP-torque channel are flagged preview-only in the UI; invalid exports and RISER session/service failures are listed in an error panel and never silently repaired
+
 ## v2 Requirements
 
 Deferred to future milestones. Tracked but not in the current roadmap.
@@ -161,12 +179,25 @@ Which phases cover which requirements.
 | STATE-04 | Phase 5 | Complete |
 | STATE-05 | Phase 5 | Complete |
 | STATE-06 | Phase 5 | Complete |
+| RISER-01 | Phase 6 | Pending |
+| RISER-02 | Phase 6 | Pending |
+| RISER-03 | Phase 6 | Pending |
+| RISER-04 | Phase 6 | Pending |
+| RISER-05 | Phase 6 | Pending |
+| RISER-06 | Phase 6 | Pending |
+| RISER-07 | Phase 6 | Pending |
+| RISER-08 | Phase 6 | Pending |
+| RISER-09 | Phase 6 | Pending |
+| RISER-10 | Phase 6 | Pending |
+| RISER-11 | Phase 6 | Pending |
+| RISER-12 | Phase 6 | Pending |
+| RISER-13 | Phase 6 | Pending |
 
 **Coverage:**
-- v1 requirements: 35 total
-- Mapped to phases: 35
+- v1 requirements: 48 total (35 + RISER-01..13)
+- Mapped to phases: 48
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-09-24*
-*Last updated: 2026-10-05 after adding the Signal Generator (GEN-01..07, Phase 3.2)*
+*Last updated: 2026-11-27 after adding the RISER Gazebo backend (RISER-01..13, Phase 6)*

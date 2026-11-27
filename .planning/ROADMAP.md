@@ -304,9 +304,9 @@ Plans:
 ### Phase 6: RISER Gazebo backend - run full experiment through the UI
 
 **Goal:** A researcher runs a complete balance experiment from the UI against the RISER ROS 2 / Gazebo simulation (riser-control-main, used unmodified), with the UI running inside WSL Ubuntu 24.04. The UI drives the lab sequence end to end — launch, homing, tare, participant spawn, force-plate weighing, pendulum configuration and switch-on, AP torque perturbation, rosbag recording and abort — through an rclpy adapter behind the existing abstract backend interface.
-**Requirements**: TBD (to be derived in /gsd-discuss-phase 6)
+**Requirements**: RISER-01, RISER-02, RISER-03, RISER-04, RISER-05, RISER-06, RISER-07, RISER-08, RISER-09, RISER-10, RISER-11, RISER-12, RISER-13
 **Depends on:** Phase 5, quick task 261127-f3r (Parameters tab / ros__parameters YAML)
-**Plans:** 0 plans
+**Plans:** 17 plans
 
 **Constraints:**
 - riser-control-main is read-only; only capabilities it already exposes are used.
@@ -314,16 +314,45 @@ Plans:
 - Controller parameters change only while the controller is inactive (deactivate → set/reconfigure → activate), i.e. between trials.
 - Gazebo / mock only — the EtherCAT hardware backend is unimplemented.
 
-**Success Criteria** (draft):
-1. From the UI, the researcher can launch RISER (`control.launch.py backend:=gazebo calibrate:=true human:=true controllers_file:=<Parameters YAML>`), see homing complete, and tare the empty platform without using a terminal.
+**Success Criteria**:
+1. From the UI, the researcher can launch RISER (`control.launch.py backend:=gazebo calibrate:=true human:=true controllers_file:=<stock controllers.yaml + pendulum.yaml merged with the Parameters YAML> plot:=false plot_telemetry:=true`), see homing complete, and tare the empty platform without using a terminal.
 2. The UI spawns a participant SDF it generates from the Fixed subject parameters (visual only; links `body`/`feet`, joint `ankle`), weighs the subject via `/ankle_wrench/measure_mass`, shows `subject_mass_kg`, and captures the standing tare.
 3. The UI configures `inverted_pendulum` from the Parameters YAML (mass editable, 0 = measured) and switches calibration → pendulum in one strict switch.
 4. The selected AP-torque perturbation is exported as a valid CSV (absolute path, N·m, zero endpoints, period from the library), `ankle_wrench` is reconfigured, and `play_perturbation` / `set_multisine` are triggered at trial start; invalid exports are shown in the error panel, never repaired.
-5. RECORD runs `ros2 bag record` on the experiment topics into a user-chosen folder; ABORT stops the perturbation and resets the RISER controllers to stock defaults (mass 0, perturbation peak 0, robot holds home), keeping the saved Parameters YAML.
+5. RECORD runs `ros2 bag record` on the experiment topics into a user-chosen folder (one bag per trial); ABORT stops the perturbation (multisine/CSV), deactivates `inverted_pendulum` so the robot holds its CURRENT pose (it does not return home), and resets the RISER controller parameters to stock defaults (mass 0, perturbation peak 0), keeping the saved Parameters YAML; a separate explicit "Return to home" action re-activates `calibration_controller`. PlotJuggler is launched for live monitoring.
 6. The UI still never depends on ROS directly: everything goes through BackendInterface, with the mock backend still working, and adapter logic tested with pytest (ROS calls behind fakes).
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 6 to break down)
+**Wave 1**
+- [ ] 06-01-PLAN.md — Contracts: RosPort/ProcessPort/TrialDriver ports, RiserSettings, RobotSession, fakes, stock-file fixtures
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 06-02-PLAN.md — AP-torque CSV export with strict validation + preview-only channel roles (TDD)
+- [ ] 06-03-PLAN.md — Merged controllers file, per-trial parameter changes, mass rule, stock restore values (TDD)
+- [ ] 06-04-PLAN.md — Participant SDF generator (visual only) + re-enable leg/trunk length parameters (TDD)
+- [ ] 06-05-PLAN.md — Command builders (launch, spawner, spawn, rosbag) + WSL path helpers (TDD)
+- [ ] 06-08-PLAN.md — RiserExecutor under the unchanged ExperimentController, sim-time timing (TDD)
+- [ ] 06-09-PLAN.md — RISER workflow tab against the RobotSession contract
+- [ ] 06-13-PLAN.md — ABORT (hold current pose, stock restore), Return to home, preempting worker (TDD)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 06-06-PLAN.md — PlotJuggler ExpMaster layout + launch argv (TDD)
+- [ ] 06-07-PLAN.md — Real ports: subprocess process-group port + lazy rclpy port
+- [ ] 06-10-PLAN.md — Bring-up steps: launch/attach, homing + settle, empty tare (TDD)
+- [ ] 06-11-PLAN.md — Participant steps: spawn, weigh, standing tare, first engage (TDD)
+- [ ] 06-12-PLAN.md — Per-trial reconfigure, rosbag recorder, playback, finish (TDD)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 06-14-PLAN.md — RiserService: RobotSession implementation of the lab sequence (TDD)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 06-15-PLAN.md — RiserService TrialDriver: per-trial export, recording, playback, abort (TDD)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 06-16-PLAN.md — Composition (--riser), MainWindow RISER tab, architecture guards, WSL guide (main working tree)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 06-17-PLAN.md — WSL prerequisites (user-run), opt-in Gazebo e2e test, human end-to-end verification
 
 ---
 *Roadmap created: 2026-09-24*
