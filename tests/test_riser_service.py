@@ -7,6 +7,7 @@ from perturbation_ui.backend.riser.service import RiserService, ALLOWED_ACTIONS
 from perturbation_ui.backend.riser.settings import RiserSettings, LAUNCH_READY_CONTROLLERS, PENDULUM, CALIBRATION
 from perturbation_ui.backend.riser.ports import CallResult
 from perturbation_ui.backend.robot_session import SessionStep as Step
+from perturbation_ui.backend.riser.paths import windows_to_wsl
 
 
 class InlineWorker:
@@ -99,7 +100,7 @@ def test_launch_merged_config(setup_service):
     merged = yaml.load(path.read_text(), Loader=yaml.SafeLoader)
     assert merged["controller_manager"]["ros__parameters"]["update_rate"] == 1000
     assert merged["ankle_wrench"]["ros__parameters"]["perturbation"]["multisine_peak_nm"] == 3
-    assert f"controllers_file:={path.resolve().as_posix()}" in p.started[0].argv
+    assert f"controllers_file:={windows_to_wsl(path.resolve().as_posix())}" in p.started[0].argv
 
 
 def test_missing_parameters_stock_only(setup_service):
