@@ -1,0 +1,234 @@
+"""Private-context ROS adapter. ROS imports occur only when connecting."""
+from collections import deque
+import json
+import math
+import threading
+import time
+
+from .ports import CallResult, ControllerInfo, JointSample, LogEvent, ParamResult, RiserError
+from .settings import TRIAL_EVENT_TOPIC
+
+
+def parameter_value_fields(value):
+    if isinstance(value, bool):
+        return "bool", value
+    if isinstance(value, int):
+        return "integer", value
+    if isinstance(value, float) and math.isfinite(value):
+        return "double", value
+    if isinstance(value, str):
+        return "string", value
+    raise RiserError(f"unsupported scalar ROS parameter: {value!r}")
+
+
+class RclpyRosPort:
+    def __init__(self):
+        self._lock = threading.RLock()
+        self._stop = threading.Event()
+        self._logs = deque(maxlen=2000)
+        self._joints, self._clients = {}, {}
+        self._sim = None
+        self._node = self._context = self._executor = self._thread = None
+        self._failure = None
+
+    def connect(self, env):
+        if self.is_connected():
+            return
+        try:
+            import rclpy
+            from rclpy.context import Context
+            from rclpy.executors import SingleThreadedExecutor
+            from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, qos_profile_sensor_data
+            from rclpy.parameter import Parameter as NodeParameter
+            from rosgraph_msgs.msg import Clock
+            from sensor_msgs.msg import JointState
+            from rcl_interfaces.msg import Log, Parameter, ParameterValue
+            from rcl_interfaces.srv import SetParameters, GetParameters
+            from controller_manager_msgs.srv import ListControllers, SwitchController, ConfigureController
+            from std_srvs.srv import Trigger, SetBool
+            from std_msgs.msg import String
+            from builtin_interfaces.msg import Duration
+        except ImportError as exc:
+            raise RiserError(f"ROS 2 is not available: {exc}. Run inside sourced WSL/Jazzy.") from exc
+        self._types = dict(Parameter=Parameter, ParameterValue=ParameterValue, SetParameters=SetParameters,
+            GetParameters=GetParameters, ListControllers=ListControllers, SwitchController=SwitchController,
+            ConfigureController=ConfigureController, Trigger=Trigger, SetBool=SetBool, String=String, Duration=Duration)
+        self._stop.clear()
+        self._failure = None
+        try:
+            self._context = Context()
+            kwargs = {"domain_id": int(env["ROS_DOMAIN_ID"])} if "ROS_DOMAIN_ID" in env else {}
+            rclpy.init(args=[], context=self._context, **kwargs)
+            self._node = rclpy.create_node("expmaster_riser_session", context=self._context,
+                parameter_overrides=[NodeParameter("use_sim_time", value=False)])
+            reliable = QoSProfile(depth=1000, reliability=ReliabilityPolicy.RELIABLE,
+                durability=DurabilityPolicy.TRANSIENT_LOCAL)
+            self._node.create_subscription(Clock, "/clock", self._clock, qos_profile_sensor_data)
+            self._node.create_subscription(Log, "/rosout", self._log, reliable)
+            self._node.create_subscription(JointState, "/riser/physical_joint_states", self._joint, qos_profile_sensor_data)
+            marker_qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE,
+                durability=DurabilityPolicy.TRANSIENT_LOCAL)
+            self._publisher = self._node.create_publisher(String, TRIAL_EVENT_TOPIC, marker_qos)
+            self._executor = SingleThreadedExecutor(context=self._context)
+            self._executor.add_node(self._node)
+            self._thread = threading.Thread(target=self._spin, name="riser-ros-spin", daemon=True)
+            self._thread.start()
+        except Exception as exc:
+            self.close()
+            raise RiserError(f"ROS connection failed: {exc}") from exc
+
+    def _spin(self):
+        try:
+            while not self._stop.is_set() and self._context.ok():
+                self._executor.spin_once(timeout_sec=.05)
+        except Exception as exc:
+            with self._lock:
+                self._failure = str(exc)
+            self._stop.set()
+
+    def _clock(self, message):
+        with self._lock:
+            self._sim = message.clock.sec + message.clock.nanosec * 1e-9
+
+    def _log(self, message):
+        with self._lock:
+            self._logs.append(LogEvent(message.name, message.level, message.msg, self._sim))
+
+    def _joint(self, message):
+        stamp = message.header.stamp.sec + message.header.stamp.nanosec * 1e-9
+        with self._lock:
+            self._joints = {name: JointSample(message.position[i],
+                message.velocity[i] if i < len(message.velocity) else float("nan"), stamp)
+                for i, name in enumerate(message.name) if i < len(message.position)}
+
+    def is_connected(self):
+        return self._node is not None and not self._stop.is_set()
+
+    def sim_time_s(self):
+        with self._lock:
+            return self._sim
+
+    def physical_joint(self, name):
+        with self._lock:
+            return self._joints.get(name)
+
+    def drain_logs(self):
+        with self._lock:
+            logs = tuple(self._logs)
+            self._logs.clear()
+            return logs
+
+    def _client(self, kind, name):
+        with self._lock:
+            if not self.is_connected():
+                raise RiserError("ROS is disconnected" + (f": {self._failure}" if self._failure else ""))
+            if name not in self._clients:
+                self._clients[name] = self._node.create_client(self._types[kind], name)
+            return self._clients[name]
+
+    def controller_manager_available(self):
+        if not self.is_connected():
+            return False
+        return self._client("ListControllers", "/controller_manager/list_controllers").service_is_ready()
+
+    def _call(self, kind, name, request, timeout_s):
+        client = self._client(kind, name)
+        deadline = time.monotonic() + timeout_s
+        while not client.service_is_ready():
+            if time.monotonic() >= deadline:
+                raise RiserError(f"service {name} not available")
+            if self._stop.wait(.02):
+                raise RiserError("ROS connection closed")
+        future = client.call_async(request)
+        done = threading.Event()
+        future.add_done_callback(lambda _: done.set())
+        while not done.wait(max(0, min(.05, deadline - time.monotonic()))):
+            if time.monotonic() >= deadline or self._stop.is_set():
+                client.remove_pending_request(future)
+                future.cancel()
+                raise RiserError(f"{name} timed out after {timeout_s:g} s")
+        try:
+            response = future.result()
+        except Exception as exc:
+            raise RiserError(f"{name}: {exc}") from exc
+        if response is None:
+            raise RiserError(f"{name}: empty response")
+        return response
+
+    def list_controllers(self, timeout_s):
+        response = self._call("ListControllers", "/controller_manager/list_controllers",
+            self._types["ListControllers"].Request(), timeout_s)
+        return tuple(ControllerInfo(c.name, c.state) for c in response.controller)
+
+    def switch_controllers(self, activate, deactivate, timeout_s):
+        request = self._types["SwitchController"].Request()
+        request.activate_controllers, request.deactivate_controllers = list(activate), list(deactivate)
+        request.strictness = request.STRICT
+        request.activate_asap = False
+        request.timeout = self._types["Duration"](sec=10)
+        response = self._call("SwitchController", "/controller_manager/switch_controller", request, timeout_s)
+        return CallResult(response.ok, getattr(response, "message", ""))
+
+    def configure_controller(self, name, timeout_s):
+        request = self._types["ConfigureController"].Request()
+        request.name = name
+        response = self._call("ConfigureController", "/controller_manager/configure_controller", request, timeout_s)
+        return CallResult(response.ok, getattr(response, "message", ""))
+
+    def set_parameters(self, node, values, timeout_s):
+        request = self._types["SetParameters"].Request()
+        numbers = {"bool": 1, "integer": 2, "double": 3, "string": 4}
+        for name, value in values.items():
+            kind, scalar = parameter_value_fields(value)
+            pv = self._types["ParameterValue"](type=numbers[kind], **{kind + "_value": scalar})
+            request.parameters.append(self._types["Parameter"](name=name, value=pv))
+        response = self._call("SetParameters", f"/{node.strip('/')}/set_parameters", request, timeout_s)
+        if len(response.results) != len(values):
+            raise RiserError(f"{node}: parameter result count mismatch")
+        return tuple(ParamResult(name, result.successful, result.reason)
+            for name, result in zip(values, response.results))
+
+    def get_parameters(self, node, names, timeout_s):
+        request = self._types["GetParameters"].Request()
+        request.names = list(names)
+        response = self._call("GetParameters", f"/{node.strip('/')}/get_parameters", request, timeout_s)
+        if len(response.values) != len(names):
+            raise RiserError(f"{node}: parameter value count mismatch")
+        fields = {1: "bool_value", 2: "integer_value", 3: "double_value", 4: "string_value"}
+        return {name: getattr(value, fields[value.type]) if value.type in fields else None
+            for name, value in zip(names, response.values)}
+
+    def call_trigger(self, service, timeout_s):
+        response = self._call("Trigger", service, self._types["Trigger"].Request(), timeout_s)
+        return CallResult(response.success, response.message)
+
+    def call_set_bool(self, service, data, timeout_s):
+        request = self._types["SetBool"].Request()
+        request.data = data
+        response = self._call("SetBool", service, request, timeout_s)
+        return CallResult(response.success, response.message)
+
+    def publish_trial_event(self, payload):
+        with self._lock:
+            if not self.is_connected():
+                raise RiserError("ROS is disconnected")
+            self._publisher.publish(self._types["String"](data=json.dumps(dict(payload), sort_keys=True)))
+
+    def close(self):
+        self._stop.set()
+        if self._thread is not None and self._thread is not threading.current_thread():
+            self._thread.join(timeout=2)
+            if self._thread.is_alive():
+                raise RiserError("ROS spin thread did not stop")
+        if self._executor is not None:
+            self._executor.shutdown(timeout_sec=1)
+        if self._node is not None:
+            self._node.destroy_node()
+        if self._context is not None and self._context.ok():
+            self._context.shutdown()
+        with self._lock:
+            self._node = self._context = self._executor = None
+            self._clients.clear()
+            self._joints.clear()
+            self._logs.clear()
+            self._sim = None
