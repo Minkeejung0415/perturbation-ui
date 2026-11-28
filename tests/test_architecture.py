@@ -381,3 +381,45 @@ def test_experiment_controller_imported_only_by_mock_backend():
     assert importers == {"src/perturbation_ui/backend/mock_backend.py"}, (
         f"backend.experiment.controller must be imported only by the mock backend, found: {sorted(importers)}"
     )
+
+
+_ROS_IMPORT_ALLOWED = {
+    "src/perturbation_ui/backend/riser/ros_port.py",
+    "src/perturbation_ui/backend/riser_ros.py",
+}
+
+
+def test_ros_imported_only_by_ros_ports():
+    banned = _BANNED_ROS2_TOP_LEVEL | {"rcl_interfaces", "controller_manager_msgs", "std_srvs", "rosgraph_msgs", "control_msgs"}
+    importers = set()
+    for path in _iter_python_files(PACKAGE_ROOT):
+        if any(_top_level(name) in banned for name in _resolved_import_names(path)):
+            importers.add(path.relative_to(SRC_ROOT.parent).as_posix())
+    assert importers and importers <= _ROS_IMPORT_ALLOWED
+
+
+def test_widgets_never_import_backend_riser():
+    files = _iter_python_files(PACKAGE_ROOT / "widgets") + [PACKAGE_ROOT / "main_window.py"]
+    assert files
+    for path in files:
+        assert not any(name == "perturbation_ui.backend.riser" or name.startswith("perturbation_ui.backend.riser.")
+            for name in _resolved_import_names(path)), path
+
+
+def test_riser_package_never_imports_mock_backend_or_controller():
+    files = _iter_python_files(PACKAGE_ROOT / "backend/riser")
+    assert files
+    for path in files:
+        for name in _resolved_import_names(path):
+            assert not any(name == prefix or name.startswith(prefix + ".") for prefix in
+                ("perturbation_ui.backend.mock_backend", "perturbation_ui.backend.experiment.controller")), path
+
+
+def test_riser_never_uses_shell_true():
+    files = _iter_python_files(PACKAGE_ROOT / "backend/riser")
+    assert files
+    for path in files:
+        for call in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(call, ast.Call):
+                assert not any(keyword.arg == "shell" and isinstance(keyword.value, ast.Constant)
+                    and keyword.value.value is True for keyword in call.keywords), path
