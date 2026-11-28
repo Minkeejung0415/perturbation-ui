@@ -1,0 +1,103 @@
+from dataclasses import replace
+import pytest
+from fakes_riser import FakeRosPort, FakeProcessPort, FakeSimClock
+from perturbation_ui.backend.riser.bringup import (
+    start_launch, wait_launch_ready, attach, wait_homed, tare_empty, stop_launch, HOME_DONE_TEXT,
+)
+from perturbation_ui.backend.riser.ports import RiserError, JointSample, LogEvent, CallResult
+from perturbation_ui.backend.riser.settings import RiserSettings
+
+S = replace(RiserSettings(), launch_ready_s=.5, homing_s=4)
+
+
+def settled(r):
+    r.joints = {n: JointSample(0, 0, r.sim()) for n in ("foot_plate_pitch", "backboard_pitch")}
+
+
+def test_duplicate_launch():
+    r, p = FakeRosPort(launched=True), FakeProcessPort()
+    with pytest.raises(RiserError, match="already running: use Attach"):
+        start_launch(r, p, {}, "/merged.yaml")
+    assert not p.started
+
+
+def test_launch_command():
+    r, p = FakeRosPort(), FakeProcessPort()
+    h = start_launch(r, p, {}, "/merged.yaml")
+    assert h.name == "riser_launch" and "backend:=gazebo" in h.argv
+
+
+def test_ready_clock_and_controllers():
+    r = FakeRosPort(launched=True)
+    assert wait_launch_ready(r, None, settings=S)
+
+
+def test_launch_exit():
+    r, p = FakeRosPort(), FakeProcessPort()
+    h = start_launch(r, p, {}, "/merged.yaml")
+    h.exit(1)
+    h.lines = ["plugin failure"]
+    with pytest.raises(RiserError, match="exit code 1.*plugin failure"):
+        wait_launch_ready(r, h, settings=S)
+
+
+def test_ready_timeout():
+    r = FakeRosPort()
+    with pytest.raises(RiserError, match="calibration_controller"):
+        wait_launch_ready(r, None, settings=S, clock=r.sim, sleep=r.sim.sleep)
+
+
+def test_attach():
+    with pytest.raises(RiserError, match="no running RISER"):
+        attach(FakeRosPort(), settings=S)
+    assert attach(FakeRosPort(launched=True), settings=S)
+
+
+def test_home_requires_log_and_sim_settle():
+    r = FakeRosPort(launched=True)
+    r.logs = [LogEvent("calibration_controller", 20, HOME_DONE_TEXT)]
+    def sleep(dt):
+        r.sim.sleep(dt)
+        settled(r)
+        if 1 < r.sim() < 1.5:
+            r.joints["foot_plate_pitch"] = JointSample(.1, 0, r.sim())
+    settled(r)
+    wait_homed(r, settings=S, clock=r.sim, sleep=sleep)
+    assert r.sim() >= 3.5
+
+
+def test_top_log_not_done():
+    r = FakeRosPort()
+    r.logs = [LogEvent("calibration_controller", 20, "top_actuator: home commanded")]
+    settled(r)
+    with pytest.raises(RiserError, match="homing"):
+        wait_homed(r, settings=S, clock=r.sim, sleep=r.sim.sleep)
+
+
+def test_home_failure_verbatim():
+    r = FakeRosPort()
+    r.logs = [LogEvent("ns.calibration_controller", 40, "Calibration stopped: lower switch timeout")]
+    with pytest.raises(RiserError, match="Calibration stopped: lower switch timeout"):
+        wait_homed(r, settings=S)
+
+
+def test_no_logs_timeout_and_abort():
+    r = FakeRosPort()
+    with pytest.raises(RiserError, match="/rosout.*calibration_controller"):
+        wait_homed(r, settings=S, clock=r.sim, sleep=r.sim.sleep)
+    with pytest.raises(RiserError, match="aborted while waiting for homing"):
+        wait_homed(r, settings=S, abort=lambda: True)
+
+
+def test_tare_and_stop():
+    r, p = FakeRosPort(), FakeProcessPort()
+    tare_empty(r, settings=S)
+    assert r.calls[-1][1:3] == ("/ankle_wrench/tare", True)
+    r.responses["/ankle_wrench/tare"] = CallResult(False, "plate not flat")
+    with pytest.raises(RiserError, match="empty tare refused: plate not flat"):
+        tare_empty(r, settings=S)
+    stop_launch(p, None)
+    assert not p.stopped
+    h = p.start("launch", ["fake"], {})
+    stop_launch(p, h)
+    assert p.stopped == [h]
