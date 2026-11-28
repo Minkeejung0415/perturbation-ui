@@ -308,9 +308,13 @@ def test_bundled_schema_only_enables_riser_supported_parameters(monkeypatch) -> 
     bundled = Path(P.__file__).with_name("parameter_schema.yaml")
     monkeypatch.setattr(P, "SCHEMA_PATH", bundled)
     defs = load_schema()
-    assert defs and all(d.supported and d.ros_node for d in defs)
+    assert defs and all((d.supported and d.ros_node) or d.key in {"leg_length", "trunk_length"} for d in defs)
+    for key in ("leg_length", "trunk_length"):
+        entry = next(d for d in defs if d.key == key)
+        assert entry.category == "fixed" and not entry.supported
+        assert "participant SDF visual only" in entry.note
     text = bundled.read_text(encoding="utf-8")
-    for key in ("leg_length", "arm_length_m", "delay_ap", "ap_upper_limit", "footplate_scaling"):
+    for key in ("arm_length_m", "delay_ap", "ap_upper_limit", "footplate_scaling"):
         assert f"# - {{key: {key}," in text
 
 
