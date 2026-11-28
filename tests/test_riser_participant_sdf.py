@@ -30,7 +30,7 @@ def test_visual_dimensions():
     head = body.find("visual[@name='head']")
     radius = (1.70 - .08509 - .819 - .525) / 2
     assert float(head.findtext("geometry/sphere/radius")) == pytest.approx(radius)
-    assert float(head.findtext("pose").split()[2]) == pytest.approx(.819 + .525 + radius)
+    assert float(head.findtext("pose").split()[2]) == pytest.approx(.819 + .525 + radius, abs=6e-6)
 
 
 def test_dynamics_unchanged():

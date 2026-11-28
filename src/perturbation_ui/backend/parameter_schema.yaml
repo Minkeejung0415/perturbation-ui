@@ -4,6 +4,7 @@
 # keep their own limits). Categories: fixed | before (no "during").
 version: 1
 # DISABLED FOR TESTING (2026-11-27): entries RISER/Gazebo does not consume yet are
+# leg_length/trunk_length re-enabled for Phase 6 participant SDF visuals; others are
 # commented out with "# - {...}", not deleted. Uncomment a line to bring it back
 # (e.g. segment lengths for participant SDF visuals, LabVIEW delays/scaling once
 # riser-control implements them).
@@ -15,8 +16,8 @@ parameters:
   # ---- Subject (LabVIEW extras) ----
   # - {key: g, label: Gravity g, unit: "m/s^2", type: number, default: 9.81, min: 9.0, max: 10.0, category: fixed, group: Subject}
   # - {key: ankle_width, label: Ankle width, unit: m, type: number, default: 0.2, min: 0.01, max: 3.0, category: fixed, group: Subject}
-  # - {key: leg_length, label: Leg length, unit: m, type: number, default: 0.819, min: 0.01, max: 3.0, category: fixed, group: Subject}
-  # - {key: trunk_length, label: Trunk length, unit: m, type: number, default: 0.525, min: 0.01, max: 3.0, category: fixed, group: Subject}
+  - {key: leg_length, label: Leg length, unit: m, type: number, default: 0.819, min: 0.01, max: 3.0, category: fixed, group: Subject, note: "participant SDF visual only; not sent to RISER"}
+  - {key: trunk_length, label: Trunk length, unit: m, type: number, default: 0.525, min: 0.01, max: 3.0, category: fixed, group: Subject, note: "participant SDF visual only; not sent to RISER"}
   # - {key: arm_length_m, label: Arm length, unit: m, type: number, default: 0.75, min: 0.01, max: 3.0, category: fixed, group: Subject}
   # - {key: pelvis_length, label: Pelvis length, unit: m, type: number, default: 0.2, min: 0.01, max: 3.0, category: fixed, group: Subject}
   # - {key: ankle_height, label: Ankle height, unit: m, type: number, default: 0.085, min: 0.01, max: 3.0, category: fixed, group: Subject}

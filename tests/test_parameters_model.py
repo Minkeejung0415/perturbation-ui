@@ -339,12 +339,12 @@ def test_disabled_parameter_values_are_preserved_not_errors(monkeypatch, tmp_pat
     values = {d.key: d.value for d in snap.parameters}
     assert values["inverted_pendulum.height"] == 1.9
     assert values["inverted_pendulum.mass"] == 73.0
-    assert "leg_length" not in values
+    assert values["leg_length"] == 0.9
 
     result = store.update(ParameterUpdate(values={"inverted_pendulum.mass": "70"}), S.IDLE)
     assert result.ok, result.issues
     ui = yaml.safe_load(path.read_text(encoding="utf-8"))["expmaster_ui"]["ros__parameters"]
-    assert ui == {"leg_length": 0.9, "delay_ap": 12.0, "passive_stiffness_compensation": True}
+    assert ui == {"leg_length": 0.9, "trunk_length": 0.525, "delay_ap": 12.0, "passive_stiffness_compensation": True}
 
 
 def test_unknown_parameter_under_riser_node_is_still_an_error(monkeypatch, tmp_path) -> None:
