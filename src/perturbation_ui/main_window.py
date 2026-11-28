@@ -9,6 +9,7 @@ from __future__ import annotations
 from PySide6.QtWidgets import QFrame, QMainWindow, QTabWidget, QVBoxLayout, QWidget
 
 from perturbation_ui.backend.interface import BackendInterface
+from perturbation_ui.backend.robot_session import RobotSession
 from perturbation_ui.backend.generator.draft import new_draft
 from perturbation_ui.backend.generator.writer import open_for_extend
 from perturbation_ui.widgets.run_controller import RunController
@@ -25,6 +26,7 @@ from perturbation_ui.widgets.tabs.results_tab import ResultsTab
 from perturbation_ui.widgets.tabs.safety_tab import SafetyTab
 from perturbation_ui.widgets.tabs.synchronization_tab import SynchronizationTab
 from perturbation_ui.widgets.tabs.schedule_tab import ScheduleTab
+from perturbation_ui.widgets.tabs.riser_tab import RiserTab
 from perturbation_ui.widgets.tabs.setup_tab import STATUS_VALID, STATUS_NOT_LOADED, SetupTab
 
 # Module-level ordered tab registry. Parameters is first and active by default
@@ -45,7 +47,7 @@ TAB_SPECS: list[tuple[type[QWidget], str]] = [
 class MainWindow(QMainWindow):
     """QMainWindow whose central widget holds [StatusBanner, QTabWidget]."""
 
-    def __init__(self, backend: BackendInterface) -> None:
+    def __init__(self, backend: BackendInterface, robot_session: RobotSession | None = None) -> None:
         super().__init__()
 
         self.backend = backend
@@ -74,6 +76,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.tabs, 1)
 
         self._build_tabs()
+        self._riser_tab = None
+        if robot_session is not None:
+            self._riser_tab = RiserTab(robot_session, backend.get_library_metadata)
+            self.tabs.insertTab(self.tabs.indexOf(self._schedule_tab) + 1, self._riser_tab, "RISER")
         self.tabs.setCurrentIndex(0)
 
         self.setCentralWidget(central)
@@ -94,6 +100,8 @@ class MainWindow(QMainWindow):
         state_text = str(getattr(state, "value", state))
         self._live_monitor_tab.set_capture_allowed(state_text not in ("ARMED", "RUNNING"))
         self._parameters_tab.on_run_state_changed(state_text)
+        if self._riser_tab is not None:
+            self._riser_tab.on_run_state_changed(state_text)
 
     def _on_parameters_dirty_changed(self, dirty: bool) -> None:
         index = self.tabs.indexOf(self._parameters_tab)
@@ -141,6 +149,8 @@ class MainWindow(QMainWindow):
 
     def _on_setup_library_changed(self, status: str) -> None:
         self._synchronization_tab.refresh()
+        if self._riser_tab is not None:
+            self._riser_tab.on_library_changed(status)
         if status == STATUS_VALID:
             draft, issues = open_for_extend(self._setup_tab._path_edit.text())
             if draft is not None:
@@ -156,10 +166,14 @@ class MainWindow(QMainWindow):
             self._setup_tab.show_empty_library()
             self._perturbations_tab.on_library_changed(STATUS_NOT_LOADED)
             self._schedule_tab.on_library_changed(STATUS_NOT_LOADED)
+            if self._riser_tab is not None:
+                self._riser_tab.on_library_changed(STATUS_NOT_LOADED)
             return
         result = self.backend.set_working_library(draft)
         self._synchronization_tab.refresh()
         self._setup_tab.show_working_library(result.metadata, draft.source_path, dirty)
+        if self._riser_tab is not None:
+            self._riser_tab.on_library_changed(STATUS_VALID)
         if dirty:
             self._perturbations_tab.on_working_library_changed()
             self._schedule_tab.on_working_library_changed()
@@ -190,4 +204,6 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         self._live_monitor_tab.shutdown()
+        if self._riser_tab is not None:
+            self._riser_tab.shutdown()
         super().closeEvent(event)
