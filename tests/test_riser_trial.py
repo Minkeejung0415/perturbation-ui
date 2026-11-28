@@ -1,0 +1,140 @@
+import pytest
+from fakes_riser import FakeRosPort, FakeProcessPort
+from perturbation_ui.backend.riser.trial import prepare_trial, start_recording, start_playback, finish_trial, trial_event_payload, DEACTIVATE_ORDER
+from perturbation_ui.backend.riser.ports import CallResult, ParamResult, RiserError
+from perturbation_ui.backend.riser.settings import RiserSettings, PENDULUM, CALIBRATION, WRENCH_PLOT_BCAST
+
+S = RiserSettings()
+CHANGES = {"ankle_wrench": {"perturbation.csv_path": "/x.csv"}, "inverted_pendulum": {"mass": 71.3}}
+
+
+def ros():
+    r = FakeRosPort(launched=True)
+    r.controllers[PENDULUM], r.controllers[CALIBRATION] = "active", "inactive"
+    return r
+
+
+def test_prepare_order():
+    r = ros()
+    prepare_trial(r, CHANGES, settings=S)
+    assert [c[0] for c in r.calls] == ["list_controllers", "switch_controllers", "set_parameters",
+        "set_parameters", "configure_controller", "configure_controller", "switch_controllers",
+        "switch_controllers", "call_set_bool", "switch_controllers"]
+    assert r.calls[1][1:3] == ((), DEACTIVATE_ORDER)
+    assert r.calls[8][1:3] == ("/ankle_wrench/tare", False)
+
+
+def test_inactive_pendulum_skipped():
+    r = ros()
+    r.controllers[PENDULUM] = "inactive"
+    prepare_trial(r, CHANGES, settings=S)
+    assert PENDULUM not in r.calls[1][2]
+
+
+def test_calibration_single_swap():
+    r = ros()
+    r.controllers[PENDULUM], r.controllers[CALIBRATION] = "inactive", "active"
+    prepare_trial(r, CHANGES, settings=S)
+    assert r.calls[-1][1:3] == ((PENDULUM,), (CALIBRATION,))
+
+
+@pytest.mark.parametrize("state", [None, "inactive"])
+def test_optional_consumer_skipped(state):
+    r = ros()
+    if state is None:
+        del r.controllers[WRENCH_PLOT_BCAST]
+    else:
+        r.controllers[WRENCH_PLOT_BCAST] = state
+    prepare_trial(r, CHANGES, settings=S)
+    assert all(WRENCH_PLOT_BCAST not in c[1] + c[2] for c in r.calls if c[0] == "switch_controllers")
+
+
+def test_switch_refusal():
+    r = ros()
+    r.responses["switch_controllers"] = CallResult(False, "x")
+    with pytest.raises(RiserError, match="switch_controller refused: x"):
+        prepare_trial(r, CHANGES, settings=S)
+    assert not any(c[0] == "set_parameters" for c in r.calls)
+
+
+def test_parameter_refusal():
+    r = ros()
+    r.set_parameters = lambda *args: (ParamResult("perturbation.csv_path", False, "r"),)
+    with pytest.raises(RiserError, match="ankle_wrench rejected perturbation.csv_path: r"):
+        prepare_trial(r, CHANGES, settings=S)
+
+
+def test_configure_refusal():
+    r = ros()
+    r.responses["configure_controller"] = CallResult(False, "bad config")
+    with pytest.raises(RiserError, match="configure ankle_wrench failed: bad config"):
+        prepare_trial(r, CHANGES, settings=S)
+
+
+def test_tare_refusal():
+    r = ros()
+    r.responses["/ankle_wrench/tare"] = CallResult(False, "no feedback")
+    with pytest.raises(RiserError, match="standing tare refused: no feedback"):
+        prepare_trial(r, CHANGES, settings=S)
+
+
+def test_abort_between_steps():
+    r = ros()
+    with pytest.raises(RiserError, match="trial preparation aborted"):
+        prepare_trial(r, CHANGES, settings=S, abort=lambda: len(r.calls) >= 2)
+    assert len(r.calls) == 2
+
+
+def test_recorder_ready():
+    p = FakeProcessPort()
+    original = p.start
+    def start(*args):
+        h = original(*args)
+        h.ready_patterns.add("Listening for topics")
+        return h
+    p.start = start
+    h = start_recording(p, {}, "/bags/one", ["/clock"], settings=S)
+    assert h.name == "rosbag_trial" and not p.stopped
+
+
+def test_recorder_timeout_and_exit():
+    p = FakeProcessPort()
+    with pytest.raises(RiserError, match="did not start listening within 20 s"):
+        start_recording(p, {}, "/bags/one", ["/clock"], settings=S)
+    assert p.stopped == p.started
+    original = p.start
+    def start(*args):
+        h = original(*args)
+        h.exit(1)
+        h.lines = ["disk full"]
+        return h
+    p.start = start
+    with pytest.raises(RiserError, match="disk full"):
+        start_recording(p, {}, "/bags/two", ["/clock"], settings=S)
+
+
+def test_playback_and_refusal():
+    r = ros()
+    assert start_playback(r, multisine_peak_nm=2, settings=S, trial_index=1, csv_path="/x.csv", wall_time="now") == 0
+    assert [c[0] for c in r.calls] == ["call_trigger", "call_set_bool", "publish_trial_event"]
+    r.calls.clear()
+    r.responses["/ankle_wrench/play_perturbation"] = CallResult(False, "busy")
+    with pytest.raises(RiserError, match="play_perturbation refused: busy"):
+        start_playback(r, multisine_peak_nm=2, settings=S, trial_index=1, csv_path="/x.csv", wall_time="now")
+    assert len(r.calls) == 1
+
+
+def test_finish_and_metadata():
+    r, p = ros(), FakeProcessPort()
+    h = p.start("bag", ["fake"], {})
+    assert finish_trial(r, p, h, "/bags/one", completed=True, multisine_on=True, settings=S,
+                        exists=lambda path: True) == "/bags/one"
+    assert p.stopped == [h] and r.events[-1]["event"] == "trial_finished"
+    with pytest.raises(RiserError, match="recording not finalized: metadata.yaml missing"):
+        finish_trial(r, p, h, "/bags/one", completed=True, multisine_on=False, settings=S, exists=lambda path: False)
+
+
+def test_event_payload():
+    assert trial_event_payload("playback_started", trial_index=2, sim_time_s=12.5,
+        wall_time="2026-11-27T10:15:00", csv_path="/x.csv") == {"event": "playback_started",
+        "trial": 2, "sim_time_s": 12.5, "wall_time": "2026-11-27T10:15:00", "csv_path": "/x.csv"}
