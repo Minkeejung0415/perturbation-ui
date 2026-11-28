@@ -1,0 +1,62 @@
+import pytest
+from fakes_riser import FakeRobotSession, FakeRosPort, FakeProcessPort
+from perturbation_ui import riser_composition as composition
+from perturbation_ui.main_window import MainWindow, TAB_SPECS
+from perturbation_ui.backend.riser.executor import RiserExecutor
+
+
+def test_selection():
+    assert composition.use_riser(["expmaster", "--riser"], {})
+    assert composition.use_riser([], {"EXPMASTER_BACKEND": "riser"})
+    assert not composition.use_riser([], {"EXPMASTER_BACKEND": "myrio"})
+
+
+def test_non_linux_refused():
+    with pytest.raises(SystemExit, match="--riser needs the UI running inside WSL"):
+        composition.make_riser_backend(object, {}, platform="win32")
+
+
+def test_backend_seams(monkeypatch):
+    fake = FakeRobotSession()
+    fake.hardware_status = lambda: ("test", True)
+    monkeypatch.setattr(composition, "RiserService", lambda *args, **kwargs: fake)
+    class Backend:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+    backend, service = composition.make_riser_backend(Backend, {}, platform="linux",
+        ros_port=FakeRosPort(), process_port=FakeProcessPort())
+    assert service is fake
+    assert backend.kwargs["hardware_status"] == fake.hardware_status
+    assert isinstance(backend.kwargs["executor_factory"](lambda: 0, lambda: None), RiserExecutor)
+    assert backend.kwargs["parameters_path"] == composition.default_parameters_path()
+
+
+def test_default_tabs_unchanged(qtbot, stub_backend):
+    window = MainWindow(stub_backend)
+    qtbot.addWidget(window)
+    assert [window.tabs.tabText(i) for i in range(window.tabs.count())] == [label for _, label in TAB_SPECS]
+    window.close()
+
+
+def test_riser_tab_placement_and_shutdown(qtbot, stub_backend):
+    session = FakeRobotSession()
+    window = MainWindow(stub_backend, robot_session=session)
+    qtbot.addWidget(window)
+    names = [window.tabs.tabText(i) for i in range(window.tabs.count())]
+    assert names[names.index("Schedule") + 1] == "RISER"
+    window.close()
+    assert "shutdown" in session.requested
+
+
+def test_library_and_run_forwarding(qtbot, stub_backend, monkeypatch):
+    window = MainWindow(stub_backend, robot_session=FakeRobotSession())
+    qtbot.addWidget(window)
+    calls = []
+    monkeypatch.setattr(window._riser_tab, "on_library_changed", calls.append)
+    window._on_setup_library_changed("NOT_LOADED")
+    assert calls
+    states = []
+    monkeypatch.setattr(window._riser_tab, "on_run_state_changed", states.append)
+    window._on_run_state_changed()
+    assert states
+    window.close()
