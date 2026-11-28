@@ -9,10 +9,10 @@ import uuid
 import yaml
 
 from perturbation_ui.backend.robot_session import RobotSessionSnapshot, SessionStep as Step
-from . import bringup, participant, abort, config_export, participant_sdf, plotjuggler, csv_export
-from .commands import pkg_share_argv, spawner_argv
+from . import bringup, participant, abort, config_export, participant_sdf, plotjuggler, csv_export, trial
+from .commands import pkg_share_argv, unique_bag_dir
 from .paths import require_safe_abs_path, session_cache_dir
-from .ports import RiserError
+from .ports import RiserError, TrialStatus
 from .settings import PENDULUM, CALIBRATION
 from .worker import RiserWorker
 
@@ -32,7 +32,7 @@ ALLOWED_ACTIONS = {step: frozenset(actions) for step, actions in {
 
 class RiserService:
     def __init__(self, settings, ros, proc, *, parameters_path, session_dir=None, worker=None,
-                 clock=time.monotonic, sleep=time.sleep, read_text=None, stamp=None):
+                 clock=time.monotonic, sleep=time.sleep, read_text=None, stamp=None, exists=os.path.exists):
         self.settings, self.ros, self.proc = settings, ros, proc
         self._clock, self._sleep = clock, sleep
         self._stamp = stamp or (lambda: datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
@@ -50,6 +50,10 @@ class RiserService:
         self._needs_reengage_setup = False
         self._generation = 0
         self._closed = False
+        self._exists = exists
+        self._trial = None
+        self._trial_state = TrialStatus()
+        self._finishing = False
 
     def _set(self, **changes):
         with self._lock:
@@ -159,7 +163,7 @@ class RiserService:
             bringup.wait_homed(self.ros, **self._waits())
             self._check()
             self._set(step=Step.HOMED, attached=False)
-        return self._job("launch", run, start=Step.LAUNCHING, fatal=True)
+        return self._job("launch", run, start=Step.LAUNCHING, fatal=True, after_abort=True)
 
     def attach(self):
         def run():
@@ -177,7 +181,7 @@ class RiserService:
                 bringup.wait_homed(self.ros, **self._waits())
                 self._check()
                 self._set(step=Step.HOMED)
-        return self._job("attach", run, start=Step.LAUNCHING, fatal=True)
+        return self._job("attach", run, start=Step.LAUNCHING, fatal=True, after_abort=True)
 
     def tare_empty(self):
         def run():
@@ -257,6 +261,10 @@ class RiserService:
                 return False
             self._generation += 1
             self._set(busy=True, busy_text="abort motion")
+            context = self._trial
+            if context is not None and self._state.step == Step.TRIAL_ACTIVE:
+                context["aborted"] = True
+                self._trial_state = replace(self._trial_state, phase="failed", error="RISER motion aborted from the RISER tab")
         def run():
             try:
                 try:
@@ -266,6 +274,11 @@ class RiserService:
                     restore = {}
                 for problem in abort.abort_motion(self.ros, restore, settings=self.settings):
                     self._error(problem)
+                if context is not None:
+                    try:
+                        self._finalize_context(context, completed=False)
+                    except Exception as exc:
+                        self._error(exc)
                 self._needs_reengage_setup = True
                 self._set(step=Step.HOLDING)
             finally:
@@ -301,6 +314,11 @@ class RiserService:
         if self.ros.is_connected():
             for problem in abort.abort_motion(self.ros, {}, settings=self.settings, restore_params=False):
                 self._error(problem)
+        if self._trial is not None:
+            try:
+                self._finalize_context(self._trial, completed=False)
+            except Exception as exc:
+                self._error(exc)
         for handle in (self._plot_handle, self._launch_handle):
             if handle:
                 try:
@@ -346,6 +364,147 @@ class RiserService:
     def hardware_status(self):
         snapshot = self.snapshot()
         return f"RISER Gazebo: {snapshot.step.value}", snapshot.step != Step.DISCONNECTED and self.ros.is_connected()
+
+    def sim_time_s(self):
+        return self.ros.sim_time_s()
+
+    def trial_status(self):
+        with self._lock:
+            return replace(self._trial_state, sim_now_s=self.sim_time_s())
+
+    def _trial_failed(self, context, exc):
+        self._error(exc)
+        with self._lock:
+            if self._trial is context and not context.get("aborted"):
+                self._trial_state = replace(self._trial_state, phase="failed", error=str(exc))
+                self._set(busy=False, busy_text="")
+
+    def begin_trial(self, plan, metadata):
+        try:
+            with self._lock:
+                snapshot = self.snapshot()
+                allowed_step = snapshot.step in (Step.ENGAGED, Step.HOLDING, Step.WEIGHED)
+                if not allowed_step and not (self._finishing and snapshot.step == Step.TRIAL_ACTIVE):
+                    raise RiserError(f"RISER is not ready for a trial (step {snapshot.step.value}): finish the RISER tab sequence first")
+                if snapshot.busy and not self._finishing:
+                    raise RiserError("RISER is busy; wait for the current action")
+                if not snapshot.bag_root:
+                    raise RiserError("choose a recording folder in the RISER tab first")
+                exported = csv_export.export_ap_torque_csv(plan, metadata,
+                    csv_export.ApTorqueMapping(snapshot.ap_variable, self.settings.csv_cap_nm))
+                doc = self._load_parameters_doc()
+                mass, source = self._mass(doc)
+                csv_path = require_safe_abs_path(csv_export.write_csv_atomic(self.session_dir, plan.index, exported))
+                changes = config_export.trial_parameter_changes(doc, csv_path=csv_path,
+                    sample_period_s=exported.sample_period_s, pendulum_mass=mass)
+                bag_dir = unique_bag_dir(snapshot.bag_root, self.session_dir.name, plan.index,
+                    self._stamp(), exists=self._exists)
+                context = dict(plan=plan, csv_path=csv_path, changes=changes, bag_dir=bag_dir,
+                    handle=None, finalized=False, aborted=False, peak=changes["ankle_wrench"].get("perturbation.multisine_peak_nm", 0.))
+                self._trial = context
+                self._finishing = False
+                self._trial_state = TrialStatus(phase="preparing", sample_period_s=exported.sample_period_s,
+                    sample_count=exported.sample_count, bag_dir=bag_dir)
+                self._set(step=Step.TRIAL_ACTIVE, busy=True, busy_text=f"prepare trial {plan.index}",
+                    subject_mass_kg=mass, mass_source=source)
+            def prepare():
+                try:
+                    self._check()
+                    states = {c.name: c.state for c in self.ros.list_controllers(self.settings.service_s)}
+                    if PENDULUM not in states:
+                        code, output = self.proc.run(spawner_argv(self._merged), self._env, self.settings.service_s)
+                        if code:
+                            raise RiserError(f"pendulum spawner exit code {code}: {output}")
+                    trial.prepare_trial(self.ros, changes, settings=self.settings, abort=self._worker.abort_requested)
+                    self._check()
+                    context["handle"] = trial.start_recording(self.proc, self._env, bag_dir,
+                        self.settings.bag_topics, settings=self.settings)
+                    self._check()
+                    with self._lock:
+                        if self._trial is context:
+                            self._trial_state = replace(self._trial_state, phase="prepared")
+                            self._set(busy=False, busy_text="")
+                except Exception as exc:
+                    if self._worker.abort_requested() and context["handle"] is not None:
+                        try:
+                            self._finalize_context(context, completed=False)
+                        except Exception as finalize_error:
+                            self._error(finalize_error)
+                    self._trial_failed(context, exc)
+            if not self._worker.submit(f"prepare trial {plan.index}", prepare, after_abort=True):
+                raise RiserError("RISER worker refused trial preparation")
+        except Exception as exc:
+            message = str(exc)
+            self._error(message)
+            raise RiserError(message) from exc
+
+    def start_playback(self):
+        with self._lock:
+            if self._trial_state.phase != "prepared":
+                return
+            context = self._trial
+            self._trial_state = replace(self._trial_state, phase="starting")
+        def play():
+            try:
+                self._check()
+                started = trial.start_playback(self.ros, multisine_peak_nm=context["peak"],
+                    settings=self.settings, trial_index=context["plan"].index, csv_path=context["csv_path"],
+                    wall_time=datetime.now(timezone.utc).isoformat())
+                self._check()
+                with self._lock:
+                    if self._trial is context:
+                        self._trial_state = replace(self._trial_state, phase="playing", playback_started_sim_s=started)
+            except Exception as exc:
+                self._trial_failed(context, exc)
+        if not self._worker.submit("start playback", play):
+            self._trial_failed(context, RiserError("RISER worker refused playback"))
+
+    def _finalize_context(self, context, *, completed):
+        if context["handle"] is not None and not context["finalized"]:
+            try:
+                trial.finish_trial(self.ros, self.proc, context["handle"], context["bag_dir"],
+                    completed=completed, multisine_on=context["peak"] > 0, settings=self.settings,
+                    exists=self._exists, trial_index=context["plan"].index, csv_path=context["csv_path"])
+                self._set(last_bag_dir=context["bag_dir"])
+            finally:
+                context["finalized"] = True
+
+    def end_trial(self, *, completed):
+        with self._lock:
+            context = self._trial
+            if context is None or context["finalized"]:
+                return
+            if not completed:
+                self._generation += 1
+            self._finishing = completed
+        def finish():
+            try:
+                if not completed:
+                    try:
+                        restore = self._restore()
+                    except Exception as exc:
+                        self._error(exc)
+                        restore = {}
+                    for problem in abort.abort_motion(self.ros, restore, settings=self.settings):
+                        self._error(problem)
+                    self._needs_reengage_setup = True
+                self._finalize_context(context, completed=completed)
+                with self._lock:
+                    if self._trial is context:
+                        self._trial_state = replace(self._trial_state, phase="finished" if completed else "failed")
+                        self._set(step=Step.ENGAGED if completed else Step.HOLDING, busy=False, busy_text="")
+            except Exception as exc:
+                self._trial_failed(context, exc)
+                if not completed:
+                    self._set(step=Step.HOLDING)
+            finally:
+                self._cache_controllers()
+                if self._trial is context:
+                    self._finishing = False
+        submitted = (self._worker.submit("finish trial", finish) if completed else
+                     self._worker.submit_abort("abort trial", finish))
+        if not submitted:
+            self._trial_failed(context, RiserError("RISER worker refused trial finalization"))
 
     def shutdown(self):
         with self._lock:

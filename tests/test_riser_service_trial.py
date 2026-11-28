@@ -135,3 +135,29 @@ def test_executor_over_service(setup_service):
     assert e.tick() == TickEvent.COMPLETED
     e.stop()
     assert s.trial_status().phase == "finished" and s.snapshot().last_bag_dir
+
+
+def test_next_trial_waits_behind_recorder_finalization(setup_service):
+    s, p, m = ready(setup_service)
+    original = s._worker
+    pending = []
+    class DeferredWorker:
+        def submit(self, name, fn, **kwargs):
+            pending.append(fn)
+            return True
+        def abort_requested(self):
+            return False
+    s.begin_trial(p, m)
+    s._worker = DeferredWorker()
+    try:
+        s.end_trial(completed=True)
+        s.begin_trial(replace(p, index=2), m)
+        assert len(pending) == 2
+        pending.pop(0)()
+        assert s.trial_status().phase == "preparing"
+        pending.pop(0)()
+        assert s.trial_status().phase == "prepared"
+        assert "trial02" in s.trial_status().bag_dir
+        assert "trial01" in s.snapshot().last_bag_dir
+    finally:
+        s._worker = original
