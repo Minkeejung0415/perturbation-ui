@@ -1,0 +1,500 @@
+# Raw pylabview summary of V11 LabVIEW VIs (2026-12-04)
+# Source: Position Controller UC - V11/UBCRobotCode/RTR4_Ongoing/Library. FP = front panel labels, BD = block diagram text, prims = primitive resIDs (partly unmapped).
+=== AddPosPertAddDiff_dev
+  FP: Pane | Pert_t | I.P. out | I.P.  in | Angle | error out | source | code | status | &#x00; | error in (no error)
+  BD text: If NaN, throw error | LimitMovementForPosPert_dev.vi | status | code | source | False | No Error
+  prims: Addx1, 1128x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, LimitMovementForPosPert_dev.vi, StateSpaceModel.lvclass
+=== LimitMovementForPosPert_dev
+  FP: Pane | Angular Acceleration | Angular Velocity | I.P. out | I.P. in | Velocity Limit | Acceleration Limit | Angle | x_new | error out | source | code | status | &#x00; | error in (no error)
+  BD text: Old Angle and Old velocity has been changed to the new ones. ! Might Cause issues | NOTE: The state for velocity is being updated with the state from the Torque-to -Position state space model (i.e. input Angular Velocity) and not via the velocity limits.  This is to avoid adding velocity into the perturbation to make it a true perturbation addition. PAF - 26-07-2023 | limit move.vi | update.vi | deg2rad.vi | write_x_k.vi | Acceleration Limit | No Error
+  prims: 1059x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, StateSpaceModel.lvclass, deg2rad.vi, limit move.vi, update.vi, write_x_k.vi
+=== LoadState_dev
+  FP: Pane | AngVel | Angle | Pendulum out | Pendulum in | error out | source | code | status | &#x00; | error in (no error)
+  BD text: No Error
+  prims: 
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, StateSpaceModel.lvclass
+=== ScalingAnglesAP
+  FP: Pane | FootPlatePert | BackboardPert | PendulumAngle | AngleFP | Footplate 
+ScalingFactor | I.P. out | I.P.  in | AngleBB | Backboard 
+ScalingFactor | Angle Buffer | Numeric | error out | source | code | status | &#x00; | error in (no error)
+  BD text: Pendulum Angle | No Error
+  prims: Addx2, Multiplyx2, 1127x2, 1069x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass
+=== TransformData
+  FP: Pane | FP out | FP in | DAQtransformded | Numeric | Rotation matrix | &#x00; | Real Matrix Element | DAQin | error out | source | code | status | error in (no error)
+  BD text: This vi is for adjusting the coordinate system from Patrick's side. We may not need to use it. Therefore, the rotation matrix is set to an identity matrix. | A x B.vi | index | Numeric | No Error
+  prims: 1908x2
+  links: A x B.vi, ForcePlate.lvclass, Layer.lvclass, RealMatrix.ctl, Unload.lvclass, Vector x A.vi
+=== TransformFP_Measures
+  FP: Pane | IP out | IP in | InputFP | Numeric | Transformed FP | Numeric 3 | error out | source | code | status | &#x00; | error in (no error)
+  BD text: Cross Product.vi | B Vector | Numeric | index | Numeric 3 | No Error
+  prims: 1908x1
+  links: Cross Product.vi, DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass
+=== boundaryAngleCheck
+  FP: Pane | LowBound | HighBound | past? | hitLimit | OFF | ML in | AP in | error out | source | code | status | &#x00; | error in (no error)
+  BD text: No Error
+  prims: 1062x1, 1111x1, 1110x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, StateSpaceModel.lvclass
+=== bufferedAngleDelay
+  FP: Pane | Delayed  2 | x/y | x+y | x-y | Waveform Chart | Time | Amplitude | Delay (ms) | Control Torque | I.P. out | I.P.  in | Delayed Torque | error out | source | code | status | &#x00; | error in (no error)
+  BD text: Array To Matrix.vi | True | y | Error
+  prims: Dividex2, 1809x2, Less?x2, Multiplyx2, 8509x1, Addx1, Subtractx1, 1111x1, Abs?x1, Greater?x1, Selectx1
+  links: Array To Matrix - RA.vi, Array To Matrix.vi, DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, RealMatrix.ctl, StateSpaceModel.lvclass, Unload.lvclass
+=== checkVelHoming
+  FP: Pane | homingVel | acc | isNotRegularHoming? | I.P. out | I.P.  in | error out | source | code | status | &#x00; | error in (no error)
+  BD text: y | True | lower limit | acc | No Error
+  prims: 1069x3, 1110x3, Dividex2, 1516x2, 1064x1, 1127x1, Subtractx1, 1054x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, StateSpaceModel.lvclass
+=== deceleration
+  FP: Pane | I.P. out | I.P. in | Velocity Limit | Acceleration Limit | Angle | x_new | error out | source | code | status | &#x00; | error in (no error)
+  BD text: limitMoveInDeceleration.vi | update.vi | deg2rad.vi | write_x_k.vi | Acceleration Limit | No Error
+  prims: 1059x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, StateSpaceModel.lvclass, deg2rad.vi, limitMoveInDeceleration.vi, update.vi, write_x_k.vi
+=== deg2mm_AP
+  FP: Pane | Shoulder(mm) | Hip(mm) | Degree(hip&sho) | IP in 2 | IP in | Degree (footplate) | FootpPlate (mm) | BlackBoard(mm) | Degree(backboard) | error out | source | code | status | &#x00; | error in (no error)
+  BD text: degrees to radians | (x/180.0)*pi | deg2rad.vi | m2mm.vi | readParamsFootplate.vi | ?? | a3 | d1 | a2 | Slid_zm | theta23 | 1
+2
+3 | theta2 = acos((Slid_zm+a3*cos(theta23))/a2);
+d1 = (a3*sin(theta23)-a2*sin(theta2)); | NIMS_Finalize Error.vi | NIMS_NodeEndStatement_Output.vi | NIMS_sin(C).vi | No Error | error out | Pane | status | code | source | readParamsBackboard.vi | Slid_xm | 1
+2 | theta2 = acos((-Slid_zm-a3*cos(theta23))/a2);
+d1 = Slid_xm-a3*sin(theta23)-a2*sin(theta2); | Wire the error cluster across even in the "No Error"
+case so that warnings get propagated. | y | mm | Error
+  prims: Multiplyx9, Subtractx6, Addx5, 1200x3, 1152x2, 1207x2, Dividex2, 1201x2, 1069x1
+  links: 3NIMS_sin(C)_6504C6AC704B4661870B0E93397B11C4_001.vi, B11C4.lvgen3NIMS_sin(C)_6504C6AC704B4661870B0E93397B11C4_001.vi, DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, NIMS_Finalize Error.vi, NIMS_NodeEndStatement_Output.vi, NIMS_TargetSyntax_BIFInfo.ctl, NIMS_TargetSyntax_BIFSignature.ctl, NIMS_sin(C).vi, NIMS_sin(C)_6504C6AC704B4661870B0E93397B11C4_001.vi, NodeEndStatement_Output_53EC0D466D134D7ABD903AC30B43404B_009.vi, StateSpaceModel.lvclass, Unload.lvclass, deg2rad.vi, m2mm.vi, readParamsBackboard.vi, readParamsFootplate.vi
+=== deg2mm_All
+  FP: Pane | Shoulder(mm) | Hip(mm) | Degree(hip&sho) | IP in 2 | IP in | Degree (footplate) | FootpPlate (mm) | BlackBoard(mm) | Degree(backboard) | error out | source | code | status | &#x00; | error in (no error)
+  BD text: degrees to radians | (x/180.0)*pi | deg2rad.vi | m2mm.vi | readParamsFootplate.vi | ?? | a3 | d1 | a2 | Slid_zm | theta23 | 1
+2
+3 | theta2 = acos((Slid_zm+a3*cos(theta23))/a2);
+d1 = (a3*sin(theta23)-a2*sin(theta2)); | NIMS_Finalize Error.vi | NIMS_NodeEndStatement_Output.vi | NIMS_sin(C).vi | No Error | error out | Pane | status | code | source | readParamsBackboard.vi | Slid_xm | 1
+2 | theta2 = acos((-Slid_zm-a3*cos(theta23))/a2);
+d1 = Slid_xm-a3*sin(theta23)-a2*sin(theta2); | Wire the error cluster across even in the "No Error"
+case so that warnings get propagated. | y | upper limit | lower limit | mm
+  prims: Multiplyx9, Subtractx6, Addx5, 1200x3, 1152x2, 1207x2, Dividex2, 1201x2, 1127x1, 1069x1
+  links: 3NIMS_sin(C)_6504C6AC704B4661870B0E93397B11C4_001.vi, B11C4.lvgen3NIMS_sin(C)_6504C6AC704B4661870B0E93397B11C4_001.vi, DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, NIMS_Finalize Error.vi, NIMS_NodeEndStatement_Output.vi, NIMS_TargetSyntax_BIFInfo.ctl, NIMS_TargetSyntax_BIFSignature.ctl, NIMS_sin(C).vi, NIMS_sin(C)_6504C6AC704B4661870B0E93397B11C4_001.vi, NodeEndStatement_Output_53EC0D466D134D7ABD903AC30B43404B_009.vi, StateSpaceModel.lvclass, Unload.lvclass, deg2rad.vi, m2mm.vi, readParamsBackboard.vi, readParamsFootplate.vi
+=== flushQueue
+  FP: Pane | I.P. out | I.P.  in | error out | source | code | status | &#x00; | error in (no error)
+  BD text: element | No Error
+  prims: 1809x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, StateSpaceModel.lvclass
+=== getBodySegments
+  FP: Pane | IP in 2 | IP in | error out | source | code | status | &#x00; | error in
+  BD text: This VI map the whole body mass and weight to masses, lengths, and CoMs of trunk, leg, and pelvis. | Modified: from 0.0805 to 0.1465 | Modified:
+from 0.497 to 0.536 | Check 0.105 | Equation reference: https://www1.udel.edu/biology/rosewc/kaap427627/notes/anthropometry%20formulas.pdf | No Error
+  prims: Multiplyx6
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass
+=== getBoundaryDampenedTorque
+  FP: Pane | I.P. out | I.P. in | output Torque | Input Torque | error out | source | code | status | &#x00; | error in (no error)
+  BD text: NI-PXIe8133\RTR4_Vars.lvlib\DistributedInertia-On | readMomentofInertia.vi | Gravity.vi | mgl scaling.vi | comp | grav_comp | corr_damping | scaling | x_ramp | upper limit | lower limit | CD | Comp | False | deg2rad.vi | No Error
+  prims: Subtractx3, Multiplyx2, 1061x2, 1127x2, Addx1, 1516x1, 1064x1, 1118x1, 1062x1, 1117x1, 1102x1, Dividex1, 1054x1
+  links: Code based off of Boundary_v3.vi, DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, Gravity.vi, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass, deg2rad.vi, mgl scaling.vi, readMomentofInertia.vi
+=== getBoundaryDampenedTorqueML
+  FP: Pane | Output Torque | I.P. in | I.P. out | Input Torque | error out | source | code | status | &#x00; | error in (no error)
+  BD text: -15 CD for A/P direction | NI-PXIe8133\RTR4_Vars.lvlib\DistributedInertia-On | readMomentofInertia.vi | Gravity.vi | mgl scaling.vi | comp | grav_comp | corr_damping | scaling | x_ramp | upper limit | lower limit | CD | Comp | False | deg2rad.vi | No Error
+  prims: Subtractx3, Multiplyx2, 1061x2, 1127x2, Addx1, 1516x1, 1064x1, 1118x1, 1062x1, 1117x1, 1102x1, Dividex1, 1054x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, Gravity.vi, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass, deg2rad.vi, mgl scaling.vi, readMomentofInertia.vi
+=== getCompensatedMoment
+  FP: Pane | CompFP | ForcePlate Measurements[5] | Velocity | ForcePlate Measurements | Numeric | I.P. out | I.P. in | Position | Acceleration | Force Plate | error out | source | code | status | &#x00; | error in (no error)
+  BD text: Move this vi to force plate class if this vi does not need IP's info. | readParams.vi | ?? | g | Mx_comp | Fy_comp | Fz_comp | MathScript Node | 1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16 | %TO DO
+% - get correct values in forcplate class for z3 and gamma
+% - Check if all M_comp==0 for different rotation positions/accelerations
+% - If incorrect: remove m_fp*z3^2 in last term although pretty confident it is correct
+
+% second term misses a distance
+
+% last term taken from ubc, might need to be altered to setup
+
+%m_fp*g*D_zcm*sin(Angle) - m_fp*D_rcm*D_zcm*Accel + (I_fp+m_fp*D_rcm^2)*Accel;
+
+
+Mx_comp = 1.0;
+Fy_comp = 1.0;
+Fz_comp = 1.0; | NIMS_Finalize Error.vi | NIMS_NodeEndStatement_Output.vi | No Error | error out | Pane | status | code | source | Gravity.vi | ForcePlate Measurements[5] | Error
+  prims: 1168x1
+  links: DelayedAvg.lvclass, ForcePlate.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, Gravity.vi, InvertedPendulum.lvclass, Layer.lvclass, NIMS_Finalize Error.vi, NIMS_NodeEndStatement_Output.vi, NodeEndStatement_Output_53EC0D466D134D7ABD903AC30B43404B_001.vi, StateSpaceModel.lvclass, Unload.lvclass, readParams.vi
+=== getCompensatedMomentML
+  FP: Pane | I.P. AP out | I.P. AP in | Compensated Moment | Input Moment | error out | source | code | status | &#x00; | error in (no error)
+  BD text: ?? | Mx | M_comp | 1 | M_comp = Mx; | NIMS_Finalize Error.vi | NIMS_NodeEndStatement_Output.vi | No Error | error out | Pane | status | code | source | Input Moment
+  prims: 
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.lvclass, Layer.lvclass, NIMS_Finalize Error.vi, NIMS_NodeEndStatement_Output.vi, NodeEndStatement_Output_53EC0D466D134D7ABD903AC30B43404B_001.vi, StateSpaceModel.lvclass, Unload.lvclass
+=== getDisplacementsFromAngles
+  FP: Pane | Pelvis Length 2 | Ankle Width 2 | Height | CoM | Pelvis Length | Ankle Width | Leg Length | Trunk Length | Waveform Chart 2 | Time | Amplitude | Waveform Chart | MLScaling | IP out | IP in | legAngle (rad) | shoulderDisplacment (mm) | pelvisDisplacment (mm) | pelvisAngle (rad) | error out | source | code | status | &#x00; | error in
+  BD text: This VI computes linear motion of leg and pelvis from the angles of leg and pelvis. | 280 | ?? | trunkLength | legLength | pelvisLength | ankleWidth | pelvisAngle | legAngle | pelvisDisplacement | shoulderDisplacement | 1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13 | % Compute linear displacements of leg and pelvis 
+% from their angles
+
+shoulderDisplacement = sin(legAngle)*legLength ...
+                                   + cos(pelvisAngle)*pelvisLength/2 ...
+                                   + sin(pelvisAngle)*trunkLength ...
+                                   - ankleWidth/2; 
+
+pelvisDisplacement = sin(legAngle)*legLength ...
+                             + cos(pelvisAngle)*pelvisLength/2 ...
+                             - ankleWidth/2;
+%shoulderDisplacement = pelvisDisplacement + sin(trunkAngle)*trunkLength;
+%Above line comes from corrected model | NIMS_Finalize Error.vi | NIMS_NodeEndStatement_Output.vi | No Error | error out | Pane | status | code | source | Convert meter to mm. | upper limit | lower limit | y | % Compute linear displacements of leg and pelvis 
+% from their angles
+
+shoulderDisplacement = sin(legAngle)*legLength ...
+                                   + cos(pelvisAngle)*pelvisLength/2 ...
+                                   + sin(pelvisAngle)*trunkLength ...
+                                   - ankleWidth/2; 
+
+pelvisDisplacement = sin(legAngle)*legLength ...
+                             + cos(pelvisAngle)*pelvisLength/2 ...
+                             - ankleWidth/2;
+%shoulderDisplacement = pelvisDisplacement + sin(trunkAngle)*trunkLength;
+  prims: Multiplyx22, Dividex8, Addx6, 1200x6, Subtractx4, 1201x4, 1069x4, 1127x4
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, NIMS_Finalize Error.vi, NIMS_NodeEndStatement_Output.vi, NIMS_TargetSyntax_BIFInfo.ctl, NIMS_TargetSyntax_BIFSignature.ctl, NodeEndStatement_Output_53EC0D466D134D7ABD903AC30B43404B_001.vi, StateSpaceModel.lvclass, Unload.lvclass
+=== getLegAndPelvisAngles
+  FP: Pane | ML Pert | IP out | IP in | pelvisAngle (rad) | legAngle (rad) | error out | source | code | status | &#x00; | error in
+  BD text: This VI computes the angles of leg and pelvis from the pendulum model. | 0.175 | deg2rad.vi | ?? | pendTheta | A | B | initialLegAngle | pL | lL | aW | pendMass | pendLength | legAngle | pelvisAngle | mT | mL | mP | lCoM | pCoM | tCoM | MathScript Node | 1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26 | xPend = sin(pendTheta) * pendLength;
+
+if abs(pL-aW) <= 0.00001
+   pelvisAngle = 0;
+   numer = xPend*pendMass + aW*(mT+mP)/2 - pL*(mT+mP)/2;
+   denom = lCoM*2*mL + lL*(mP+mT);
+   frac = numer/denom;
+   if frac > 1
+      frac = 1;
+   elseif frac < -1
+      frac = -1;
+   end
+   legAngle = asin(frac);
+else
+   C = -xPend*pendMass;
+   deltaLegAngle = (-B + sqrt(B^2-4*A*C)) / (2*A);
+   legAngle = initialLegAngle + deltaLegAngle;  % rad
+   denom = 2*(pL^2 + aW^2 - 2*sin(legAngle)*pL*lL + 2*pL*aW - 2*sin(legAngle)*lL*aW);
+   numRad = 16*pL^2*lL^2 - 4*pL^4 - 4*aW^4 + 8*pL^2*aW^2 + 16*sin(legAngle)*lL*aW^3- ...
+                      16*sin(legAngle)*pL^2*aW*lL - 16*(sin(legAngle)*lL*aW)^2;
+   numer = 4*cos(legAngle)*lL*pL - sqrt(numRad);
+   pelvisAngle = 2*atan(numer/denom);  % rad
+end
+
+legAngle = real(legAngle);
+pelvisAngle = real(pelvisAngle); | NIMS_Finalize Error.vi | NIMS_NodeEndStatement_Output.vi | No Error | NIMS_atan(C).vi | NIMS_cos(C).vi | Create Error.vi | True | NIMS_ArithmeticOperator_power(S).vi | NIMS_sin(C).vi | NIMS_abs(signed).vi | error out | Pane | status | code | source | error IO | upper limit | lower limit | temp
+  prims: Multiplyx42, Addx12, 1213x11, Subtractx10, 1152x6, Dividex5, 1044x4, 1060x2, 1147x2, 1113x2, 1127x2, 1116x1, 1206x1, 1111x1, 1110x1, 1104x1, 1200x1, 1061x1
+  links: .lvgen8NIMS_abs(signed)_C4FCB8E6058B49B797C7C8D53CA5F6EC_000.vi, 05866.lvgen3NIMS_cos(C)_BED070B05FDB4939A63CB05E18805866_001.vi, 138E.lvgen4NIMS_atan(C)_0A85D365582D4E8AB3874BC9125E138E_001.vi, 3NIMS_cos(C)_BED070B05FDB4939A63CB05E18805866_001.vi, 3NIMS_sin(C)_6504C6AC704B4661870B0E93397B11C4_001.vi, 4NIMS_atan(C)_0A85D365582D4E8AB3874BC9125E138E_001.vi, 8NIMS_abs(signed)_C4FCB8E6058B49B797C7C8D53CA5F6EC_000.vi, B11C4.lvgen3NIMS_sin(C)_6504C6AC704B4661870B0E93397B11C4_001.vi, Create Error.vi, DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, NIMS_ArithmeticOperator_power(S).vi, NIMS_Finalize Error.vi, NIMS_NodeEndStatement_Output.vi, NIMS_TargetSyntax_BIFInfo.ctl, NIMS_TargetSyntax_BIFSignature.ctl, NIMS_abs(signed).vi, NIMS_abs(signed)_C4FCB8E6058B49B797C7C8D53CA5F6EC_000.vi, NIMS_atan(C).vi, NIMS_atan(C)_0A85D365582D4E8AB3874BC9125E138E_001.vi, NIMS_cos(C).vi, NIMS_cos(C)_BED070B05FDB4939A63CB05E18805866_001.vi, NIMS_sin(C).vi, NIMS_sin(C)_6504C6AC704B4661870B0E93397B11C4_001.vi, NodeEndStatement_Output_53EC0D466D134D7ABD903AC30B43404B_001.vi, StateSpaceModel.lvclass, Unload.lvclass, deg2rad.vi, error.ctl, hmeticOperator_power(S)_F1497A2DE3CE4E82B2C3646D59904248_010.vi
+=== getPos
+  FP: Pane | AngleAcc | SamplingFreq | AngleVel | I.P. out | I.P.  in | AngleOut | error out | source | code | status | &#x00; | error in (no error)
+  BD text: Error
+  prims: 
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass
+=== getPosML
+  FP: Pane | IP out | HipAngleOut | ShoulderScalingFactor | I.P. out | I.P.  in | AnkleAngleOut | HipScalingFactor | error out | source | code | status | &#x00; | error in (no error)
+  BD text: Get this directly from the encoder? | rad2deg.vi | error IO | Pane | status | code | source | False | deg2rad.vi | ?? | pendTheta | pendLength | pendMass | initialLegAngle | hipWidth | ankleWidth | legLength | A | B | hipAngleLinear | ankleAngLinear | 1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17 | % Calculate the pendulum's horitontal coordinate at this frame
+    xPend = sin(pendTheta)*pendLength;  
+    % Calculate the increment of the left leg's angle at this frame (linearized solution)
+    C = -xPend * pendMass;
+    deltaLegAngle = (-B + sqrt(B^2 - 4*A*C)) / (2*A); 
+    % Get the leg angle at this frame
+    ankleAngLinear = initialLegAngle + deltaLegAngle;   
+    
+    % Calculate the hip angle at this frame
+    denom = 2*(hipWidth^2 + ankleWidth^2 - 2*sin(ankleAngLinear)*hipWidth*legLength ...
+               + 2*hipWidth*ankleWidth - 2*sin(ankleAngLinear)*legLength*ankleWidth);
+    numRad = 16*hipWidth^2*legLength^2 - 4*hipWidth^4 - 4*ankleWidth^4 + 8*hipWidth^2*ankleWidth^2 ...
+             + 16*sin(ankleAngLinear)*legLength*ankleWidth^3 ...
+             - 16*sin(ankleAngLinear)*hipWidth^2*ankleWidth*legLength ...
+             - 16*sin(ankleAngLinear)*sin(ankleAngLinear)*legLength^2*ankleWidth^2;
+    numer = 4*cos(ankleAngLinear)*legLength*hipWidth - sqrt(numRad);
+    hipAngleLinear = 2*atan(numer/denom); | NIMS_Finalize Error.vi | NIMS_NodeEndStatement_Output.vi | NIMS_atan(C).vi | No Error | NIMS_cos(C).vi | NIMS_sin(C).vi | error out
+  prims: Multiplyx39, 1213x13, Subtractx8, Addx6, 1113x2, 1044x2, 1127x2, Dividex2, 1060x2, 1152x2, 1061x1, 1200x1
+  links: 05866.lvgen3NIMS_cos(C)_BED070B05FDB4939A63CB05E18805866_001.vi, 138E.lvgen4NIMS_atan(C)_0A85D365582D4E8AB3874BC9125E138E_001.vi, 3NIMS_cos(C)_BED070B05FDB4939A63CB05E18805866_001.vi, 3NIMS_sin(C)_6504C6AC704B4661870B0E93397B11C4_001.vi, 4NIMS_atan(C)_0A85D365582D4E8AB3874BC9125E138E_001.vi, B11C4.lvgen3NIMS_sin(C)_6504C6AC704B4661870B0E93397B11C4_001.vi, DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, NIMS_Finalize Error.vi, NIMS_NodeEndStatement_Output.vi, NIMS_TargetSyntax_BIFInfo.ctl, NIMS_TargetSyntax_BIFSignature.ctl, NIMS_atan(C).vi, NIMS_atan(C)_0A85D365582D4E8AB3874BC9125E138E_001.vi, NIMS_cos(C).vi, NIMS_cos(C)_BED070B05FDB4939A63CB05E18805866_001.vi, NIMS_sin(C).vi, NIMS_sin(C)_6504C6AC704B4661870B0E93397B11C4_001.vi, NodeEndStatement_Output_53EC0D466D134D7ABD903AC30B43404B_009.vi, StateSpaceModel.lvclass, Unload.lvclass, deg2rad.vi, rad2deg.vi
+=== initializeAnkleAngle
+  FP: Pane | lL | pL | aW | I.P. out | error out | source | code | status | &#x00; | error in (no error) | I.P. in
+  BD text: ?? | aW | pL | lL | initialLegAngle | 1 | initialLegAngle = asin((aW-pL)/(2*lL)); | NIMS_Finalize Error.vi | NIMS_NodeEndStatement_Output.vi | No Error | error out | Pane | status | code | source
+  prims: 1152x1, 1206x1, Dividex1, Multiplyx1, Subtractx1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, NIMS_Finalize Error.vi, NIMS_NodeEndStatement_Output.vi, NIMS_TargetSyntax_BIFInfo.ctl, NIMS_TargetSyntax_BIFSignature.ctl, NodeEndStatement_Output_53EC0D466D134D7ABD903AC30B43404B_009.vi, StateSpaceModel.lvclass, Unload.lvclass
+=== initializeBalanceControl
+  FP: Pane | Ankle Width | Pelvis CoM | pendulumMass | pendulumEqLength | initialLegAngle | B | A | IP out | IP in | error out | source | code | status | &#x00; | error in
+  BD text: This VI precomputes some variables that are needed for subsequent computations for the M-L balance control. | ?? | tM | lM | pM | tL | lL | pL | tCoM | lCoM | pCoM | aW | A | B | pendulumEqLength | pendulumMass | initialLegAngle | 1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16 | h = sqrt(lL^2 - ((aW-pL)/2)^2);
+hc = lCoM*h / lL;
+
+pendulumMass = 2*lM + pM + tM;
+pendulumEqLength = (2*lM*hc ...
+                                + pM*(h+pCoM) ...
+                                + tM*(h+tCoM)) / pendulumMass;
+
+% Precompute A and B
+A = ((pL-aW)/(pL+aW))^2 ...
+       * pL/2 * (lCoM*lM/lL+pM/2+tM/2);
+B = 2*lM*lCoM ...
+      + pM*(lL - (pL-aW)*pCoM/(pL+aW)) ...
+      + tM*lL ;
+
+initialLegAngle = asin((aW-pL)/(2*lL)); | NIMS_Finalize Error.vi | NIMS_NodeEndStatement_Output.vi | No Error | error out | Pane | status | code | source
+  prims: Multiplyx15, Addx12, Dividex10, Subtractx6, 1152x4, 1213x3, 1206x1, 1060x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, NIMS_Finalize Error.vi, NIMS_NodeEndStatement_Output.vi, NIMS_TargetSyntax_BIFInfo.ctl, NIMS_TargetSyntax_BIFSignature.ctl, NodeEndStatement_Output_53EC0D466D134D7ABD903AC30B43404B_001.vi, NodeEndStatement_Output_53EC0D466D134D7ABD903AC30B43404B_009.vi, StateSpaceModel.lvclass, Unload.lvclass
+=== isAngularLimitPast
+  FP: Pane | past? | hitLimit | OFF | ML in | AP in | error out | source | code | status | &#x00; | error in (no error)
+  BD text: No Error
+  prims: 1062x1, 1111x1, 1110x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, StateSpaceModel.lvclass
+=== limitMovement
+  FP: Pane | Acceleration | Velocity | v_new | I.P. out | I.P. in | Velocity Limit | Acceleration Limit | Angle | x_new | error out | source | code | status | &#x00; | error in (no error)
+  BD text: limit move pendulum.vi | update.vi | deg2rad.vi | write_x_k.vi | Acceleration Limit | No Error
+  prims: 1059x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass, deg2rad.vi, limit move pendulum.vi, update.vi, write_x_k.vi
+=== loramPassiveTorque
+  FP: Pane | FP_data | Numeric | I.P. out | I.P. in | PassiveStiffnessScale | Torque out | Torque in | error out | source | code | status | &#x00; | error in (no error)
+  BD text: PassiveStiffScale | deg2rad.vi | True | Passive Torque | Conversion to degrees | ChordStiffness for two ankles | ChordStiffness | rotation | rad2deg.vi | Wire the error cluster across even in the "No Error"
+case so that warnings get propagated. | y | x | upper limit | lower limit | value | No Error
+  prims: Multiplyx4, 1127x2, Addx2, 1213x1, 1054x1, Subtractx1, 1118x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass, deg2rad.vi, rad2deg.vi
+=== moveTowards
+  FP: Pane | Acc | Vel | pos | I.P. out | I.P. in | Angle | At Position | Velocity | Target | error out | source | code | status | &#x00; | error in (no error)
+  BD text: writeAngle.vi | y | False | DelayedPos | No Error
+  prims: Addx2, Abs?x1, 1054x1, Subtractx1, Dividex1, 1069x1, 1110x1, 1516x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass, writeAngle.vi
+=== readDamping
+  FP: Pane | I.P. AP out | I.P. AP in | Damping | error out | source | code | status | &#x00; | error in (no error)
+  BD text: damping/rads | deg2rad.vi | error IO | Pane | status | code | source | False | Damping/deg | No Error
+  prims: 1059x2, 1128x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass, deg2rad.vi
+=== readDelayedVel
+  FP: Pane | DelayedVel | Inverted Pendulum in | Inverted Pendulum out | error out | source | code | status | &#x00; | error in (no error)
+  BD text: No Error
+  prims: 
+  links: DelayedAvg.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass
+=== readMomentofInertia
+  FP: Pane | DistributedInertia? | OFF | I.P. AP out | I.P. AP in | I (kg*m^2) | error out | source | code | status | &#x00; | error in (no error)
+  BD text: NI-PXIe8133\RTR4_Vars.lvlib\InertiaCoeff | value | False | No Error
+  prims: 23059x2, 1064x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass
+=== updatePos
+  FP: Pane | Acceleration | Velocity | I.P. in | I.P. out | Torque | Angle | error out | source | code | status | &#x00; | error in (no error)
+  BD text: NI-PXIe8133\RTR4_Vars.lvlib\ModelDynamicsAP | tick.vi | If NaN, throw error | rad2deg.vi | limitMovement.vi | status | code | source | Acceleration | False | index | deg2rad.vi | NI-PXIe8133\RTR4_Vars.lvlib\DistributedInertia-On | True | mgl scaling.vi | Gravity.vi | read_x_k.vi | NI-PXIe8133\RTR4_Vars.lvlib\bScaling | A | NI-PXIe8133\RTR4_Vars.lvlib\Inertia gain | B | C | D | CD Construct State-Space Model.vi | CD Convert Continuous to Discrete.vi | updateModelParameters.vi | readDamping.vi | readMomentofInertia.vi | NI-PXIe8133\RTR4_Vars.lvlib\StabilityLocationAP(deg) | Method | &#x00; | element | array | index (row) | disabled index (col) | y | amp | scaling | g | I | pi | x | width | m | L | Formula Node | float mglscal;
+mglscal = m*g*L*amp*scaling/I;
+y=(2*mglscal-((pi**2)*mglscal*((x-B)**2)/(2*(width**2)))+((pi**4)*mglscal*((x-B)**4)/(24*(width**4)))-((pi**6)*mglscal*((x-B)**6)/(720*(width**6)))+((pi**8)*mglscal*((x-B)**8)/(40320*(width**8)))-((pi**10)*mglscal*((x-B)**10)/(3628800*(width**10))))/x; | NI-PXIe8133\RTR4_Vars.lvlib\StabilityWidthAP(deg) | NI-PXIe8133\RTR4_Vars.lvlib\StabilityStrengthAP | Current Angle | PolyStabilityParameter input array
+(a0, a1, a2, a3, a4, a5, a6, location (B), width (sigma)) | NI-PXIe8133\RTR4_Vars.lvlib\PolyStabilityParameter | a0 | a1 | a2 | a3 | a4 | a5 | a6 | float mglscal;
+mglscal = m*g*L*scaling/I;
+y=mglscal-((a0+a1*x+a2*x**2+a3*x**3+a4*x**4+a5*x**5+a6*x**6)/x); | Replace Array Subset | 2 | No Error
+  prims: Multiplyx13, Dividex8, 1059x6, Subtractx5, 1128x4, 1069x4, 1049x2, Addx2, 1111x2, 1110x2, 1061x2, 1516x2, 1117x1
+  links: CD Construct State-Space Model.vi, CD Convert Continuous to Discrete.vi, CD CtoD Conversion Method.ctl, CD General Elements.ctl, CD State Space Model (MIMO).ctl, DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, Gravity.vi, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass, cd_Create State Space Model.vi, deg2rad.vi, limitMovement.vi, mgl scaling.vi, rad2deg.vi, readDamping.vi, readMomentofInertia.vi, read_x_k.vi, tick.vi, updateModelParameters.vi, us and Discrete SubVI)cd_Convert Continuous to Discrete (SS).vi, us and Discrete.lvlib)cd_Convert Continuous to Discrete (SS).vi
+=== updatePosML
+  FP: Pane | I.P. in | I.P. out | Torque | Angle | error out | source | code | status | &#x00; | error in (no error) | Pos | Vel | Acc
+  BD text: tick.vi | If NaN, throw error | rad2deg.vi | limitMovement.vi | status | code | source | False | index | deg2rad.vi | NI-PXIe8133\RTR4_Vars.lvlib\DistributedInertia-On | True | mgl scaling.vi | Gravity.vi | read_x_k.vi | NI-PXIe8133\RTR4_Vars.lvlib\bScaling | A | NI-PXIe8133\RTR4_Vars.lvlib\Inertia gain | B | C | D | CD Construct State-Space Model.vi | CD Convert Continuous to Discrete.vi | updateModelParameters.vi | readDamping.vi | readMomentofInertia.vi | NI-PXIe8133\RTR4_Vars.lvlib\StabilityLocationML(deg) | Method | &#x00; | element | array | index (row) | disabled index (col) | y | amp | scaling | g | I | pi | x | width | m | L | Formula Node | float mglscal;
+mglscal = m*g*L*amp*scaling/I;
+y=(2*mglscal-((pi**2)*mglscal*((x-B)**2)/(2*(width**2)))+((pi**4)*mglscal*((x-B)**4)/(24*(width**4)))-((pi**6)*mglscal*((x-B)**6)/(720*(width**6)))+((pi**8)*mglscal*((x-B)**8)/(40320*(width**8)))-((pi**10)*mglscal*((x-B)**10)/(3628800*(width**10))))/x; | NI-PXIe8133\RTR4_Vars.lvlib\StabilityWidthML(deg) | NI-PXIe8133\RTR4_Vars.lvlib\StabilityStrengthML | Current Angle | 1 | No Error | NI-PXIe8133\RTR4_Vars.lvlib\ModelDynamicsML
+  prims: Multiplyx9, Dividex6, 1059x4, 1128x3, Subtractx3, 1069x3, 1117x1, 1049x1, Addx1, 1111x1, 1110x1, 1061x1, 1516x1
+  links: CD Construct State-Space Model.vi, CD Convert Continuous to Discrete.vi, CD CtoD Conversion Method.ctl, CD General Elements.ctl, CD State Space Model (MIMO).ctl, DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, Gravity.vi, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass, cd_Create State Space Model.vi, deg2rad.vi, limitMovement.vi, mgl scaling.vi, rad2deg.vi, readDamping.vi, readMomentofInertia.vi, read_x_k.vi, tick.vi, updateModelParameters.vi, us and Discrete SubVI)cd_Convert Continuous to Discrete (SS).vi, us and Discrete.lvlib)cd_Convert Continuous to Discrete (SS).vi
+=== updateStateSpaceModel
+  FP: Pane | LoadStiffnessGain | Model Dynamics | Stability Strength | StabilityWidth(rad) | StabilityAngle(rad) | Inertia gain | Inertia | DistributedInertia? | OFF | I.P. out | I.P. in | B Scale | error out | source | code | status | &#x00; | error in (no error)
+  BD text: NI-PXIe8133\RTR4_Vars.lvlib\PolyStabilityParameter | I = mL^2 or I = 0.35mH^2 | Damping=0.1066 | readMomentofInertia.vi | readDamping.vi | mgl scaling.vi | Gravity.vi | updateModelParameters.vi | CD Convert Continuous to Discrete.vi | CD Construct State-Space Model.vi | C | D | B | A | array | index (row) | disabled index (col) | element | Sampling Time (s) | Method | &#x00; | deg2rad.vi | True | y | amp | scaling | g | I | pi | x | width | m | L | Formula Node | float mglscal;
+mglscal = m*g*L*amp*scaling/I;
+y=(2*mglscal-((pi**2)*mglscal*((x-B)**2)/(2*(width**2)))+((pi**4)*mglscal*((x-B)**4)/(24*(width**4)))-((pi**6)*mglscal*((x-B)**6)/(720*(width**6)))+((pi**8)*mglscal*((x-B)**8)/(40320*(width**8)))-((pi**10)*mglscal*((x-B)**10)/(3628800*(width**10))))/x; | PolyStabilityParameter input array
+(a0, a1, a2, a3, a4, a5, a6, location (B), width (sigma)) | a0 | a1 | a2 | a3 | a4 | a5 | a6 | float mglscal;
+mglscal = m*g*L*scaling/I;
+y=mglscal-((a0+a1*x+a2*x**2+a3*x**3+a4*x**4+a5*x**5+a6*x**6)/x); | index | 0, Default | I (kg*m^2) | No Error
+  prims: Multiplyx20, Dividex10, 1059x8, 1069x5, Subtractx5, 1049x2, Addx2, 1111x2, 1061x2, 1110x2, 1516x2, 1117x1
+  links: CD Construct State-Space Model.vi, CD Convert Continuous to Discrete.vi, CD CtoD Conversion Method.ctl, CD General Elements.ctl, CD State Space Model (MIMO).ctl, DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, Gravity.vi, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass, cd_Create State Space Model.vi, deg2rad.vi, mgl scaling.vi, readDamping.vi, readMomentofInertia.vi, updateModelParameters.vi, us and Discrete SubVI)cd_Convert Continuous to Discrete (SS).vi, us and Discrete.lvlib)cd_Convert Continuous to Discrete (SS).vi
+=== writeAngle
+  FP: Pane | I.P. in | I.P. out | Angle | error out | source | code | status | &#x00; | error in (no error)
+  BD text: deg2rad.vi | write_x_k.vi | Angular Velocity | No Error
+  prims: 
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass, deg2rad.vi, write_x_k.vi
+=== writeAttributesAP
+  FP: Pane | I.P. out | I.P. in | B Scale | CentreOfMass_m | Mass_kg | error out | source | code | status | &#x00; | error in (no error)
+  BD text: updateStateSpaceModel.vi | No Error
+  prims: 
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass, updateStateSpaceModel.vi
+=== writeAttributesIP
+  FP: Pane | loadStiffnessGain | Model Dynamics | Stability Strength | Stability Width (rad) | Stability Angle(rad) | Max Angle | Min Angle | Inertia gain | Inertia | DistributedInertia? | OFF | Leg Length | Trunk Length | Pelvis Length | Ankle Width | Height | I.P. in | I.P. out | B Scale | CentreOfMass_m | Mass_kg | error out | source | code | status | &#x00; | error in (no error)
+  BD text: updateStateSpaceModel.vi | Max Vel | Max Accel | Inertia | No Error
+  prims: 
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, StateSpaceModel.lvclass, updateStateSpaceModel.vi
+=== writeAttributesML
+  FP: Pane | TorsoLength_m | HipWidth_m | LegLength_m | AnkleWidth_m | I.P. out | I.P. in | B Scale | CentreOfMass_m | Mass_kg | error out | source | code | status | &#x00; | error in (no error)
+  BD text: updateStateSpaceModel.vi | No Error
+  prims: 
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass, updateStateSpaceModel.vi
+=== writeMaxMin
+  FP: Pane | I.P. in | I.P. out | Min Angle | Max Angle | error out | source | code | status | &#x00; | error in (no error)
+  BD text: If max and min switched, swap | False | No Error
+  prims: Abs?x1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass
+=== writeSamplingFreq
+  FP: Pane | I.P. out | I.P. in | DelayedAvgAcc | DelayedAvgVel | DelayedAvgPos | Sampling Freq | error out | source | code | status | &#x00; | error in (no error)
+  BD text: initialize.vi | Delay (s) | value | No Error | Array
+  prims: Selectx1
+  links: DelayedAvg.lvclass, GeomBackboard.lvclass, GeomFootplate.lvclass, InvertedPendulum.ctl, InvertedPendulum.lvclass, Layer.lvclass, StateSpaceModel.lvclass, Unload.lvclass, initialize.vi
+=== DelayedAvg_initialize
+  FP: Pane | NumPts | DelayedAvg out | DelayedAvg in | error out | source | code | status | &#x00; | error in (no error)
+  BD text: element | No Error
+  prims: 
+  links: DelayedAvg.ctl, DelayedAvg.lvclass, Layer.lvclass, Unload.lvclass, initialize.vi
+=== DelayedAvg_update
+  FP: Pane | filtered value | Input | DelayedAvg out | DelayedAvg in | error out | source | code | status | &#x00; | error in (no error)
+  BD text: Error Cluster From Error Code.vi | Mean.vi | pushToArray.vi | mean | No Error
+  prims: 
+  links: DelayedAvg.ctl, DelayedAvg.lvclass, Error Cluster From Error Code.vi, Layer.lvclass, Mean (DBL).vi, Mean.vi, Unload.lvclass, error.llb Error Cluster From Error Code.vi, pushToArray.vi, update.vi
+=== PosPerturbations_SetUpdateStateSwitch_dev
+  FP: Pane | UpdateStateML | OFF | UpdateStateAP | error out (no error) | source | code | status | &#x00; | Perturbation out | Perturbations | error in (no error)
+  BD text: "None", Default | No Error
+  prims: 
+  links: Layer.lvclass, PosPerturbations.ctl, PosPerturbations.lvclass, SetUpdateStateSwitch_dev.vi, Unload.lvclass
+=== PosPerturbations_generateRamp_minjerkdelay
+  FP: Pane | Pert delay (sec) | error IO | source | code | status | &#x00; | Direction | Pert out | Output perturbation (deg) | Time rising phase | Displacement (rad) | Pert in | error in (no error)
+  BD text: ?? | Fs | Angle | Trise | x | Tpre | 1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28 | %% Parameters
+dt =1/Fs                    % time of one sample
+a = Angle./2                   % Divide the angle by 2 to get the vertical shift and amplitude                      
+
+Tdesc= 6;
+fdesc= 1/(2*Tdesc);   % Frequency of the raised cosine descending
+
+Tconstant = 4;    % Duration of position held
+
+t0 = [0:dt:Tpre]           % Create time vector of pert delay
+t1 = [0:dt:Trise]              % Create time vector  of rising period
+t2 = [0:dt:Tconstant]                    % Create time vector  of constant period
+t3 = [0:dt:Tdesc]                    % Create time vector  of descending period
+
+%%  Functions
+xpp = zeros(1,length(t0));
+
+% Rising part
+xrp = (35*Angle*t1.^4)/Trise^4 -  (84*Angle*t1.^5)/Trise^5 + (70*Angle*t1.^6)/Trise^6 - (20*Angle*t1.^7)/Trise^7
+
+% Constant part
+xcp = Angle*ones(1,length(t2))
+
+% Descending part
+xdp = a+a*cos(2*pi*fdesc*t3)
+
+% Total function
+x = [xpp xrp xcp xdp] | NIMS_Finalize Error.vi | NIMS_NodeEndStatement_Output.vi | Clear UID.vi | NIMS_RunTimeType_From StrictType (excl LVString).vi | MC_LocalVariableDefStatement_Display.vi | No Error | Create Error.vi | True | NIMS_V=ones(I32,I32).vi | NIMS_length(GV).vi | NIMS_Create Error From Enums.vi | NIMS_ArithmeticOperator_minus.vi | NIMS_ArithmeticOperator_plus.vi | NIMS_V=zeros(I32,I32).vi | NIMS_Range.vi | UID Generator.vi | False | value
+  prims: Multiplyx14, 1152x10, 1213x8, 1147x7, 1116x7, Dividex7, Addx1, 1201x1, 1903x1, 1112x1
+  links: 2NIMS_Range_FADF6ADDA3E145BB934C8BD4C7DAAB97_000.vi, 3NIMS_RunTimeType_From StrictType (excl LVString).vi, 7NIMS_length(GV)_08A3D13377FD4E4B96F5795FBF3698FA_000.vi, A.lvgen7NIMS_length(GV)_08A3D13377FD4E4B96F5795FBF3698FA_000.vi, ArithmeticOperatorToken NIMS_ArithmeticOperator_minus.vi, ArithmeticOperator_plus_5C9385B0197D46E2B844C41E02F9EC39_004.vi, Clear UID.vi, Create Error.vi, DAAB97.lvgen2NIMS_Range_FADF6ADDA3E145BB934C8BD4C7DAAB97_000.vi, I32).vi, Layer.lvclass, MC_LocalVariableDefStatement_Display.vi, NIMS_ArithmeticOperator_minus.vi, NIMS_ArithmeticOperator_plus.vi, NIMS_Create Error From Enums.vi, NIMS_Finalize Error.vi, NIMS_NodeEndStatement_Output.vi, NIMS_Range.vi, NIMS_Range_FADF6ADDA3E145BB934C8BD4C7DAAB97_000.vi, NIMS_RunTimeType_From StrictType (excl LVString).vi, NIMS_TargetSyntax_BIFInfo.ctl, NIMS_TargetSyntax_BIFSignature.ctl, NIMS_length(GV).vi, NIMS_length(GV)_08A3D13377FD4E4B96F5795FBF3698FA_000.vi, NodeEndStatement_Output_53EC0D466D134D7ABD903AC30B43404B_005.vi, PosPerturbations.ctl, PosPerturbations.lvclass, RunTimeType3NIMS_RunTimeType_From StrictType (excl LVString).vi, UID Generator.vi, Unload.lvclass, error.ctl, generateRamp_minjerkdelay.vi, ictType (excl LVString)_D8AFBA86A94845AAA577C895450664BD_000.vi, rithmeticOperator_minus_12BFF9710EA5430A9EE87C5BC3F65186_003.vi
+=== StateSpaceModel_tick
+  FP: Pane | x_k | &#x00; | x_kPlus1 | u_k | y_k | x(k) | State Space Model in | State Space Model out | error out | source | code | status | error in (no error)
+  BD text: Based on paper by Luu et al. "Validation of a Robotic Balance Control System for Investibations in the Control of Human Standing Balance" and state_space_withReset_ZOH from the R.I.S.E.R. code | A x B.vi | Add.vi | index | element | No Error
+  prims: Addx2
+  links: A x B.vi, A x Vector.vi, Add.vi, Layer.lvclass, RealMatrix.ctl, SIM subVI execution type.ctl, SIM subVI tag data.ctl, StateSpaceModel.ctl, StateSpaceModel.lvclass, Unload.lvclass, tick.vi
+=== StateSpaceModel_updateModelParameters
+  FP: Pane | Discrete State-Space Model | &#x00; | Transport Delay | Numeric | StateNames | String | D | C | B | A | properties | Notes | Sampling Time | Output Delays | Input Delays | Output names | Input names | Model name | State Space Model in | State Space Model out | error out | source | code | status | error in (no error)
+  BD text: No Error
+  prims: 
+  links: CD General Elements.ctl, CD State Space Model (MIMO).ctl, Layer.lvclass, StateSpaceModel.ctl, StateSpaceModel.lvclass, Unload.lvclass, updateModelParameters.vi
+=== isButtonStateChanged
+  FP: Pane | prev_button_state | triggerOut | buttonStateChanged? | triggerIn | error out | source | code | status | &#x00; | error in (no error)
+  BD text: prev_button_state | No Error
+  prims: 1063x1
+  links: Trigger.ctl, Trigger.lvclass
+=== updateCurrentButtonState
+  FP: Pane | curr_button_state | triggerOut | triggerIn | error out | source | code | status | &#x00; | error in (no error)
+  BD text: No Error
+  prims: 
+  links: Trigger.ctl, Trigger.lvclass

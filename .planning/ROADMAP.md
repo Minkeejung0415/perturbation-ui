@@ -354,6 +354,31 @@ Plans:
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 06-17-PLAN.md — WSL prerequisites (user-run), opt-in Gazebo e2e test, human end-to-end verification
 
+### Phase 7: RISER dev backend alignment - real robot and Gazebo through one interface
+
+**Goal:** Retarget the Phase 6 RISER adapter from riser-control-main to riser-control-development (read-only) so the same UI drives Gazebo, the mock G5 bench, and — once mock-tested — the real EtherCAT/G5 robot through one `RobotSession` interface, using the dev pendulum state machine instead of the Phase 6 "deactivate to hold pose" workaround.
+**Requirements**: TBD
+**Depends on:** Phase 6
+**Plans:** 0 plans
+
+**Scope seed (from 2026-12-04 inspection of riser-control-development, Balance_robot.md, Position Controller UC - V11):**
+- Launch: `control.launch.py backend:=mock|gazebo|ethercat`, `enabled_axes`, `pendulum_mode` (footplate/backboard/ml), `wrench_input`; real robot via `ethercat.launch.py drive_backend:=real|mock`, `force_plates`, `commissioning_disabled` (default 1 = inhibited). Joints renamed `*_motor`.
+- Pendulum states INACTIVE → VERTICAL (controller activate, zero velocity) → PENDULUM_ACTIVE (`~/activate_pendulum`) → RETURN_TO_VERTICAL (`~/return_to_vertical`, also forced by ML separation limit). Activate ≠ start balancing; UI shows the live pendulum state.
+- ABORT = stop perturbation + `return_to_vertical` (replaces Phase 6 hold-current-pose).
+- Hardware-state monitor: per-drive `ready`, `feedback_valid`, guard/host faults (1–9), commissioning-inhibited, calibration valid; gates ARM/START.
+- One movement at a time: pendulum vs jog/CSV profile controllers claim the same interfaces; UI enforces exclusive ownership.
+- Pendulum `mass` must be > 0 (dev `prepare()` rejects 0) — replace Phase 6 "0 = measured" rule; model params live-editable within startup hard bounds, `mode` needs reconfigure.
+- Not yet in backend (UI placeholders only, disabled): AP/ML delay buffer (length, max delay e.g. 1 s, fills while VERTICAL), torque-damping time constant (`damping_gain` is hard-coded 15).
+- Real hardware stays behind mock/Gazebo verification (CLAUDE.md safety); no backend code modifications.
+
+**Decisions (2026-12-04, user):**
+- Real robot (EtherCAT/G5) IS in Phase 7 scope, alongside Gazebo — both through the same interface.
+- Balance_robot.md (dev repo notes file) may be updated; dev repo code stays read-only.
+- V11 LabVIEW VIs are unreadable to the team too; converting them (e.g. pylabview) needs user approval to run that tool.
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 7 to break down)
+
 ---
 *Roadmap created: 2026-09-24*
 *Last updated: 2026-10-05 after inserting Phase 3.2 (Signal Generator)*
