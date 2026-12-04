@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: completed
-stopped_at: Completed 05-08-PLAN.md (human check approved)
-last_updated: "2026-11-27T19:24:37.493Z"
-last_activity: 2026-10-13
+stopped_at: Phase 7 context gathered
+last_updated: "2026-12-04T20:25:22.336Z"
+last_activity: 2026-11-27 - Completed quick task 261127-f3r (Parameters tab); added Phase 6 (RISER Gazebo backend)
 progress:
-  total_phases: 8
+  total_phases: 9
   completed_phases: 6
-  total_plans: 53
-  completed_plans: 52
-  percent: 75
+  total_plans: 70
+  completed_plans: 68
+  percent: 67
 ---
 
 # Project State
@@ -125,9 +125,9 @@ MVS preset follow-up (2026-10-14): added explicit linear/log frequency-list help
 
 ## Session
 
-**Last session:** 2026-10-13T22:31:57.047Z
-**Stopped at:** Completed 05-08-PLAN.md (human check approved)
-**Resume file:** None
+**Last session:** 2026-12-04T20:25:22.327Z
+**Stopped at:** Phase 7 context gathered
+**Resume file:** .planning/phases/07-riser-dev-backend-alignment-real-robot-and-gazebo-through-on/07-CONTEXT.md
 
 ## Notes
 
@@ -146,3 +146,4 @@ MVS preset follow-up (2026-10-14): added explicit linear/log frequency-list help
 - Phase 5 edited: re-scoped around the Experiment Schedule (goal, requirements, success criteria)
 - Phase 3.2 inserted after Phase 3: Signal Generator: generate Sine/SVS/MVS/Square waveforms in-app and add them to the schedule for quick tests without authoring a CSV library
 - Phase 6 added: RISER Gazebo backend: run full experiment through the UI against unmodified riser-control-main in WSL
+- Phase 7 added: RISER dev backend alignment — retarget to riser-control-development (real robot + Gazebo via one interface, pendulum state machine, abort = return_to_vertical, hardware-state monitor)
