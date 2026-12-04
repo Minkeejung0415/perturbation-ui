@@ -90,6 +90,23 @@ Against unmodified `riser-control-main` (ROS 2 Jazzy, Gazebo Harmonic, ros2_cont
 - [ ] **RISER-12**: The UI runs under WSLg in Ubuntu-24.04 with documented, user-run prerequisites (PySide6/pyqtgraph venv with system site packages, `libxcb-cursor0`, `python3-venv`/`python3-pip`, `ros-jazzy-plotjuggler-ros`); Windows <-> WSL paths are converted and validated in one helper module
 - [ ] **RISER-13**: Library variables other than the mapped AP-torque channel are flagged preview-only in the UI; invalid exports and RISER session/service failures are listed in an error panel and never silently repaired
 
+### RISER dev backend (Phase 7)
+
+Against read-only `riser-control-development` (ROS 2 Jazzy, ros2_control): Gazebo, the mock G5 bench and the real EtherCAT/G5 robot through one `RobotSession`. Real hardware only after mock/Gazebo verification.
+
+- [ ] **RISER2-01**: Launch/attach is retargeted to the dev backend: `control.launch.py backend:=gazebo` with explicit `pendulum_mode` (Gazebo default backboard, real default footplate) and validated `enabled_axes` (no `calibrate`/`command_mode`), mock bench via `ethercat.launch.py drive_backend:=mock`, real robot attach-only; per-backend-kind expected active/loaded controller sets; dev workspace built in WSL
+- [ ] **RISER2-02**: Calibration is an explicit UI action on Gazebo and the real robot: activate `calibration_controller`, wait until the angle joint `valid == 1` and `result.<axis>_motor.valid` for enabled motors, deactivate; failures shown with the controller's text; on the real robot it requires a confirmation dialog and a passing hardware gate
+- [ ] **RISER2-03**: The live pendulum state (INACTIVE / VERTICAL / PENDULUM_ACTIVE / RETURN_TO_VERTICAL / UNKNOWN) is inferred by a pure observer from controller activity, consumed service results and angle telemetry, and shown in the RISER tab and status strip
+- [ ] **RISER2-04**: ARM = activate `inverted_pendulum` (VERTICAL, at zero); START = `~/activate_pendulum` then the AP perturbation; normal end and ABORT = stop perturbation + `~/return_to_vertical` with the controller staying active; COMPLETE only after settled VERTICAL; the bag stops after the return settles; backend-initiated exits end the trial ABORTED with the backend reason
+- [ ] **RISER2-05**: A hardware-state monitor (per-drive ready / feedback_valid / host fault code+text / fault code, calibration valid, force plates valid, commissioning inhibit, telemetry age) is shown live and gates calibrate/ARM/START; the read-only Robot monitor is folded into the RISER session
+- [ ] **RISER2-06**: Pendulum mass must be > 0 (measured mass when "Use measured mass" is on, else the Parameters value; otherwise a validation error, never sent); schema migrated (`max_rate_rad_s`, soft limits, gravity); model parameters live-editable between trials within the startup hard bounds with backend rejection reasons shown verbatim; mode change via deactivate -> set -> configure -> activate
+- [ ] **RISER2-07**: One movement at a time: calibrate/ARM/START are refused while another controller (profile, calibration, other claimer) moves the axes; `switch_controller` refusals are surfaced verbatim and never retried
+- [ ] **RISER2-08**: Backend kinds GAZEBO / MOCK_BENCH / REAL define time source (sim `/clock` vs wall), bag topics and `--use-sim-time`; on the real robot the exported CSV is uploaded over SFTP (pinned host key) to a configured remote folder and that remote path is given to `ankle_wrench`; unconfigured REAL CSV trials are refused
+- [ ] **RISER2-09**: "AP delay (max, active)" and "Torque damping" appear as disabled Parameters rows labelled "not yet supported by backend" (V11 defaults) and are never edited, saved or sent
+- [ ] **RISER2-10**: Real-robot safety gating: attach-only, explicit researcher motion confirmation shown in a persistent banner, fail-closed gates on missing REAL telemetry, the UI never writes `commissioning_disabled`, and simulation/mock-bench evidence plus attended human checkpoints precede any real session
+- [ ] **RISER2-11**: All new logic runs behind ports and fakes on Windows without ROS; rclpy stays lazily imported in the ROS port only; architecture guards cover widget imports, `shell=True`, SSH auto-trust and commissioning overrides; full suite no worse than the recorded baseline
+- [ ] **RISER2-12**: Documentation: `docs/riser-gazebo.md` updated for the dev workspace and flow, new `docs/riser-real-robot.md` for the mock bench and real robot (roles, DDS, SFTP, gates, faults via g5_console)
+
 ## v2 Requirements
 
 Deferred to future milestones. Tracked but not in the current roadmap.
@@ -192,12 +209,24 @@ Which phases cover which requirements.
 | RISER-11 | Phase 6 | Pending |
 | RISER-12 | Phase 6 | Pending |
 | RISER-13 | Phase 6 | Pending |
+| RISER2-01 | Phase 7 | Pending |
+| RISER2-02 | Phase 7 | Pending |
+| RISER2-03 | Phase 7 | Pending |
+| RISER2-04 | Phase 7 | Pending |
+| RISER2-05 | Phase 7 | Pending |
+| RISER2-06 | Phase 7 | Pending |
+| RISER2-07 | Phase 7 | Pending |
+| RISER2-08 | Phase 7 | Pending |
+| RISER2-09 | Phase 7 | Pending |
+| RISER2-10 | Phase 7 | Pending |
+| RISER2-11 | Phase 7 | Pending |
+| RISER2-12 | Phase 7 | Pending |
 
 **Coverage:**
-- v1 requirements: 48 total (35 + RISER-01..13)
-- Mapped to phases: 48
+- v1 requirements: 60 total (35 + RISER-01..13 + RISER2-01..12)
+- Mapped to phases: 60
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-09-24*
-*Last updated: 2026-11-27 after adding the RISER Gazebo backend (RISER-01..13, Phase 6)*
+*Last updated: 2026-12-04 after adding the RISER dev backend alignment (RISER2-01..12, Phase 7)*

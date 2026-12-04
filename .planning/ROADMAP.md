@@ -357,9 +357,9 @@ Plans:
 ### Phase 7: RISER dev backend alignment - real robot and Gazebo through one interface
 
 **Goal:** Retarget the Phase 6 RISER adapter from riser-control-main to riser-control-development (read-only) so the same UI drives Gazebo, the mock G5 bench, and — once mock-tested — the real EtherCAT/G5 robot through one `RobotSession` interface, using the dev pendulum state machine instead of the Phase 6 "deactivate to hold pose" workaround.
-**Requirements**: TBD
+**Requirements**: RISER2-01, RISER2-02, RISER2-03, RISER2-04, RISER2-05, RISER2-06, RISER2-07, RISER2-08, RISER2-09, RISER2-10, RISER2-11, RISER2-12
 **Depends on:** Phase 6
-**Plans:** 0 plans
+**Plans:** 22 plans
 
 **Scope seed (from 2026-12-04 inspection of riser-control-development, Balance_robot.md, Position Controller UC - V11):**
 - Launch: `control.launch.py backend:=mock|gazebo|ethercat`, `enabled_axes`, `pendulum_mode` (footplate/backboard/ml), `wrench_input`; real robot via `ethercat.launch.py drive_backend:=real|mock`, `force_plates`, `commissioning_disabled` (default 1 = inhibited). Joints renamed `*_motor`.
@@ -377,7 +377,45 @@ Plans:
 - V11 LabVIEW VIs are unreadable to the team too; converting them (e.g. pylabview) needs user approval to run that tool.
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 7 to break down)
+**Wave 1**
+- [ ] 07-01-PLAN.md — Test baseline + user WIP triage checkpoint + Robot-monitor fold-in decision
+- [ ] 07-02-PLAN.md — Build dev workspace in WSL + read-only Gazebo / mock-bench spike (A3/A4)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 07-03-PLAN.md — Contracts: BackendKind profiles, DevRosPort/FileTransferPort, RobotSession dev fields, fakes
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 07-04-PLAN.md — PendulumObserver (state inference, settle, backend exits) (TDD)
+- [ ] 07-05-PLAN.md — Hardware snapshot + fail-closed gate reasons (TDD)
+- [ ] 07-06-PLAN.md — Movement guard + dynamic ankle_wrench consumers (TDD)
+- [ ] 07-07-PLAN.md — Dev launch argv, mock-bench argv, per-kind readiness, bag sim-time (TDD)
+- [ ] 07-08-PLAN.md — Mass > 0 rule, live pendulum values, pre-validation, key migration (TDD)
+- [ ] 07-09-PLAN.md — Parameters schema migration + disabled delay/damping rows
+- [ ] 07-10-PLAN.md — Pinned-host SFTP CSV transfer (TDD)
+- [ ] 07-11-PLAN.md — ExecutorAbort -> ABORTED with reason; return-aware RiserExecutor (TDD)
+- [ ] 07-12-PLAN.md — rclpy port: telemetry, activity, safety poll, robot_description, atomic params, time mode
+- [ ] 07-13-PLAN.md — RISER tab: pendulum state, hardware table, gate reasons, real banner, confirmations
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 07-14-PLAN.md — Explicit calibration sequence (TDD)
+- [ ] 07-15-PLAN.md — Dev trial flow (ARM/START/return/settle) + abort to vertical (TDD)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 07-16-PLAN.md — RiserService session: kinds, calibrate, confirm motion, apply pendulum params, observation (TDD)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 07-17-PLAN.md — RiserService trial driver: SFTP hand-off, finish_playback, abort, backend exits (TDD)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 07-18-PLAN.md — Remove superseded Phase 6 paths; final RobotSession contract
+- [ ] 07-19-PLAN.md — Kind-aware composition, Robot-monitor fold-in, architecture guards
+- [ ] 07-20-PLAN.md — Docs: dev Gazebo guide + real-robot / mock-bench procedure
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 07-21-PLAN.md — Gazebo + mock-bench e2e evidence and researcher sign-off (checkpoint)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 07-22-PLAN.md — Real-robot prerequisites and first attended session (checkpoints)
 
 ---
 *Roadmap created: 2026-09-24*
