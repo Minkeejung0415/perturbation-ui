@@ -47,6 +47,17 @@
 
 ---
 
+## Post-research questions (2026-12-04)
+
+| Question | Options | Selected |
+|----------|---------|----------|
+| Gazebo pendulum_mode | Setting, Gazebo default backboard / Footplate everywhere | Setting, Gazebo default backboard |
+| CSV on real robot | SFTP upload / Shared folder mount / Multisine only | SFTP upload |
+| Calibration | UI on Gazebo, g5_console on real / UI on both | **UI on both** (user chose against recommendation) |
+| Bag stop | After return settles / At perturbation end | After return settles |
+
+---
+
 ## Claude's Discretion
 
 Not discussed (user moved to planning): Real-robot safety gating, Launch & connection setup, Delay/damping & params placeholders, tab consolidation. Safety-first defaults recorded in CONTEXT.md.
