@@ -359,7 +359,7 @@ Plans:
 **Goal:** Retarget the Phase 6 RISER adapter from riser-control-main to riser-control-development (read-only) so the same UI drives Gazebo, the mock G5 bench, and — once mock-tested — the real EtherCAT/G5 robot through one `RobotSession` interface, using the dev pendulum state machine instead of the Phase 6 "deactivate to hold pose" workaround.
 **Requirements**: RISER2-01, RISER2-02, RISER2-03, RISER2-04, RISER2-05, RISER2-06, RISER2-07, RISER2-08, RISER2-09, RISER2-10, RISER2-11, RISER2-12
 **Depends on:** Phase 6
-**Plans:** 22 plans
+**Plans:** 1/22 plans executed
 
 **Scope seed (from 2026-12-04 inspection of riser-control-development, Balance_robot.md, Position Controller UC - V11):**
 - Launch: `control.launch.py backend:=mock|gazebo|ethercat`, `enabled_axes`, `pendulum_mode` (footplate/backboard/ml), `wrench_input`; real robot via `ethercat.launch.py drive_backend:=real|mock`, `force_plates`, `commissioning_disabled` (default 1 = inhibited). Joints renamed `*_motor`.
@@ -378,7 +378,7 @@ Plans:
 
 Plans:
 **Wave 1**
-- [ ] 07-01-PLAN.md — Test baseline + user WIP triage checkpoint + Robot-monitor fold-in decision
+- [x] 07-01-PLAN.md — Test baseline + user WIP triage checkpoint + Robot-monitor fold-in decision
 - [ ] 07-02-PLAN.md — Build dev workspace in WSL + read-only Gazebo / mock-bench spike (A3/A4)
 
 **Wave 2** *(blocked on Wave 1 completion)*
