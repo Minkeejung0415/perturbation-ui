@@ -66,7 +66,7 @@ def test_ssh_launch_and_confirmed_stop(remote):
     assert next(stream) is None
     assert remote.pty and source._password is None
     assert '--udp 127.0.0.1:' in remote.command and '--continuous' in remote.command
-    assert '--spi-khz 1000' in remote.command and 'icm20948_stream_v5' in remote.command
+    assert '--spi-khz 1000' in remote.command and 'icm20948_stream_v8' in remote.command
     assert 'secret' not in remote.command
     assert remote.kwargs['password'] == 'secret' and not remote.kwargs['look_for_keys']
     stream.close()
@@ -123,7 +123,7 @@ def test_password_field_and_launch_configuration(qtbot, monkeypatch, tmp_path):
     tab.output.setText(str(tmp_path/'ui.csv'))
     sources = []
     class Session:
-        def __init__(self, source, *args): sources.append(source)
+        def __init__(self, source, *args, **kwargs): sources.append(source)
         def start(self): pass
         def stop(self): pass
         thread = None
@@ -197,7 +197,8 @@ def test_session_converts_device_log_and_reports(remote, tmp_path, monkeypatch):
     calls = []
     def fake_convert(src, dst):
         calls.append((src, dst))
-        return {'imu': 4, 'mag': 2, 'imu_hz': 1125.0, 'mag_hz': 100.0, 'issues': [], 'complete': True, 'csv': dst}
+        return {'imu': 4, 'mag': 2, 'imu_hz': 1125.0, 'mag_hz': 100.0, 'issues': [], 'complete': True, 'csv': dst,
+                'baseline': {'valid': True, 'seconds': 3.0, 'gyro_bias_dps': [-0.13, 1.85, 0.26]}}
     monkeypatch.setattr(dl, 'convert', fake_convert)
     session = IcmCaptureSession(source, tmp_path / 'ui.csv')
     session.start(); __import__("time").sleep(0.5); session.stop(); session.thread.join(10)
@@ -207,17 +208,18 @@ def test_session_converts_device_log_and_reports(remote, tmp_path, monkeypatch):
     assert any(k == 'status' for k, _ in events)
     kind, detail = events[-1]
     assert 'DEVICE LOG' in detail and 'COMPLETE' in detail and '100.0 Hz' in detail, detail
+    assert 'gyro bias (-0.13, +1.85, +0.26) dps removed' in detail, detail
 
 
 def test_tab_requests_download_next_to_csv(qtbot, monkeypatch, tmp_path):
     tab = LiveMonitorTab(); qtbot.addWidget(tab)
     tab.source.setCurrentIndex(2); tab.safe.setChecked(True)
-    assert tab.icm_spi.value() == 1000 and tab.icm_executable.text().endswith('_v5')
+    assert tab.icm_spi.value() == 1000 and tab.icm_executable.text().endswith('_v8')
     assert tab.retrieve.isChecked() and not tab.delete_remote.isChecked()
     tab.output.setText(str(tmp_path / 'ui.csv'))
     sources = []
     class Session:
-        def __init__(self, source, *args): sources.append(source)
+        def __init__(self, source, *args, **kwargs): sources.append(source)
         def start(self): pass
         def stop(self): pass
         thread = None
@@ -227,4 +229,87 @@ def test_tab_requests_download_next_to_csv(qtbot, monkeypatch, tmp_path):
     tab.session.events = __import__('queue').Queue(); tab.session.events.put(('status', 'Downloading device log: 50%'))
     tab.poll()
     assert tab.active and 'Downloading' in tab.status.text()
+    tab.active = False; tab.shutdown()
+
+
+def test_analog_input_options_in_launch_command():
+    source = SshIcmSource('127.0.0.1', ai_channels=[1, 0], ai_hz=500)
+    cmd = source.command('127.0.0.1')
+    assert '--ai-b 0,1 --ai-hz 500' in cmd and 'icm20948_stream_v8' in cmd
+    assert '--ai-b' not in SshIcmSource('127.0.0.1').command('127.0.0.1')
+    for bad in ([4], [-1]):
+        with pytest.raises(ValueError, match='0..3'): SshIcmSource('127.0.0.1', ai_channels=bad)
+    with pytest.raises(ValueError, match='Analog sample rate'): SshIcmSource('127.0.0.1', ai_channels=[0], ai_hz=6000)
+
+
+def test_tab_passes_selected_analog_channels(qtbot, monkeypatch, tmp_path):
+    tab = LiveMonitorTab(); qtbot.addWidget(tab)
+    tab.source.setCurrentIndex(2); tab.safe.setChecked(True)
+    assert tab.icm_executable.text().endswith('_v8')
+    assert not tab.ai_plot.isHidden()
+    assert "select AI0" in tab.analog_status.text()
+    tab.ai_checks[0].setChecked(True); tab.ai_checks[2].setChecked(True); tab.ai_hz.setValue(2000)
+    assert not tab.ai_plot.isHidden()
+    tab.output.setText(str(tmp_path / 'ai_ui.csv'))
+    sources = []
+    class Session:
+        def __init__(self, source, *args, **kwargs): sources.append(source)
+        def start(self): pass
+        def stop(self): pass
+        thread = None
+    monkeypatch.setattr('perturbation_ui.widgets.tabs.live_monitor_tab.IcmCaptureSession', Session)
+    tab.start_capture()
+    assert sources[0].ai_channels == (0, 2) and sources[0].ai_hz == 2000
+    import queue
+    tab.session.events = queue.Queue()
+    tab.session.packet_loss = tab.session.sender_drops = 0
+    tab.session.events.put(('icm_batch', [('ai', (0, 0.001, 5.0, None, 0.0, None)), ('ai', (1, 0.002, 0.0, None, 5.0, None))]))
+    tab.poll()
+    xs, ys = tab.ai_curves[0].getData()
+    assert list(xs) == [0.001, 0.002] and list(ys) == [5.0, 0.0]
+    unused = tab.ai_curves[1].getData()[0]
+    assert unused is None or len(unused) == 0  # AI1 not sampled: nothing plotted
+    tab.active = False; tab.shutdown()
+
+
+def test_analog_output_square_wave_in_launch_command():
+    source = SshIcmSource('127.0.0.1', ai_channels=[0], ai_hz=1000, ao_channel=0, ao_hz=2, ao_low_v=0.5, ao_high_v=4.5)
+    cmd = source.command('127.0.0.1')
+    assert '--ai-b 0 --ai-hz 1000 --ao-b 0 --ao-square 2,0.5,4.5' in cmd
+    only_ao = SshIcmSource('127.0.0.1', ao_channel=1).command('127.0.0.1')
+    assert '--ai-hz 1000 --ao-b 1 --ao-square 1,0,5' in only_ao and '--ai-b' not in only_ao
+    assert '--ao-' not in SshIcmSource('127.0.0.1').command('127.0.0.1')
+    for kwargs, match in ((dict(ao_channel=2), 'pin 2'), (dict(ao_channel=0, ao_hz=0), 'frequency'),
+                          (dict(ao_channel=0, ao_high_v=6), '0 and 5 V'),
+                          (dict(ao_channel=0, ao_hz=200, ai_hz=1000), 'at least 1600 Hz')):
+        with pytest.raises(ValueError, match=match): SshIcmSource('127.0.0.1', **kwargs)
+
+
+def test_tab_analog_output_controls(qtbot, monkeypatch, tmp_path):
+    tab = LiveMonitorTab(); qtbot.addWidget(tab)
+    tab.source.setCurrentIndex(2); tab.safe.setChecked(True)
+    assert 'off' in tab.ao_status.text() and 'not implemented' not in tab.ao_status.text()
+    assert not tab.ao_hz.isEnabled()
+    tab.ao_enable.setChecked(True); tab.ao_hz.setValue(2); tab.ai_checks[0].setChecked(True)
+    assert '2 Hz square wave' in tab.ao_status.text() and 'pin 2' in tab.ao_status.text()
+    tab.ao_hz.setValue(400)
+    assert 'too fast' in tab.ao_status.text()
+    tab.ao_hz.setValue(2)
+    tab.output.setText(str(tmp_path / 'ao.csv'))
+    sources = []
+    class Session:
+        def __init__(self, source, *args, **kwargs): sources.append(source)
+        def start(self): pass
+        def stop(self): pass
+        thread = None
+    monkeypatch.setattr('perturbation_ui.widgets.tabs.live_monitor_tab.IcmCaptureSession', Session)
+    tab.start_capture()
+    assert sources[0].ao_channel == 0 and sources[0].ao_hz == 2 and '--ao-square 2,0,5' in sources[0].command('127.0.0.1')
+    import queue
+    tab.session.events = queue.Queue(); tab.session.packet_loss = tab.session.sender_drops = 0
+    tab.session.events.put(('icm_batch', [('ai', (0, 0.001, 4.99, None, None, None, 5.0)),
+                                          ('ai', (1, 0.002, 0.0, None, None, None, 0.0))]))
+    tab.poll()
+    assert list(tab.ao_curve.getData()[1]) == [5.0, 0.0]
+    assert tab.ai_plot.getViewBox().viewRange()[1] == [-0.1, 5.1]  # fixed 0-5 V scale, no noise zoom
     tab.active = False; tab.shutdown()

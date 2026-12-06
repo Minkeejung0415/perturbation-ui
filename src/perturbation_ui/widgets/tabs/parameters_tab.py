@@ -84,12 +84,13 @@ class ParametersTab(QWidget):
         self._armed = False
 
         self.setStyleSheet(_STYLESHEET)
-        outer = QVBoxLayout(self)
+        outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
-        outer.addWidget(scroll)
+        outer.addWidget(scroll, 3)
+        self._columns = outer
         content = QWidget()
         scroll.setWidget(content)
         self._layout = QVBoxLayout(content)
@@ -110,6 +111,10 @@ class ParametersTab(QWidget):
         self._rebuild_rows()
         self._show_load_issues()
         self._sync_state()
+
+    def set_sidebar(self, sidebar: QWidget) -> None:
+        sidebar.setMaximumWidth(300)
+        self._columns.addWidget(sidebar, 1)
 
     # ------------------------------------------------------------ construction
 

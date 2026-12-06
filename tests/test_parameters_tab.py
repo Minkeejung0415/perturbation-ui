@@ -48,7 +48,7 @@ def test_main_window_first_tab_and_label(qtbot):
     assert window.tabs.tabText(0) == "Parameters"
     assert isinstance(window.tabs.widget(0), ParametersTab)
     assert window.tabs.currentIndex() == 0
-    assert window.tabs.count() == 9
+    assert window.tabs.count() == 8
 
 
 def test_main_window_tab_label_marks_dirty_and_clears(qtbot):

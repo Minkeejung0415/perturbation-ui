@@ -6,10 +6,10 @@ never a child of it, so navigation can never hide the ABORT control.
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QFrame, QMainWindow, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QFrame, QLabel, QMainWindow, QTabWidget, QVBoxLayout, QWidget
 
 from perturbation_ui.backend.interface import BackendInterface
-from perturbation_ui.backend.robot_session import RobotSession
+from perturbation_ui.backend.robot_session import RobotSession, SessionStep
 from perturbation_ui.backend.generator.draft import new_draft
 from perturbation_ui.backend.generator.writer import open_for_extend
 from perturbation_ui.widgets.run_controller import RunController
@@ -21,7 +21,7 @@ from perturbation_ui.widgets.tabs.generator_tab import (
 )
 from perturbation_ui.widgets.tabs.live_monitor_tab import LiveMonitorTab
 from perturbation_ui.widgets.tabs.parameters_tab import DIRTY_TAB_LABEL, TAB_LABEL, ParametersTab
-from perturbation_ui.widgets.tabs.perturbations_tab import PerturbationsTab
+from perturbation_ui.widgets.tabs.models_tab import ModelsTab
 from perturbation_ui.widgets.tabs.results_tab import ResultsTab
 from perturbation_ui.widgets.tabs.safety_tab import SafetyTab
 from perturbation_ui.widgets.tabs.synchronization_tab import SynchronizationTab
@@ -33,10 +33,9 @@ from perturbation_ui.widgets.tabs.setup_tab import STATUS_VALID, STATUS_NOT_LOAD
 # (quick task 261127-f3r placement decision; supersedes D-07 Setup-first).
 TAB_SPECS: list[tuple[type[QWidget], str]] = [
     (ParametersTab, "Parameters"),
-    (SetupTab, "Setup"),
     (GeneratorTab, "Generator"),
     (SynchronizationTab, "Synchronization"),
-    (PerturbationsTab, "Perturbations"),
+    (ModelsTab, "Models"),
     (ScheduleTab, "Schedule"),
     (LiveMonitorTab, "Live Monitor"),
     (SafetyTab, "Safety"),
@@ -51,6 +50,7 @@ class MainWindow(QMainWindow):
         super().__init__()
 
         self.backend = backend
+        self._robot_session = robot_session
 
         self.setWindowTitle("ExpMaster")
         self.resize(1280, 800)
@@ -75,6 +75,18 @@ class MainWindow(QMainWindow):
         self.tabs.setDocumentMode(True)
         layout.addWidget(self.tabs, 1)
 
+        self._mode = QComboBox()
+        self._mode.setObjectName("experimentMode")
+        self._mode.addItems(("Simulation", "Real"))
+        self._mode_note = QLabel()
+        self._mode_note.setWordWrap(True)
+        self._parameters_sidebar = QWidget()
+        sidebar = QVBoxLayout(self._parameters_sidebar)
+        mode_label = QLabel("&Mode")
+        mode_label.setBuddy(self._mode)
+        sidebar.addWidget(mode_label)
+        sidebar.addWidget(self._mode)
+        sidebar.addWidget(self._mode_note)
         self._build_tabs()
         self._riser_tab = None
         if robot_session is not None:
@@ -87,6 +99,7 @@ class MainWindow(QMainWindow):
         self.run_controller = RunController(self.backend, parent=self)
         self.run_controller.state_changed.connect(self._on_run_state_changed)
         self.run_controller.ticked.connect(self._on_run_ticked)
+        self._mode.currentIndexChanged.connect(self._refresh_mode)
         self._on_run_state_changed()
 
     def _on_run_state_changed(self) -> None:
@@ -102,6 +115,27 @@ class MainWindow(QMainWindow):
         self._parameters_tab.on_run_state_changed(state_text)
         if self._riser_tab is not None:
             self._riser_tab.on_run_state_changed(state_text)
+        self._mode.setEnabled(state_text not in ("ARMED", "RUNNING"))
+        self._refresh_mode()
+
+    def _refresh_mode(self) -> None:
+        real = self._mode.currentText() == "Real"
+        if real and self._robot_session is not None:
+            if self._robot_session.snapshot().step != SessionStep.DISCONNECTED:
+                self._mode.blockSignals(True)
+                self._mode.setCurrentIndex(0)
+                self._mode.blockSignals(False)
+                self._mode_note.setText("Stop RISER before switching to Real mode.")
+                return
+        self._mode_note.setText(
+            "Connect a hardware backend with homing support to run in Real mode." if real else ""
+        )
+        self._schedule_tab.run_strip.set_arm_block(
+            "Physical RISER homing is unavailable." if real else ""
+        )
+        if self._riser_tab is not None:
+            self.tabs.setTabVisible(self.tabs.indexOf(self._riser_tab), not real)
+
 
     def _on_parameters_dirty_changed(self, dirty: bool) -> None:
         index = self.tabs.indexOf(self._parameters_tab)
@@ -115,31 +149,26 @@ class MainWindow(QMainWindow):
         self._schedule_tab.refresh_run_progress()
 
     def _build_tabs(self) -> None:
-        """Populate `self.tabs` from the module-level `TAB_SPECS` registry.
-
-        Setup, Perturbations and Schedule take the backend; the Generator tab
-        publishes working-library changes through this window. Setup's
-        `library_changed` drives both: the Perturbations tab resets its
-        selections on every library change (D-09) and shows the empty state
-        for a non-VALID library (D-11), and the Schedule tab starts an empty
-        schedule.
-        """
         built: dict[type[QWidget], QWidget] = {}
         for tab_class, label in TAB_SPECS:
-            if tab_class in (ParametersTab, SetupTab, PerturbationsTab, ScheduleTab, SynchronizationTab):
+            if tab_class in (ParametersTab, ScheduleTab, SynchronizationTab):
                 widget = tab_class(self.backend)
             else:
                 widget = tab_class()
             built[tab_class] = widget
             self.tabs.addTab(widget, label)
-        built[SetupTab].library_changed.connect(built[PerturbationsTab].on_library_changed)
-        built[SetupTab].library_changed.connect(built[ScheduleTab].on_library_changed)
+        self._setup_tab = SetupTab(self.backend, parent=self)
+        self._setup_tab.library_changed.connect(built[ScheduleTab].on_library_changed)
         self._parameters_tab = built[ParametersTab]
         self._parameters_tab.dirty_changed.connect(self._on_parameters_dirty_changed)
-        self._setup_tab = built[SetupTab]
         self._generator_tab = built[GeneratorTab]
+        session_group = self._setup_tab.findChild(QWidget, "sessionGroup")
+        self._parameters_sidebar.layout().addWidget(session_group)
+        self._parameters_sidebar.layout().addStretch()
+        self._parameters_tab.set_sidebar(self._parameters_sidebar)
+        self._generator_tab.widget().layout().insertWidget(0, self._setup_tab.takeWidget())
+        self._setup_tab.hide()
         self._synchronization_tab = built[SynchronizationTab]
-        self._perturbations_tab = built[PerturbationsTab]
         self._schedule_tab = built[ScheduleTab]
         self._live_monitor_tab = built[LiveMonitorTab]
         self._live_monitor_tab.capture_changed.connect(self._on_capture_changed)
@@ -164,7 +193,6 @@ class MainWindow(QMainWindow):
         if not draft.variables:
             self.backend.clear_library()
             self._setup_tab.show_empty_library()
-            self._perturbations_tab.on_library_changed(STATUS_NOT_LOADED)
             self._schedule_tab.on_library_changed(STATUS_NOT_LOADED)
             if self._riser_tab is not None:
                 self._riser_tab.on_library_changed(STATUS_NOT_LOADED)
@@ -175,10 +203,8 @@ class MainWindow(QMainWindow):
         if self._riser_tab is not None:
             self._riser_tab.on_library_changed(STATUS_VALID)
         if dirty:
-            self._perturbations_tab.on_working_library_changed()
             self._schedule_tab.on_working_library_changed()
         else:
-            self._perturbations_tab.on_library_changed(STATUS_VALID)
             self._schedule_tab.on_library_changed(STATUS_VALID)
 
     def _on_generated_library_saved(self, path: str) -> None:

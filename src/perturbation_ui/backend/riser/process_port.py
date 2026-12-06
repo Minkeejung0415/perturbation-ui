@@ -1,6 +1,7 @@
 """Linux process ownership and bounded output capture; never signal by name."""
 from collections import deque
 import os
+import posixpath
 import shutil
 import signal
 import subprocess
@@ -9,6 +10,7 @@ import time
 
 from .commands import ros_env_probe_argv, parse_env0, apply_ros_env_overrides
 from .ports import RiserError
+from .paths import require_safe_abs_path
 
 
 class PopenHandle:
@@ -106,9 +108,25 @@ class SubprocessProcessPort:
 
     def ros_env(self):
         if self._env is None:
+            env = dict(os.environ)
+            workspace = posixpath.dirname(require_safe_abs_path(self.settings.workspace_setup))
+            if env.get("ROS_DISTRO") == "jazzy" and self.which("ros2", env):
+                # AMENT searches prefixes in order. Validate the package that
+                # would actually be selected, including merged installs.
+                for prefix in env.get("AMENT_PREFIX_PATH", "").split(os.pathsep):
+                    if not prefix or not os.path.isfile(posixpath.join(
+                        prefix, "share/ament_index/resource_index/packages/riser_bringup"
+                    )):
+                        continue
+                    if posixpath.normpath(prefix) in (
+                        workspace, posixpath.join(workspace, "riser_bringup")
+                    ):
+                        self._env = apply_ros_env_overrides(env, self.settings.ros_domain_id)
+                        return dict(self._env)
+                    break
             try:
                 result = self._run(ros_env_probe_argv(self.settings), stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE, timeout=30, check=False)
+                    stderr=subprocess.PIPE, timeout=self.settings.ros_setup_timeout_s, check=False)
             except (subprocess.TimeoutExpired, OSError) as exc:
                 raise RiserError(f"could not source ROS environment: {exc}") from exc
             if result.returncode:

@@ -15,10 +15,12 @@ from __future__ import annotations
 import time
 import math
 from dataclasses import replace
+from pathlib import Path
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 from perturbation_ui.backend.generator.signals import SyncMsSpec, resolve_seed
 from perturbation_ui.backend.synchronization import prepare_synchronization
+from perturbation_ui.backend.parameters import ParameterStore, default_parameters_path
 
 from perturbation_ui.backend.experiment.controller import (
     ExperimentController,
@@ -46,17 +48,27 @@ class MockBackend:
     Only `perturbation_ui.main` (the composition root) may import this class.
     """
 
-    def __init__(self, clock: Clock | None = None) -> None:
+    def __init__(
+        self, clock: Clock | None = None, executor_factory=None, hardware_status=None, parameters_path=None
+    ) -> None:
         """Tests inject a FakeClock; the app uses time.monotonic.
 
         Only this module and main.py may read wall time (D-16).
+        executor_factory(clock, get_metadata) replaces the PC-clock mock executor and
+        hardware_status() -> (text, connected) reports real hardware; main.py passes
+        both to play trials on the myRIO (backend/myrio_executor.py).
         """
+        self._hardware_status = hardware_status
+        self._parameters = ParameterStore(Path(parameters_path) if parameters_path else default_parameters_path())
         self._library: LoadedLibrary | None = None
         self._clock: Clock = clock if clock is not None else time.monotonic
         self._synchronization: SyncMsSpec | None = None
+        executor = (executor_factory(self._clock, lambda: self._library.metadata if self._library else None)
+                    if executor_factory is not None else None)
         self._controller = ExperimentController(
             self._clock, lambda: self._library,
             lambda plan: prepare_synchronization(plan, self._synchronization),
+            executor,
         )
 
     def get_synchronization(self) -> SyncMsSpec | None:
@@ -83,7 +95,7 @@ class MockBackend:
         return self._controller.synchronization_output()
 
     def get_hardware_state(self) -> str:
-        return "N/A (mock)"
+        return self._hardware_status()[0] if self._hardware_status else "N/A (mock)"
 
     def get_controller_state(self) -> str:
         return "N/A (mock)"
@@ -98,7 +110,7 @@ class MockBackend:
         return self._controller.trial_number
 
     def is_connected(self) -> bool:
-        return False
+        return bool(self._hardware_status and self._hardware_status()[1])
 
     def _assert_library_change_allowed(self) -> None:
         # Read through the public getter so a substituted state is honoured too.
@@ -116,6 +128,7 @@ class MockBackend:
             return result
         finally:
             self._controller.on_library_changed(reset_session=True)
+            self._parameters.unlock_fixed()
 
     def get_library_metadata(self) -> LibraryMetadata | None:
         return self._library.metadata if self._library is not None else None
@@ -124,6 +137,7 @@ class MockBackend:
         self._assert_library_change_allowed()
         self._library = None
         self._controller.on_library_changed(reset_session=True)
+        self._parameters.unlock_fixed()
 
     def set_working_library(self, draft) -> LibraryLoadResult:
         from perturbation_ui.backend.generator.working import prepare_working_library
@@ -141,10 +155,22 @@ class MockBackend:
         return self._library.waveforms[(variable, profile)]
 
     def arm_trial(self, schedule: ExperimentSchedule, trial_index: int | None = None) -> ArmResult:
-        return self._controller.arm_trial(schedule, trial_index)
+        result = self._controller.arm_trial(schedule, trial_index)
+        if result.ok:
+            self._parameters.lock_fixed()
+        return result
 
     def arm_schedule(self, schedule: ExperimentSchedule) -> ArmResult:
-        return self._controller.arm_schedule(schedule)
+        result = self._controller.arm_schedule(schedule)
+        if result.ok:
+            self._parameters.lock_fixed()
+        return result
+
+    def get_parameters(self):
+        return self._parameters.snapshot(self.get_experiment_state())
+
+    def update_parameters(self, update):
+        return self._parameters.update(update, self.get_experiment_state())
 
     def advance(self) -> None:
         self._controller.advance()
@@ -159,7 +185,10 @@ class MockBackend:
         return self._controller.acknowledge()
 
     def reset_session(self) -> bool:
-        return self._controller.reset_session()
+        reset = self._controller.reset_session()
+        if reset:
+            self._parameters.unlock_fixed()
+        return reset
 
     def inject_fault(self, reason: str = "simulated fault") -> bool:
         """Developer/test hook (D-18): forces ERROR while ARMED/RUNNING. Not part of BackendInterface; never called from UI code."""

@@ -393,6 +393,7 @@ class ScheduleRunStrip(QFrame):
         self._picker.setObjectName("runTrialPicker")
         self._picker.setAccessibleName(PICKER_ACCESSIBLE_NAME)
         self._caption.setBuddy(self._picker)
+        self._arm_block = ""
         self._arm_button = _run_button(ARM_TEXT_NO_TRIALS, "runArmButton")
         self._disarm_button = _run_button(DISARM_TEXT_NOTHING_ARMED, "runDisarmButton")
         self._acknowledge_button = _run_button(ACKNOWLEDGE_TEXT, "runAcknowledgeButton")
@@ -544,7 +545,7 @@ class ScheduleRunStrip(QFrame):
             self._choice_key = key
         self._populate_picker(state, progress, records, count)
 
-        can_arm = bool(controls.can_arm) and count > 0
+        can_arm = bool(controls.can_arm) and count > 0 and not self._arm_block
         can_disarm = bool(controls.can_disarm)
         can_acknowledge = bool(controls.can_acknowledge)
         can_reset = bool(controls.can_reset_session)
@@ -560,7 +561,7 @@ class ScheduleRunStrip(QFrame):
         self._picker.setToolTip(PICKER_TOOLTIP if can_arm else PICKER_TOOLTIP_DISABLED)
         target = self._target()
         self._arm_button.setText(ARM_TEXT.format(n=target) if target else ARM_TEXT_NO_TRIALS)
-        self._arm_button.setToolTip(self._arm_tooltip(state, progress, target, can_arm))
+        self._arm_button.setToolTip(self._arm_block or self._arm_tooltip(state, progress, target, can_arm))
         armed = progress.trial_index if state is _S.ARMED else None
         self._disarm_button.setText(
             DISARM_TEXT.format(n=armed) if armed is not None else DISARM_TEXT_NOTHING_ARMED
@@ -778,8 +779,12 @@ class ScheduleRunStrip(QFrame):
         self._manual = index
         self.refresh()
 
+    def set_arm_block(self, reason: str) -> None:
+        self._arm_block = reason
+        self.refresh()
+
     def _on_arm(self) -> None:
-        if not self.backend.get_run_controls().can_arm:
+        if self._arm_block or not self.backend.get_run_controls().can_arm:
             return
         # Focus first: a pending cell edit commits now, so it is in the snapshot
         # and its model change cannot clear the refusal shown below.

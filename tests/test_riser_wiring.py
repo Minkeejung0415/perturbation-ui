@@ -11,6 +11,19 @@ def test_selection():
     assert not composition.use_riser([], {"EXPMASTER_BACKEND": "myrio"})
 
 
+def test_real_mode_hides_simulation_and_blocks_arming(qtbot, stub_backend):
+    window = MainWindow(stub_backend, robot_session=FakeRobotSession())
+    qtbot.addWidget(window)
+    tab_index = window.tabs.indexOf(window._riser_tab)
+    window._mode.setCurrentText("Real")
+    assert not window.tabs.isTabVisible(tab_index)
+    assert not window._schedule_tab.run_strip.arm_button.isEnabled()
+    assert "homing" in window._schedule_tab.run_strip.arm_button.toolTip()
+    window._mode.setCurrentText("Simulation")
+    assert window.tabs.isTabVisible(tab_index)
+    window.close()
+
+
 def test_non_linux_refused():
     with pytest.raises(SystemExit, match="--riser needs the UI running inside WSL"):
         composition.make_riser_backend(object, {}, platform="win32")

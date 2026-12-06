@@ -90,3 +90,32 @@ def test_linux_required():
     obj = SubprocessProcessPort(RiserSettings(), killpg=None)
     with pytest.raises(RiserError, match="Linux"):
         obj.start("fake", ["fake"], {})
+
+
+@pytest.mark.parametrize("prefixes, reuse", [
+    ("/target/install/riser_bringup", True),
+    ("/target/install", True),
+    ("/other/install:/target/install", False),
+    ("", False),
+])
+def test_reuses_only_matching_ros_overlay(monkeypatch, prefixes, reuse):
+    from perturbation_ui.backend.riser import process_port
+
+    monkeypatch.setenv("ROS_DISTRO", "jazzy")
+    monkeypatch.setenv("AMENT_PREFIX_PATH", prefixes.replace(":", process_port.os.pathsep))
+    monkeypatch.setattr(process_port.os.path, "isfile", lambda path: True)
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(kwargs["timeout"])
+        return subprocess.CompletedProcess(argv, 0, b"FALLBACK=yes\0")
+
+    settings = RiserSettings.from_environ({
+        "EXPMASTER_RISER_WS": "/target/install/setup.bash",
+        "EXPMASTER_RISER_ROS_SETUP_TIMEOUT_S": "150",
+    })
+    port = SubprocessProcessPort(settings, run=run)
+    monkeypatch.setattr(port, "which", lambda executable, env: "/opt/ros/jazzy/bin/ros2")
+    assert ("FALLBACK" not in port.ros_env()) == reuse
+    assert port.ros_env()["PYTHONUNBUFFERED"] == "1"
+    assert calls == ([] if reuse else [150])

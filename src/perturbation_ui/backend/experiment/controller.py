@@ -61,12 +61,14 @@ class ExperimentController:
     def __init__(
         self, clock: Clock, get_library: Callable[[], LoadedLibrary | None],
         prepare_plan: Callable[[ExecutionPlan], CompileResult] | None = None,
+        executor: ScheduleExecutor | None = None,
     ) -> None:
         self._clock = clock
         self._get_library = get_library
         self._prepare_plan = prepare_plan
         self._machine = ExperimentStateMachine()
-        self._executor = ScheduleExecutor(clock)
+        # The mock plays on the PC clock; DeviceExecutor (myRIO) has the same interface.
+        self._executor = executor if executor is not None else ScheduleExecutor(clock)
         self._session = Session()
         self._listeners: list[Callable[[], None]] = []
         self._trial_count: int | None = None

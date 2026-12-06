@@ -15,19 +15,17 @@ from perturbation_ui.main_window import MainWindow
 from perturbation_ui.widgets.tabs.generator_tab import GeneratorTab
 from perturbation_ui.widgets.tabs.live_monitor_tab import LiveMonitorTab
 from perturbation_ui.widgets.tabs.parameters_tab import ParametersTab
-from perturbation_ui.widgets.tabs.perturbations_tab import PerturbationsTab
+from perturbation_ui.widgets.tabs.models_tab import ModelsTab
 from perturbation_ui.widgets.tabs.results_tab import ResultsTab
 from perturbation_ui.widgets.tabs.safety_tab import SafetyTab
 from perturbation_ui.widgets.tabs.schedule_tab import ScheduleTab
-from perturbation_ui.widgets.tabs.setup_tab import SetupTab
 from perturbation_ui.widgets.tabs.synchronization_tab import SynchronizationTab
 
 EXPECTED_LABELS = [
     "Parameters",
-    "Setup",
     "Generator",
     "Synchronization",
-    "Perturbations",
+    "Models",
     "Schedule",
     "Live Monitor",
     "Safety",
@@ -35,10 +33,9 @@ EXPECTED_LABELS = [
 ]
 EXPECTED_CLASSES = [
     ParametersTab,
-    SetupTab,
     GeneratorTab,
     SynchronizationTab,
-    PerturbationsTab,
+    ModelsTab,
     ScheduleTab,
     LiveMonitorTab,
     SafetyTab,
@@ -48,11 +45,11 @@ EXPECTED_CLASSES = [
 BANNED_SUBSTRINGS = ["phase", "v1", "v2", "milestone", "todo", "tbd"]
 
 
-def test_nine_tabs_present(qtbot):
+def test_eight_tabs_present(qtbot):
     window = MainWindow(MockBackend())
     qtbot.addWidget(window)
 
-    assert window.tabs.count() == 9
+    assert window.tabs.count() == 8
 
 
 def test_tab_labels_and_order(qtbot):
@@ -105,7 +102,7 @@ def test_every_tab_has_descriptive_placeholder(qtbot):
     # The Schedule tab is real since Phase 3.1 and has no placeholder either.
     assert window.tabs.widget(4).findChild(QLabel, "placeholderMessage") is None
 
-    for i in range(7, window.tabs.count()):
+    for i in range(6, window.tabs.count()):
         expected_label = EXPECTED_LABELS[i]
         tab_widget = window.tabs.widget(i)
         label = tab_widget.findChild(QLabel, "placeholderMessage")
@@ -118,7 +115,7 @@ def test_placeholder_copy_has_no_roadmap_references(qtbot):
     window = MainWindow(MockBackend())
     qtbot.addWidget(window)
 
-    for i in range(7, window.tabs.count()):
+    for i in range(6, window.tabs.count()):
         tab_widget = window.tabs.widget(i)
         label = tab_widget.findChild(QLabel, "placeholderMessage")
         lowered = label.text().lower()

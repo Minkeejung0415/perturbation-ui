@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import math
 from dataclasses import dataclass
 
 DEFAULT_BAG_TOPICS: tuple[str, ...] = (
@@ -71,6 +72,7 @@ class RiserSettings:
     bag_ready_s: float = 20.0
     settle_hold_sim_s: float = 2.0
     completion_margin_sim_s: float = 0.25
+    ros_setup_timeout_s: float = 120.0
 
     @classmethod
     def from_environ(cls, environ: Mapping[str, str]) -> RiserSettings:
@@ -78,6 +80,15 @@ class RiserSettings:
         ws = environ.get("EXPMASTER_RISER_WS")
         if ws:
             kwargs["workspace_setup"] = ws
+        timeout = environ.get("EXPMASTER_RISER_ROS_SETUP_TIMEOUT_S")
+        if timeout is not None:
+            try:
+                seconds = float(timeout)
+            except ValueError:
+                seconds = math.nan
+            if not math.isfinite(seconds) or seconds <= 0:
+                raise ValueError("EXPMASTER_RISER_ROS_SETUP_TIMEOUT_S must be finite and positive")
+            kwargs["ros_setup_timeout_s"] = seconds
         headless = environ.get("EXPMASTER_RISER_HEADLESS")
         if headless is not None:
             kwargs["headless"] = headless.strip().lower() in ("1", "true")

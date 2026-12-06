@@ -174,14 +174,15 @@ def test_connection_chips_absent_from_setup(qtbot, stub_backend):
         assert tab.findChild(QWidget, name) is None, f"Setup must not contain {name}"
 
 
-def test_connection_status_strip_visible_with_setup_active(qtbot):
+def test_connection_status_strip_visible_with_generator_active(qtbot):
     window = MainWindow(MockBackend())
     qtbot.addWidget(window)
     window.show()
     qtbot.waitExposed(window)
 
-    window.tabs.setCurrentWidget(window._setup_tab)
-    assert isinstance(window.tabs.currentWidget(), setup_tab_module.SetupTab)
+    window.tabs.setCurrentWidget(window._generator_tab)
+    assert window.tabs.currentWidget() is window._generator_tab
+    assert window._generator_tab.isAncestorOf(window._setup_tab._load_button)
     assert window.findChild(QWidget, "statusBanner").isVisible()
 
 

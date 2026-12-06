@@ -37,13 +37,17 @@ source /mnt/c/Users/owner/Documents/riser-control-main/riser-control-main/instal
 EXPMASTER_BACKEND=riser selects the same backend. On Windows, --riser reports
 that the application must run beside ROS inside WSL.
 EXPMASTER_RISER_WS overrides the full path to the workspace install/setup.bash.
+ExpMaster reuses a sourced Jazzy environment when it resolves RISER bringup from
+that workspace. Otherwise it sources both setup scripts with a 120-second
+timeout. Set EXPMASTER_RISER_ROS_SETUP_TIMEOUT_S to override that timeout.
 EXPMASTER_RISER_HEADLESS=1 selects headless simulation settings.
 EXPMASTER_RISER_BAG_TOPICS overrides the comma-separated recording topics.
 The tab's Headless Gazebo checkbox controls each explicit launch.
 
 ## Run the lab sequence
 
-1. Load a valid perturbation library or create one with Generator.
+1. Select Simulation in the Parameters sidebar. Load or create a perturbation
+   library in Generator. Session and researcher fields are in Parameters.
 2. Open RISER and press Launch RISER. Wait for HOMED: home logs and settling
    must both complete. Use Attach only for a launch that is already running.
 3. Keep the platform empty and press Tare empty platform.
@@ -87,6 +91,11 @@ and OK in the topic dialog. Subject-mass curve naming needs target verification
 PlotJuggler is for live monitoring only; recorded-bag review is outside this phase.
 
 ## Limitations and troubleshooting
+
+- Real mode hides the simulation workflow. Running in Real mode requires a
+  physical RISER backend that supports homing.
+- Models provides a local pendulum preview and motor selection controls. It
+  does not alter the Gazebo model or send commands to physical motors.
 
 - No hardware or EtherCAT integration; no ML participant balance.
 - Segment lengths change visuals only; stock inertia and ankle gains stay fixed.

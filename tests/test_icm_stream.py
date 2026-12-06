@@ -103,6 +103,7 @@ def test_icm_ui_all_axes_and_state_gate(qtbot, tmp_path):
     tab.safe.setChecked(True)
     assert tab.start_button.isEnabled()
     tab.output.setText(str(tmp_path/'ui.csv'))
+    tab.calibrate.setChecked(False)
     tab.start_capture(Source([packet(0), packet(1, stop=True)]))
     qtbot.waitUntil(lambda: not tab.active, timeout=3000)
     assert len(tab.imu_rows) == 2 and len(tab.mag_rows) == 2
@@ -136,3 +137,54 @@ def test_timeout_does_not_create_file(tmp_path):
     session = IcmCaptureSession(Silent(), tmp_path/'silent.csv', timeout=.05)
     assert finish(session)[-1][0] == 'error'
     assert not session.destination.exists()
+
+
+def test_analog_input_records_decoded_recorded_and_plotted(tmp_path):
+    from perturbation_ui.backend.icm_stream import AI_COLUMNS
+    ai = RECORD.pack(5, 0, 0, 7, 3_000_000, 4095, 2048, 0, 0, 0b0011, 0, 0, 0)
+    data = PACKET.pack(b'ICMU', 1, 32, 0, 2, 0, 0) + CONFIG.pack(4, 0, 1, 0, 0, 1125, 4096, 32.768, .15) + ai
+    _, _, rows = decode_packet(data)
+    assert rows[1][0] == 5
+    path = tmp_path / 'ai.csv'
+    events = finish(IcmCaptureSession(Source([data, packet(1, stop=True)]), path))
+    header = next(csv.reader(path.open()))
+    assert tuple(header[-5:]) == AI_COLUMNS
+    row = [r for r in csv.DictReader(path.open()) if r['kind'] == 'ai'][0]
+    assert float(row['ai0_V']) == pytest.approx(4.9988, abs=1e-3) and float(row['ai1_V']) == pytest.approx(2.5, abs=1e-3)
+    assert row['ai2_V'] == '' and row['ai3_V'] == ''  # channels not sampled stay empty
+    batch = [b for kind, b in events if kind == 'icm_batch'][0]
+    sensor, values = batch[0]
+    assert sensor == 'ai' and values[0] == 7 and values[4] is None and values[5] is None
+
+
+def test_peak_envelope_preserves_short_motion_and_endpoints():
+    import numpy as np
+    from perturbation_ui.widgets.tabs.live_monitor_tab import peak_envelope
+    times = np.arange(1276989) / 1125
+    values = np.zeros(len(times))
+    # Both spikes fall between points selected by the old every-256th scheme.
+    values[513] = 8
+    values[514] = -3
+    values[-1] = .7
+    x, y = peak_envelope(times, values)
+    assert len(x) <= 5000
+    assert np.all(np.diff(x) > 0)
+    assert x[0] == times[0] and x[-1] == times[-1]
+    assert y.max() == 8 and y.min() == -3 and y[-1] == .7
+
+
+def test_peak_envelope_keeps_short_capture_unchanged():
+    import numpy as np
+    from perturbation_ui.widgets.tabs.live_monitor_tab import peak_envelope
+    t = np.arange(12)
+    v = np.sin(t)
+    x, y = peak_envelope(t, v)
+    np.testing.assert_array_equal(x, t)
+    np.testing.assert_array_equal(y, v)
+
+
+def test_analog_output_value_recorded_with_input():
+    from perturbation_ui.backend.icm_stream import ai_volts
+    volts = ai_volts((4095, 0, 0, 0, 0b0001, 4095, 1))
+    assert volts[0] == pytest.approx(4.9988, abs=1e-3) and volts[4] == pytest.approx(4.9988, abs=1e-3)
+    assert ai_volts((0, 0, 0, 0, 0b0001, 0, 0))[4] is None  # AO off
