@@ -165,3 +165,26 @@ def test_restore_always_includes_safety_keys_and_unrestorable():
     assert values["ankle_wrench"]["perturbation.csv_path"] == ""
     assert values["inverted_pendulum"]["mass"] == 0.0
     assert unrestorable == ("ankle_wrench.no_such_key",)
+
+def test_dev_configuration():
+    from pathlib import Path
+    from perturbation_ui.backend.riser import config_export as ce
+
+    fixture = Path(__file__).parent / "fixtures" / "riser_dev"
+    doc = {"inverted_pendulum": {"ros__parameters": {
+        "mass": 80, "mode": "ml", "max_backboard_rate_rad_s": .1,
+    }}}
+    assert ce.resolve_pendulum_mass(doc, 72.5) == (72.5, "measured")
+    assert ce.resolve_pendulum_mass(doc, None) == (80., "parameters")
+    result = ce.dev_trial_parameter_changes(
+        doc, csv_path="/abs/x.csv", sample_period_s=.001, pendulum_mass=72.5,
+    )
+    assert result["inverted_pendulum"] == {"mass": 72.5, "max_rate_rad_s": .1}
+    assert "max_backboard_rate_rad_s" in doc["inverted_pendulum"]["ros__parameters"]
+    assert ce.validate_pendulum_model(result["inverted_pendulum"], -.18, .18) == ()
+    assert ce.validate_pendulum_model({"mass": 0}, -.18, .18) == ("mass must be finite and > 0",)
+    merged = ce.merge_controller_config(
+        (fixture / "controllers.yaml").read_text(), (fixture / "pendulum.yaml").read_text(),
+        ce.migrate_pendulum_keys(doc),
+    )
+    assert merged["controller_manager"]["ros__parameters"]["inverted_pendulum"]["type"]
