@@ -15,31 +15,32 @@ from perturbation_ui.backend.riser.service import RiserService
 from perturbation_ui.backend.riser.process_port import SubprocessProcessPort
 from perturbation_ui.backend.riser.ros_port import RclpyRosPort
 from perturbation_ui.backend.riser.executor import RiserExecutor
-from perturbation_ui.backend.experiment.executor import TickEvent
+from perturbation_ui.backend.experiment.executor import ExecutorAbort, TickEvent
 
 pytestmark = [pytest.mark.gazebo, pytest.mark.ros,
     pytest.mark.skipif(sys.platform != "linux" or importlib.util.find_spec("rclpy") is None or not os.getenv("RISER_WS"),
         reason="opt-in target run requires Linux, sourced rclpy and RISER_WS")]
 
 
-def wait_step(service, step, timeout_s=360):
+def wait_step(service, step, timeout_s=360, *, allow_reported_errors=False):
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         snapshot = service.snapshot()
         assert snapshot.step != SessionStep.ERROR, snapshot.errors
         if snapshot.step == step and not snapshot.busy:
             return snapshot
-        if snapshot.errors:
+        if snapshot.errors and not allow_reported_errors:
             pytest.fail("; ".join(snapshot.errors))
         time.sleep(.05)
     pytest.fail(f"timed out waiting for {step}: {service.snapshot()}")
 
 
-def test_full_dev_trial(tmp_path):
+@pytest.mark.parametrize("scenario", ["complete", "abort", "backend_exit"])
+def test_full_dev_trial(tmp_path, scenario):
     bag_root = tmp_path / "bags"
     bag_root.mkdir()
     settings = RiserSettings(workspace_setup=os.environ["RISER_WS"] + "/install/setup.bash",
-        headless=True, bag_root=str(bag_root))
+        headless=True, bag_root=str(bag_root), return_settle_s=75)
     parameters = tmp_path / "parameters.yaml"
     parameters.write_text("inverted_pendulum:\n  ros__parameters:\n    mass: 75.0\n", encoding="utf-8")
     service = RiserService(settings, RclpyRosPort(), SubprocessProcessPort(settings),
@@ -67,23 +68,42 @@ def test_full_dev_trial(tmp_path):
         assert not service.set_bag_root(str(bag_root))
         executor = RiserExecutor(time.monotonic, lambda: metadata, service)
         executor.arm(plan)
-        deadline = time.monotonic() + 120
-        saw_start = False
+        deadline = time.monotonic() + 160
         saw_return = False
         while time.monotonic() < deadline:
             event = executor.tick()
-            saw_start |= event == TickEvent.STARTED
-            saw_return |= service.trial_status().phase == "returning"
+            status = service.trial_status()
+            saw_return |= status.phase == "returning"
             if event == TickEvent.COMPLETED:
+                assert scenario == "complete" and saw_return
+                executor.stop()
+                break
+            if event == TickEvent.STARTED and scenario != "complete":
+                assert service.snapshot().pendulum_state.value == "PENDULUM_ACTIVE"
+                if scenario == "backend_exit":
+                    code, output = service.proc.run(
+                        ["ros2", "control", "switch_controllers", "--deactivate", "inverted_pendulum"],
+                        service.proc.ros_env(), 15,
+                    )
+                    assert code == 0, output
+                    exit_deadline = time.monotonic() + 10
+                    with pytest.raises(ExecutorAbort, match="became inactive"):
+                        while time.monotonic() < exit_deadline:
+                            executor.tick()
+                            time.sleep(.05)
+                else:
+                    assert service.abort_motion()
+                    with pytest.raises(ExecutorAbort, match="aborted from the RISER tab"):
+                        executor.tick()
+                executor.stop()
                 break
             time.sleep(.02)
         else:
             pytest.fail(f"trial timeout: {service.trial_status()}")
-        assert saw_start and saw_return
-        executor.stop()
-        snapshot = wait_step(service, SessionStep.ENGAGED)
+        snapshot = wait_step(service, SessionStep.HOMED if scenario == "backend_exit" else SessionStep.ENGAGED,
+                             allow_reported_errors=scenario != "complete")
         assert snapshot.last_bag_dir and (Path(snapshot.last_bag_dir) / "metadata.yaml").exists()
-        assert snapshot.pendulum_state.value == "VERTICAL"
+        assert snapshot.pendulum_state.value == ("INACTIVE" if scenario == "backend_exit" else "VERTICAL")
         assert service.stop()
         wait_step(service, SessionStep.DISCONNECTED)
     finally:
