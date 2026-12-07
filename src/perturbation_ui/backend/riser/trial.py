@@ -4,7 +4,7 @@ import time
 from datetime import datetime, timezone
 from .commands import BAG_READY_PATTERNS, bag_record_argv, bag_finalized
 from perturbation_ui.backend.robot_session import PendulumState
-from .ports import RiserError, wait_for
+from .ports import RiserError, TrialMarkerError, wait_for
 from .movement import ankle_consumers, movement_conflicts, switch_refusal_text
 from .pendulum import feed_from_port
 from .settings import ACTIVATE_PENDULUM_SRV, RETURN_TO_VERTICAL_SRV
@@ -174,6 +174,7 @@ def start_pendulum_playback(ros, observer, *, multisine_peak_nm, settings,
     state = observer.state(clock())
     if state != PendulumState.VERTICAL:
         raise RiserError(f"pendulum is {state.value}; START needs VERTICAL")
+    ros.wait_for_trial_recorder()
     result = ros.call_trigger(ACTIVATE_PENDULUM_SRV, settings.service_s)
     observer.on_request_result("activate_pendulum", result.ok, clock())
     if not result.ok:
@@ -216,15 +217,23 @@ def return_and_settle(ros, observer, *, settings, angle_joint,
 
 
 def stop_recording(ros, proc, handle, bag_dir, *, completed, trial_index, csv_path,
-                   exists=os.path.exists, now=None):
+                   exists=os.path.exists, now=None, marker_warning=None):
+    marker_error = None
     try:
         payload = trial_event_payload("trial_finished", trial_index=trial_index,
             sim_time_s=ros.now_s(), wall_time=now or datetime.now(timezone.utc).isoformat(), csv_path=csv_path)
         ros.publish_trial_event(dict(payload, completed=completed))
+    except TrialMarkerError as exc:
+        marker_error = exc
     finally:
         proc.stop(handle)
     if not bag_finalized(bag_dir, exists=exists):
         raise RiserError(f"recording not finalized: metadata.yaml missing in {bag_dir}")
+    if marker_error is not None:
+        if marker_warning is None:
+            raise marker_error
+        marker_warning(f"Recording saved, but trial {trial_index} finish marker is unconfirmed: {marker_error}. "
+                       "Check the saved bag before using the marker.")
     return bag_dir
 
 

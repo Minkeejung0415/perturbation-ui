@@ -163,3 +163,47 @@ def test_dev_prepare_start_and_return():
     trial.return_and_settle(ros, observer, settings=settings, angle_joint=settings.angle_joint,
                             clock=ros.mono, sleep=sleep)
     assert observer.settled(ros.mono())
+
+@pytest.mark.parametrize("finalized", [False, True])
+def test_finish_marker_warning_requires_a_finalized_bag(finalized):
+    from unittest.mock import Mock
+    from perturbation_ui.backend.riser.ports import TrialMarkerError, RiserError
+    from perturbation_ui.backend.riser.trial import stop_recording
+
+    ros, proc, handle = Mock(), Mock(), Mock()
+    ros.publish_trial_event.side_effect = TrialMarkerError("marker ack timed out")
+    warnings = []
+    def finish():
+        return stop_recording(ros, proc, handle, "/bag", completed=True, trial_index=2,
+                              csv_path=None, exists=lambda _: finalized, marker_warning=warnings.append)
+    if finalized:
+        assert finish() == "/bag"
+        assert len(warnings) == 1 and "trial 2 finish marker is unconfirmed" in warnings[0]
+    else:
+        with pytest.raises(RiserError, match="recording not finalized"):
+            finish()
+        assert not warnings
+    proc.stop.assert_called_once_with(handle)
+
+def test_dev_playback_does_not_activate_until_recorder_is_discovered(monkeypatch):
+    from fakes_riser import FakeRosPort
+    from perturbation_ui.backend.riser import trial
+    from perturbation_ui.backend.riser.pendulum import PendulumObserver
+    from perturbation_ui.backend.riser.ports import TrialMarkerError
+    from perturbation_ui.backend.riser.settings import RiserSettings
+
+    ros = FakeRosPort()
+    observer = PendulumObserver()
+    observer.on_lifecycle("active", 0)
+    observer.on_angle(0, 0, 0)
+
+    def no_recorder():
+        raise TrialMarkerError("recorder subscription unavailable")
+
+    monkeypatch.setattr(ros, "wait_for_trial_recorder", no_recorder)
+    with pytest.raises(TrialMarkerError, match="recorder subscription unavailable"):
+        trial.start_pendulum_playback(
+            ros, observer, multisine_peak_nm=0, settings=RiserSettings(),
+            trial_index=1, csv_path="/trial.csv", wall_time="now", now=0,
+        )
+    assert not ros.calls

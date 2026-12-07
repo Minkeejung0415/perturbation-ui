@@ -274,6 +274,9 @@ class FakeRosPort:
     def physical_joint(self, name: str) -> JointSample | None:
         return self.joints.get(name)
 
+    def wait_for_trial_recorder(self, timeout_s: float = 2.0) -> None:
+        pass
+
     def publish_trial_event(self, payload: Mapping[str, object]) -> None:
         self._record("publish_trial_event", dict(payload))
         self.events.append(dict(payload))

@@ -888,7 +888,7 @@ class RiserService:
             context["finalized"] = True
             trial.stop_recording(self.ros, self.proc, context["handle"], context["bag_dir"],
                 completed=completed and not context["aborted"], trial_index=context["plan"].index,
-                csv_path=context["csv_path"], exists=self._exists)
+                csv_path=context["csv_path"], exists=self._exists, marker_warning=self._error)
         self._set(last_bag_dir=context["bag_dir"])
 
     def finish_playback(self):

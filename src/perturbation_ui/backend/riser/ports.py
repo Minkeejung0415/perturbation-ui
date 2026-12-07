@@ -34,6 +34,10 @@ class RiserError(RuntimeError):
     """A RISER failure; the message is shown verbatim in the UI error panel."""
 
 
+class TrialMarkerError(RiserError):
+    """A trial marker could not be confirmed by the recording subscriber."""
+
+
 @dataclass(frozen=True)
 class ControllerInfo:
     name: str
@@ -139,6 +143,8 @@ class RosPort(Protocol):
     def drain_logs(self) -> tuple[LogEvent, ...]: ...
 
     def physical_joint(self, name: str) -> JointSample | None: ...
+
+    def wait_for_trial_recorder(self, timeout_s: float = 2.0) -> None: ...
 
     def publish_trial_event(self, payload: Mapping[str, object]) -> None: ...
 

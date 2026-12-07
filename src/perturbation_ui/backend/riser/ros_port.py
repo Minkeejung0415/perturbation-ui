@@ -1,13 +1,12 @@
 """Private-context ROS adapter. ROS imports occur only when connecting."""
 from collections import deque
 import json
-import logging
 import math
 import threading
 import time
 
 from .ports import CallResult, ControllerInfo, JointSample, LogEvent, ParamResult, RiserError
-from .ports import ControllerActivity, TelemetryFrame
+from .ports import ControllerActivity, TelemetryFrame, TrialMarkerError
 from .settings import (
     ACTIVITY_TOPIC, ANKLE_WRENCH, G5_PLOT_TOPIC, ROBOT_DESCRIPTION_TOPIC,
     TRIAL_EVENT_TOPIC, WRENCH_PLOT_TOPIC,
@@ -348,26 +347,37 @@ class RclpyRosPort:
         response = self._call("SetBool", service, request, timeout_s)
         return CallResult(response.success, response.message)
 
-    def publish_trial_event(self, payload):
+    def wait_for_trial_recorder(self, timeout_s=2.0):
         with self._lock:
             if not self.is_connected():
-                raise RiserError("ROS is disconnected")
+                raise TrialMarkerError("ROS is disconnected while waiting for the recorder")
+            node, publisher = self._node, self._publisher
+        deadline = time.monotonic() + timeout_s
+        while not self._stop.is_set():
+            endpoints = node.get_subscriptions_info_by_topic(TRIAL_EVENT_TOPIC)
+            if publisher.get_subscription_count() and any(
+                endpoint.node_name == "rosbag2_recorder" for endpoint in endpoints
+            ):
+                return
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or self._stop.wait(min(.02, remaining)):
+                break
+        raise TrialMarkerError("trial marker recorder subscription unavailable")
+
+    def publish_trial_event(self, payload):
+        event = payload.get("event")
+        recorded = event in ("playback_started", "trial_finished")
+        if recorded:
+            self.wait_for_trial_recorder()
+        with self._lock:
+            if not self.is_connected():
+                raise TrialMarkerError("ROS is disconnected while publishing the trial marker")
             publisher = self._publisher
-        terminal = payload.get("event") == "trial_finished"
-        if terminal:
-            deadline = time.monotonic() + 2
-            while publisher.get_subscription_count() == 0:
-                if time.monotonic() >= deadline or self._stop.wait(.02):
-                    raise RiserError("trial_finished marker has no recorder subscription")
-        publisher.publish(self._types["String"](data=json.dumps(dict(payload), sort_keys=True)))
-        if terminal:
+            publisher.publish(self._types["String"](data=json.dumps(dict(payload), sort_keys=True)))
+        if recorded:
             timeout = self._types["RclpyDuration"](seconds=2)
             if not publisher.wait_for_all_acked(timeout):
-                # DDS acknowledgement is not a bag readback. A reader going
-                # away can time out even when the active recorder wrote it.
-                logging.getLogger(__name__).warning(
-                    "trial_finished marker acknowledgement timed out; verify the marker in the finalized bag"
-                )
+                raise TrialMarkerError(f"{event} marker acknowledgement timed out")
 
     def close(self):
         self._stop.set()

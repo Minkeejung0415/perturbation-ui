@@ -77,3 +77,84 @@ def test_dev_message_conversions_and_clock():
     assert events[0].state == "active"
     info = controller_info_from_state(Msg(name="profile", state="active", claimed_interfaces=["axis/velocity"]))
     assert info.claimed_interfaces == ("axis/velocity",)
+
+def test_start_marker_waits_for_recorder_and_checks_acknowledgement(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from perturbation_ui.backend.riser.ports import TrialMarkerError
+    from perturbation_ui.backend.riser.ros_port import RclpyRosPort
+
+    port = RclpyRosPort()
+    port._node = Mock()
+    port._publisher = Mock()
+    port._types = {"String": SimpleNamespace, "RclpyDuration": SimpleNamespace}
+    port._node.get_subscriptions_info_by_topic.side_effect = [
+        [SimpleNamespace(node_name="other_listener")],
+        [SimpleNamespace(node_name="rosbag2_recorder")],
+    ]
+    port._publisher.get_subscription_count.return_value = 1
+    port._publisher.wait_for_all_acked.return_value = False
+    with pytest.raises(TrialMarkerError, match="playback_started marker acknowledgement"):
+        port.publish_trial_event({"event": "playback_started"})
+    assert port._node.get_subscriptions_info_by_topic.call_count == 2
+    port._publisher.publish.assert_called_once()
+
+
+def test_finish_marker_refuses_without_recorder():
+    from unittest.mock import Mock
+    from perturbation_ui.backend.riser.ports import TrialMarkerError
+    from perturbation_ui.backend.riser.ros_port import RclpyRosPort
+
+    port = RclpyRosPort()
+    port._node = Mock()
+    port._publisher = Mock()
+    port._node.get_subscriptions_info_by_topic.return_value = []
+    with pytest.raises(TrialMarkerError, match="recorder subscription unavailable"):
+        port.wait_for_trial_recorder(timeout_s=0)
+    port._publisher.publish.assert_not_called()
+
+@pytest.mark.ros
+@pytest.mark.skipif(
+    not os.getenv("RISER_WS") or not os.getenv("RISER_RECORDER_TEST_DOMAIN")
+    or importlib.util.find_spec("rclpy") is None
+    or importlib.util.find_spec("rosbag2_py") is None,
+    reason="requires sourced Jazzy, RISER_WS and an isolated RISER_RECORDER_TEST_DOMAIN",
+)
+def test_consecutive_live_bags_only_receive_their_own_markers(tmp_path, monkeypatch):
+    import json
+    from rosbag2_py import ConverterOptions, SequentialReader, StorageOptions
+    from rclpy.serialization import deserialize_message
+    from std_msgs.msg import String
+
+    from perturbation_ui.backend.riser.process_port import SubprocessProcessPort
+    from perturbation_ui.backend.riser.settings import RiserSettings, TRIAL_EVENT_TOPIC
+    from perturbation_ui.backend.riser.trial import start_recording, stop_recording
+
+    monkeypatch.setenv("ROS_DOMAIN_ID", os.environ["RISER_RECORDER_TEST_DOMAIN"])
+    monkeypatch.setenv("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST")
+    port = RclpyRosPort()
+    settings = RiserSettings()
+    proc = SubprocessProcessPort(settings)
+    try:
+        port.set_time_mode("wall")
+        port.connect(os.environ)
+        for index in (1, 2):
+            bag = str(tmp_path / f"trial-{index}")
+            recorder = start_recording(proc, os.environ, bag, [TRIAL_EVENT_TOPIC],
+                                       settings=settings, use_sim_time=False)
+            try:
+                port.publish_trial_event({"event": "playback_started", "trial": index})
+                stop_recording(port, proc, recorder, bag, completed=True, trial_index=index, csv_path=None)
+            finally:
+                if recorder.poll() is None:
+                    proc.stop(recorder)
+            reader = SequentialReader()
+            reader.open(StorageOptions(uri=bag, storage_id="mcap"), ConverterOptions("", ""))
+            events = []
+            while reader.has_next():
+                _, data, _ = reader.read_next()
+                marker = json.loads(deserialize_message(data, String).data)
+                events.append((marker["trial"], marker["event"]))
+            assert events == [(index, "playback_started"), (index, "trial_finished")]
+    finally:
+        port.close()
