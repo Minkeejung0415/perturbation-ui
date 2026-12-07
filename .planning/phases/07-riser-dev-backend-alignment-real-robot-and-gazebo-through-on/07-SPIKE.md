@@ -1,4 +1,4 @@
-# Phase 07 dev workspace spike (incomplete)
+# Phase 07 dev workspace spike
 
 ## Source hash
 
@@ -1108,3 +1108,7 @@ A4: REFUTED for ankle-wrench data on g5_plot. Angle joints expose position, velo
 1. Resolve ankle-wrench telemetry from its separate broadcaster.
 2. Use the configured axes for mock readiness. Stock mock output contains bottom_motor and excluded markers for the other three axes.
 3. The robot-description parameter provides a read-only fallback when the topic is unavailable.
+
+## Verification disposition
+
+The user authorized proceeding without outstanding verification. A3 message delivery and update-error transitions remain unverified. Later plans must retain polling as a fallback. Mock commissioning inhibit was observed via the parameter service; the description topic did not deliver a sample.
