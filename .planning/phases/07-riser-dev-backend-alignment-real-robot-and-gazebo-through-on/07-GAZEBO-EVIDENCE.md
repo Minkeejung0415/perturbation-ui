@@ -22,6 +22,37 @@ The failed attempt finalized an MCAP bag with 66.328 seconds of simulated data a
 
 Full Windows pytest run reported the same 33 failing/error node IDs as the post-triage baseline. The subsequent focused RISER/architecture/robot run passed with three skips.
 
+## Development workspace rerun
+
+The Windows and WSL src hashes matched the recorded digest. All live tests used WSL Jazzy and the development install, on localhost-only ROS discovery domains. The final abort and backend-exit runs were serial.
+
+| Check | Result |
+| --- | --- |
+| Normal Gazebo trial | Passed: calibration, participant setup, playback, vertical settle, and finalized MCAP. Recording duration was 11.194 s of simulation time. |
+| Gazebo abort | Passed: the expected abort reached the executor, the pendulum returned to VERTICAL, the bag finalized, and the app disconnected. |
+| Gazebo injected controller exit | Passed: external deactivation became ExecutorAbort with the controller-manager reason, the bag finalized, and the app disconnected. |
+| Live mock G5 bench | Passed: one reported motor, commissioning inhibit, and ARM refusal. |
+| WSL ROS smoke | 1 passed with ROS and the dev workspace sourced. |
+| WSL focused regression | 358 passed before adding the startup-poll regression test. |
+| Final Windows focused regression | 359 passed, 5 skipped. |
+
+The integration fixture gives return-to-vertical 75 seconds of wall time. The angle and velocity thresholds were unchanged. The original 30-second run remains a recorded failure, and it is not known whether repeat runs at that setting reliably pass.
+
+An initial complete bag was missing the final marker. The recorder now waits for discovery and acknowledgement before stopping. A standalone live ROS/MCAP test confirmed delivery. The abort bag readback had playback_started at 163.831 s, aborted at 163.851 s and trial_finished with completed=false at 164.085 s. During retries, the harness was corrected to tolerate only the expected abort notice through disconnect, and owned launch was changed to retry a timed-out read-only controller poll within its startup deadline.
+
+Final targeted pytest output:
+
+```text
+collecting ... collected 4 items / 2 deselected / 2 selected
+
+tests/test_riser_gazebo_e2e.py::test_full_dev_trial[abort] PASSED        [ 50%]
+tests/test_riser_gazebo_e2e.py::test_full_dev_trial[backend_exit] PASSED [100%]
+
+================= 2 passed, 2 deselected in 330.27s (0:05:30) ==================
+```
+
+No owned RISER launch or Gazebo simulation processes remained after the run.
+
 ## Sign-off
 
-Pending. The live Gazebo failure blocks simulation verification and the attended real-robot plan. The operator prerequisites and physical session cannot be inferred from mock evidence.
+Automated simulation and mock verification passed across the recorded runs. The user previously authorized agent-run verification. No physical operator sign-off or robot trial was performed.
