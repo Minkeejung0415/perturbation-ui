@@ -54,6 +54,7 @@ class RiserService:
         self._observer = PendulumObserver(settle_samples=settings.settle_samples,
                                           stale_s=settings.telemetry_stale_s)
         self._hard_bounds = None
+        self._initial_robot_description = None
         self._clock, self._sleep = clock, sleep
         self._stamp = stamp or (lambda: datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
         self.parameters_path = Path(parameters_path)
@@ -112,6 +113,12 @@ class RiserService:
     def _observe(self, now):
         return feed_from_port(self._observer, self.ros, angle_joint=self.settings.angle_joint, now=now)
 
+    def _commissioning_inhibited(self):
+        description = self.ros.robot_description()
+        if description is None:
+            description = self._initial_robot_description
+        return hardware.commissioning_disabled_from_description(description)
+
     def _gates(self, state, purpose, mass=None, *, controllers=None):
         now = self._clock()
         pendulum_state = self._observe(now)
@@ -121,7 +128,7 @@ class RiserService:
         conflicts = () if purpose == "run" else movement.movement_conflicts(controllers, purpose)
         return hardware.gate_reasons(hardware.GateInputs(
             purpose, self.settings.profile, self.ros.telemetry(), now, self.settings.telemetry_stale_s,
-            self.settings.angle_joint, hardware.commissioning_disabled_from_description(self.ros.robot_description()),
+            self.settings.angle_joint, self._commissioning_inhibited(),
             state.motion_confirmed, pendulum_state, state.subject_mass_kg if mass is None else mass, conflicts,
         ))
 
@@ -137,7 +144,7 @@ class RiserService:
             drives=hardware.drive_rows(frame), joint_positions=((joint, *angle),) if angle else (),
             calibrated=None if calibrated is None else calibrated == 1,
             wrench_valid=None if wrench is None else wrench == 1,
-            commissioning_inhibited=hardware.commissioning_disabled_from_description(self.ros.robot_description()),
+            commissioning_inhibited=self._commissioning_inhibited(),
             gate_reasons=self._gates(state, "arm"), telemetry_age_s=now - frame.received_s if frame else None,
             ros_domain_id=self._env.get("ROS_DOMAIN_ID"), pendulum_hard_bounds=self._hard_bounds,
             sim_time_s=self.ros.now_s(), log_tail=self._launch_handle.output_tail(50) if self._launch_handle else state.log_tail)
@@ -158,6 +165,15 @@ class RiserService:
         controllers = bringup.wait_kind_ready(self.ros, profile, self._launch_handle, **self._waits())
         self._check()
         states = {ctrl.name: ctrl.state for ctrl in controllers}
+        if profile.host_fault_required and self.ros.robot_description() is None:
+            try:
+                response = self.ros.get_parameters("robot_state_publisher", ("robot_description",),
+                                                   min(self.settings.service_s, 3.0))
+                description = response.get("robot_description")
+                if isinstance(description, str):
+                    self._initial_robot_description = description
+            except RiserError:
+                pass  # Commissioning state stays unknown and the real motion gate fails closed.
         if PENDULUM in states:
             config = self._read_pendulum_configuration()
             mode = config.get("mode")
@@ -519,7 +535,7 @@ class RiserService:
         return self._job("open_live_plot", run, after_abort=True)
 
     def _stop_owned(self):
-        if self.ros.is_connected():
+        if self.ros.is_connected() and (not self._dev or self.settings.profile.has_pendulum):
             if self._dev:
                 self._observe(self._clock())
                 problems = abort.abort_to_vertical(self.ros, self._observer, settings=self.settings,
@@ -546,6 +562,7 @@ class RiserService:
         self.ros.close()
         self._observer.reset()
         self._hard_bounds = None
+        self._initial_robot_description = None
         self._set(step=Step.DISCONNECTED, busy=False, busy_text="", attached=False, controllers=(), motion_confirmed=False)
 
     def stop(self):
