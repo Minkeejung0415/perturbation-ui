@@ -352,8 +352,14 @@ class RclpyRosPort:
             if not self.is_connected():
                 raise RiserError("ROS is disconnected")
             publisher = self._publisher
-            publisher.publish(self._types["String"](data=json.dumps(dict(payload), sort_keys=True)))
-        if payload.get("event") == "trial_finished":
+        terminal = payload.get("event") == "trial_finished"
+        if terminal:
+            deadline = time.monotonic() + 2
+            while publisher.get_subscription_count() == 0:
+                if time.monotonic() >= deadline or self._stop.wait(.02):
+                    raise RiserError("trial_finished marker has no recorder subscription")
+        publisher.publish(self._types["String"](data=json.dumps(dict(payload), sort_keys=True)))
+        if terminal:
             timeout = self._types["RclpyDuration"](seconds=2)
             if not publisher.wait_for_all_acked(timeout):
                 raise RiserError("trial_finished marker delivery was not acknowledged")
