@@ -385,7 +385,6 @@ def test_experiment_controller_imported_only_by_mock_backend():
 
 _ROS_IMPORT_ALLOWED = {
     "src/perturbation_ui/backend/riser/ros_port.py",
-    "src/perturbation_ui/backend/riser_ros.py",
 }
 
 
@@ -423,3 +422,27 @@ def test_riser_never_uses_shell_true():
             if isinstance(call, ast.Call):
                 assert not any(keyword.arg == "shell" and isinstance(keyword.value, ast.Constant)
                     and keyword.value.value is True for keyword in call.keywords), path
+
+def test_riser_never_auto_trusts_ssh_hosts():
+    from pathlib import Path
+
+    directory = Path(__file__).resolve().parents[1] / "src" / "perturbation_ui" / "backend" / "riser"
+    for path in directory.glob("*.py"):
+        assert not {"AutoAddPolicy", "WarningPolicy"} & set(
+            token.id for token in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+            if isinstance(token, ast.Name)
+        )
+        assert not {"AutoAddPolicy", "WarningPolicy"} & set(
+            token.attr for token in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+            if isinstance(token, ast.Attribute)
+        )
+
+
+def test_ui_never_builds_commissioning_override():
+    from pathlib import Path
+
+    directory = Path(__file__).resolve().parents[1] / "src" / "perturbation_ui"
+    for path in directory.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        assert all("commissioning_disabled:=" not in node.value for node in ast.walk(tree)
+                   if isinstance(node, ast.Constant) and isinstance(node.value, str)), path
