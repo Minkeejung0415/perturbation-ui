@@ -210,7 +210,9 @@ def return_and_settle(ros, observer, *, settings, angle_joint,
         wait_for(settled, timeout_s=settings.return_settle_s, what="pendulum settling",
                  clock=clock, sleep=sleep, abort=abort)
     except RiserError as exc:
-        raise RiserError(f"pendulum did not settle at vertical: {exc}") from exc
+        sample = observer.angle()
+        detail = "no angle sample" if sample is None else f"angle={sample[0]:.9g} rad, velocity={sample[1]:.9g} rad/s"
+        raise RiserError(f"pendulum did not settle at vertical: {exc} ({detail})") from exc
 
 
 def stop_recording(ros, proc, handle, bag_dir, *, completed, trial_index, csv_path,
