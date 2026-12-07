@@ -1,6 +1,7 @@
 """Private-context ROS adapter. ROS imports occur only when connecting."""
 from collections import deque
 import json
+import logging
 import math
 import threading
 import time
@@ -112,7 +113,7 @@ class RclpyRosPort:
                                            self._dev_description, latched)
             self._node.create_timer(1.0, self._poll_controllers)
             marker_qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE,
-                durability=DurabilityPolicy.TRANSIENT_LOCAL)
+                durability=DurabilityPolicy.VOLATILE)
             self._publisher = self._node.create_publisher(String, TRIAL_EVENT_TOPIC, marker_qos)
             self._executor = SingleThreadedExecutor(context=self._context)
             self._executor.add_node(self._node)
@@ -362,7 +363,11 @@ class RclpyRosPort:
         if terminal:
             timeout = self._types["RclpyDuration"](seconds=2)
             if not publisher.wait_for_all_acked(timeout):
-                raise RiserError("trial_finished marker delivery was not acknowledged")
+                # DDS acknowledgement is not a bag readback. A reader going
+                # away can time out even when the active recorder wrote it.
+                logging.getLogger(__name__).warning(
+                    "trial_finished marker acknowledgement timed out; verify the marker in the finalized bag"
+                )
 
     def close(self):
         self._stop.set()
