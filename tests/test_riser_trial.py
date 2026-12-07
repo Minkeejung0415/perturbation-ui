@@ -138,3 +138,28 @@ def test_event_payload():
     assert trial_event_payload("playback_started", trial_index=2, sim_time_s=12.5,
         wall_time="2026-11-27T10:15:00", csv_path="/x.csv") == {"event": "playback_started",
         "trial": 2, "sim_time_s": 12.5, "wall_time": "2026-11-27T10:15:00", "csv_path": "/x.csv"}
+
+def test_dev_prepare_start_and_return():
+    from fakes_riser import FakeRosPort
+    from perturbation_ui.backend.riser.pendulum import PendulumObserver
+    from perturbation_ui.backend.riser import trial
+    from perturbation_ui.backend.riser.settings import BackendKind, RiserSettings
+    from perturbation_ui.backend.robot_session import PendulumState
+
+    ros = FakeRosPort.ready_for(BackendKind.GAZEBO)
+    settings = RiserSettings()
+    observer = PendulumObserver()
+    trial.prepare_dev_trial(ros, observer, {"ankle_wrench": {}, "inverted_pendulum": {"mass": 70.}},
+                            settings=settings, angle_joint=settings.angle_joint, clock=ros.mono)
+    assert observer.settled(ros.mono())
+    trial.start_pendulum_playback(ros, observer, multisine_peak_nm=0, settings=settings,
+                                 trial_index=1, csv_path="/tmp/x.csv", wall_time="now", now=ros.mono)
+    assert observer.state(ros.mono()) == PendulumState.PENDULUM_ACTIVE
+
+    def sleep(seconds):
+        ros.mono.advance(seconds)
+        ros.finish_return()
+
+    trial.return_and_settle(ros, observer, settings=settings, angle_joint=settings.angle_joint,
+                            clock=ros.mono, sleep=sleep)
+    assert observer.settled(ros.mono())

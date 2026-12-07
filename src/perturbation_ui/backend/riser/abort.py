@@ -53,3 +53,50 @@ def return_home(ros, *, settings) -> None:
     result = ros.switch_controllers([CALIBRATION], [], settings.switch_s)
     if not result.ok:
         raise RiserError(f"return to home refused: {result.message}")
+
+def abort_to_vertical(ros, observer, *, settings, angle_joint, trial_index=None, csv_path=None,
+                      clock=None, sleep=None):
+    """Request vertical return, stop multisine, and leave bag finalization to the caller."""
+    import time
+    from datetime import datetime, timezone
+    from perturbation_ui.backend.robot_session import PendulumState
+    from .settings import RETURN_TO_VERTICAL_SRV
+    from .trial import return_and_settle, trial_event_payload
+
+    clock = clock or time.monotonic
+    sleep = sleep or time.sleep
+    problems = []
+    try:
+        if observer.state(clock()) == PendulumState.PENDULUM_ACTIVE:
+            result = ros.call_trigger(RETURN_TO_VERTICAL_SRV, settings.service_s)
+            observer.on_request_result("return_to_vertical", result.ok, clock())
+            if not result.ok:
+                problems.append("return to vertical: " + (result.message or "controller refused"))
+    except Exception as exc:
+        problems.append(f"return to vertical: {exc}")
+    try:
+        result = ros.call_set_bool("/ankle_wrench/set_multisine", False, settings.service_s)
+        if not result.ok:
+            problems.append("stop multisine: " + (result.message or "controller refused"))
+    except Exception as exc:
+        problems.append(f"stop multisine: {exc}")
+    try:
+        payload = trial_event_payload("aborted", trial_index=trial_index, sim_time_s=ros.now_s(),
+            wall_time=datetime.now(timezone.utc).isoformat(), csv_path=csv_path)
+        ros.publish_trial_event(dict(payload, csv_playback_may_continue=True))
+    except Exception as exc:
+        problems.append(f"abort marker: {exc}")
+    try:
+        controllers = ros.list_controllers(settings.service_s)
+        if any(c.name == CALIBRATION and c.state == "active" for c in controllers):
+            result = ros.switch_controllers([], [CALIBRATION], settings.switch_s)
+            if not result.ok:
+                problems.append(f"stop calibration: {result.message}")
+    except Exception as exc:
+        problems.append(f"stop calibration: {exc}")
+    try:
+        return_and_settle(ros, observer, settings=settings, angle_joint=angle_joint,
+                          clock=clock, sleep=sleep, request=False)
+    except Exception as exc:
+        problems.append(f"settle: {exc}")
+    return tuple(problems)
