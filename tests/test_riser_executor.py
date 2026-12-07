@@ -59,7 +59,7 @@ def test_missing_clock():
     e, d, _, p = setup()
     d.sim = None
     e.arm(p)
-    with pytest.raises(RuntimeError, match="/clock"):
+    with pytest.raises(RuntimeError, match="session clock unavailable"):
         e.tick()
 
 
@@ -126,7 +126,7 @@ def test_stall():
     e, _, w, p = setup()
     e.arm(p)
     w.advance(11)
-    with pytest.raises(RuntimeError, match="simulation clock stalled"):
+    with pytest.raises(RuntimeError, match="session clock stalled"):
         e.tick()
 
 
@@ -146,3 +146,27 @@ def test_wall_completion_time():
     d.sim = 2
     e.tick()
     assert e.completion_time() == pytest.approx(8.001)
+
+def test_dev_executor_waits_for_vertical():
+    e, im, _, plan = setup(rest=0)
+    im.finish_playback = lambda: im.calls.append("finish")
+    e.arm(plan)
+    im.status = TrialStatus(phase="playing", playback_started_sim_s=0)
+    assert e.tick() is TickEvent.STARTED
+    im.sim = 1.25
+    assert e.tick() is TickEvent.NONE
+    assert im.calls.count("finish") == 1
+    assert e.tick() is TickEvent.NONE
+    assert im.calls.count("finish") == 1
+    im.status = TrialStatus(phase="finished")
+    assert e.tick() is TickEvent.COMPLETED
+
+
+def test_dev_backend_abort_passes_through():
+    from perturbation_ui.backend.experiment.executor import ExecutorAbort
+
+    e, driver, _, plan = setup()
+    e.arm(plan)
+    driver.status = TrialStatus(phase="backend_abort", abort_reason="drive fault")
+    with pytest.raises(ExecutorAbort, match="drive fault"):
+        e.tick()

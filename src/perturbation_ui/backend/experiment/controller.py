@@ -25,7 +25,7 @@ from perturbation_ui.backend.experiment.dto import (
     RunProgress,
     compute_run_controls,
 )
-from perturbation_ui.backend.experiment.executor import Clock, ScheduleExecutor, TickEvent
+from perturbation_ui.backend.experiment.executor import Clock, ExecutorAbort, ScheduleExecutor, TickEvent
 from perturbation_ui.backend.experiment.session import (
     Outcome,
     Session,
@@ -189,6 +189,11 @@ class ExperimentController:
             return
         try:
             self._advance()
+        except ExecutorAbort as exc:
+            if self.state in ACTIVE_STATES:
+                self._stop_and_record(Outcome.ABORTED, error_reason=exc.reason)
+                self._machine.transition(_S.ABORTED)
+                self._notify()
         except Exception as exc:
             # Intentional broad catch (fail-safe, like WR-02): an executor fault
             # must end in a zeroed, latched ERROR, never a silently running output.

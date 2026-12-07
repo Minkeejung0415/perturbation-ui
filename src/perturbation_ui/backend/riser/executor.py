@@ -1,7 +1,7 @@
 """UI-side status poll, never a real-time loop; RISER plays the prepared CSV."""
 import logging
 import math
-from perturbation_ui.backend.experiment.executor import ScheduleExecutor, TickEvent, samples_elapsed
+from perturbation_ui.backend.experiment.executor import ExecutorAbort, ScheduleExecutor, TickEvent, samples_elapsed
 from .ports import RiserError
 
 
@@ -11,14 +11,15 @@ class RiserExecutor(ScheduleExecutor):
         self._metadata, self._driver = get_metadata, driver
         self._margin, self._stall_timeout = completion_margin_sim_s, stall_timeout_s
         self._fault = None
-        self._done = self._requested = False
+        self._done = self._requested = self._finish_requested = False
         self._playback_sim = None
         self._last_sim = self._sim = None
         self._last_change = 0
 
     def arm(self, plan, *, startup_delay_s=0):
         super().arm(plan, startup_delay_s=startup_delay_s)
-        self._fault, self._done, self._requested = None, False, False
+        self._fault = None
+        self._done = self._requested = self._finish_requested = False
         self._playback_sim = None
         try:
             metadata = self._metadata()
@@ -26,7 +27,7 @@ class RiserExecutor(ScheduleExecutor):
                 raise RiserError("no library is loaded")
             sim = self._driver.sim_time_s()
             if sim is None or not math.isfinite(sim):
-                raise RiserError("simulation /clock is unavailable")
+                raise RiserError("RISER session clock unavailable")
             self._sim = self._last_sim = sim
             self._last_change = self._clock()
             self._startup_deadline = sim + startup_delay_s
@@ -42,17 +43,19 @@ class RiserExecutor(ScheduleExecutor):
             return TickEvent.NONE
         try:
             status = self._driver.trial_status()
+            if status.phase == "backend_abort":
+                raise ExecutorAbort(status.abort_reason or status.error or "")
             if status.phase == "failed":
                 raise RiserError(status.error or "RISER trial failed")
             sim = self._driver.sim_time_s()
             if sim is None or not math.isfinite(sim):
-                raise RiserError("simulation /clock is unavailable")
+                raise RiserError("RISER session clock unavailable")
             if self._last_sim is not None and sim < self._last_sim:
-                raise RiserError("simulation clock moved backwards")
+                raise RiserError("RISER session clock moved backwards")
             if sim != self._last_sim:
                 self._last_sim, self._last_change = sim, self._clock()
             elif self._clock() - self._last_change > self._stall_timeout:
-                raise RiserError("simulation clock stalled")
+                raise RiserError("RISER session clock stalled")
             self._sim = sim
             if self.started_at is None:
                 if status.phase == "prepared" and sim >= self._deadline and not self._requested:
@@ -64,10 +67,21 @@ class RiserExecutor(ScheduleExecutor):
                     self._playback_sim = status.playback_started_sim_s
                     self._started_at = self._clock()
                     return TickEvent.STARTED
-            elif sim - self._playback_sim >= (self.plan.sample_count - 1) / self.plan.sample_rate_hz + self._margin:
-                self._done = True
-                return TickEvent.COMPLETED
+            else:
+                duration = (self.plan.sample_count - 1) / self.plan.sample_rate_hz
+                if not self._finish_requested and sim - self._playback_sim >= duration + self._margin:
+                    finish = getattr(self._driver, "finish_playback", None)
+                    if finish is None:  # Phase 6 driver completes at the playback boundary.
+                        self._done = True
+                        return TickEvent.COMPLETED
+                    finish()
+                    self._finish_requested = True
+                if self._finish_requested and status.phase == "finished":
+                    self._done = True
+                    return TickEvent.COMPLETED
             return TickEvent.NONE
+        except ExecutorAbort:
+            raise
         except Exception as exc:
             self._fault = str(exc)
             raise RuntimeError(self._fault) from exc
@@ -102,7 +116,7 @@ class RiserExecutor(ScheduleExecutor):
                 logging.getLogger(__name__).exception("could not finalize RISER trial")
         super().stop()
         self._fault = self._playback_sim = None
-        self._done = self._requested = False
+        self._done = self._requested = self._finish_requested = False
         return played
 
     def synchronization_output(self):

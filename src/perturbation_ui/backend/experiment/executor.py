@@ -26,6 +26,14 @@ def samples_elapsed(elapsed_s: float, rate_hz: float, total: int) -> int:
     return min(total, max(0, int(elapsed_s * rate_hz + 1e-9)))
 
 
+class ExecutorAbort(Exception):
+    """The backend ended the trial and supplied an operator-facing reason."""
+
+    def __init__(self, reason: str):
+        self.reason = reason or "RISER ended the trial"
+        super().__init__(self.reason)
+
+
 class TickEvent(Enum):
     NONE = "none"
     STARTED = "started"
