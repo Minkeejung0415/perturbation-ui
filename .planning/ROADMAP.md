@@ -359,7 +359,7 @@ Plans:
 **Goal:** Retarget the Phase 6 RISER adapter from riser-control-main to riser-control-development (read-only) so the same UI drives Gazebo, the mock G5 bench, and — once mock-tested — the real EtherCAT/G5 robot through one `RobotSession` interface, using the dev pendulum state machine instead of the Phase 6 "deactivate to hold pose" workaround.
 **Requirements**: RISER2-01, RISER2-02, RISER2-03, RISER2-04, RISER2-05, RISER2-06, RISER2-07, RISER2-08, RISER2-09, RISER2-10, RISER2-11, RISER2-12
 **Depends on:** Phase 6
-**Plans:** 8/22 plans executed
+**Plans:** 11/22 plans executed
 
 **Scope seed (from 2026-12-04 inspection of riser-control-development, Balance_robot.md, Position Controller UC - V11):**
 - Launch: `control.launch.py backend:=mock|gazebo|ethercat`, `enabled_axes`, `pendulum_mode` (footplate/backboard/ml), `wrench_input`; real robot via `ethercat.launch.py drive_backend:=real|mock`, `force_plates`, `commissioning_disabled` (default 1 = inhibited). Joints renamed `*_motor`.
@@ -390,9 +390,9 @@ Plans:
 - [x] 07-06-PLAN.md — Movement guard + dynamic ankle_wrench consumers (TDD)
 - [x] 07-07-PLAN.md — Dev launch argv, mock-bench argv, per-kind readiness, bag sim-time (TDD)
 - [x] 07-08-PLAN.md — Mass > 0 rule, live pendulum values, pre-validation, key migration (TDD)
-- [ ] 07-09-PLAN.md — Parameters schema migration + disabled delay/damping rows
-- [ ] 07-10-PLAN.md — Pinned-host SFTP CSV transfer (TDD)
-- [ ] 07-11-PLAN.md — ExecutorAbort -> ABORTED with reason; return-aware RiserExecutor (TDD)
+- [x] 07-09-PLAN.md — Parameters schema migration + disabled delay/damping rows
+- [x] 07-10-PLAN.md — Pinned-host SFTP CSV transfer (TDD)
+- [x] 07-11-PLAN.md — ExecutorAbort -> ABORTED with reason; return-aware RiserExecutor (TDD)
 - [ ] 07-12-PLAN.md — rclpy port: telemetry, activity, safety poll, robot_description, atomic params, time mode
 - [ ] 07-13-PLAN.md — RISER tab: pendulum state, hardware table, gate reasons, real banner, confirmations
 
