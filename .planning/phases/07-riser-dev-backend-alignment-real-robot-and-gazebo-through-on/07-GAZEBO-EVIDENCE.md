@@ -56,3 +56,11 @@ No owned RISER launch or Gazebo simulation processes remained after the run.
 ## Sign-off
 
 Automated simulation and mock verification passed across the recorded runs. The user previously authorized agent-run verification. No physical operator sign-off or robot trial was performed.
+
+### December 7, 2026 simulation checkpoint
+
+Researcher review: “The Gazebo side is ready for you to sign off at the 07-21 checkpoint.”
+
+Agent verification approved for Gazebo and mock bench. The two-trial UI recording shows COMPLETE and a clean Stop RISER disconnect. Both saved MCAPs contain exactly one start and one completed finish marker for their own trial number. See `output/RISER-Gazebo-Recordings/08-Marker-verification/`. Abort and forced controller exit passed the automated Gazebo runs above. The two-trial video covers normal completion.
+
+Open for the attended robot session: agree how to handle a sustained angle-telemetry gap and confirm the recorder node is discoverable under the expected name. The hardware prerequisites and attended run are tracked separately in 07-22.
