@@ -113,7 +113,13 @@ def wait_kind_ready(ros, profile: KindProfile, handle=None, *, settings,
             raise RiserError(f"RISER launch exit code {exit_code}: " + " | ".join(handle.output_tail()))
         if not ros.controller_manager_available():
             return False
-        controllers = ros.list_controllers(settings.service_s)
+        try:
+            controllers = ros.list_controllers(settings.service_s)
+        except RiserError as exc:
+            if handle is None or "timed out" not in str(exc):
+                raise
+            return False  # A launching manager can advertise before it answers.
+
         not_active = profile.active_at_ready - {c.name for c in controllers if c.state == "active"}
         not_loaded = profile.loaded_at_ready - {c.name for c in controllers}
         return not not_active and not not_loaded and (
