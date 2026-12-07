@@ -126,11 +126,17 @@ class RiserService:
             poll = self.ros.cached_controllers()
             controllers = poll[0] if poll else ()
         conflicts = () if purpose == "run" else movement.movement_conflicts(controllers, purpose)
-        return hardware.gate_reasons(hardware.GateInputs(
-            purpose, self.settings.profile, self.ros.telemetry(), now, self.settings.telemetry_stale_s,
+        frame = self.ros.telemetry()
+        reasons = hardware.gate_reasons(hardware.GateInputs(
+            purpose, self.settings.profile, frame, now, self.settings.telemetry_stale_s,
             self.settings.angle_joint, self._commissioning_inhibited(),
             state.motion_confirmed, pendulum_state, state.subject_mass_kg if mass is None else mass, conflicts,
         ))
+        if frame is not None and self.settings.backend_kind == BackendKind.REAL:
+            reporting = {row.name for row in hardware.drive_rows(frame)}
+            expected = {axis + MOTOR_SUFFIX for axis in self.settings.enabled_axes}
+            reasons += tuple(f"{name}: enabled drive telemetry missing" for name in sorted(expected - reporting))
+        return reasons
 
     def _snapshot_dev(self, state):
         now = self._clock()
