@@ -132,6 +132,7 @@ def test_executor_over_service(setup_service):
     assert e.tick() == TickEvent.NONE
     assert e.tick() == TickEvent.STARTED
     r.sim.advance(.252)
+    assert e.tick() == TickEvent.NONE
     assert e.tick() == TickEvent.COMPLETED
     e.stop()
     assert s.trial_status().phase == "finished" and s.snapshot().last_bag_dir
@@ -161,3 +162,27 @@ def test_next_trial_waits_behind_recorder_finalization(setup_service):
         assert "trial01" in s.snapshot().last_bag_dir
     finally:
         s._worker = original
+
+def test_dev_trial_recorder_stops_after_vertical(setup_service):
+    from fakes_riser import FakeRosPort
+    from perturbation_ui.backend.riser.settings import BackendKind
+
+    service, plan, metadata = ready(setup_service)
+    ros = FakeRosPort.ready_for(BackendKind.GAZEBO)
+    service.ros = ros
+    service._dev = True
+    service._clock = ros.mono
+
+    def sleep(seconds):
+        ros.mono.advance(seconds)
+        ros.finish_return()
+    service._sleep = sleep
+
+    service.begin_trial(plan, metadata)
+    assert service.trial_status().phase == "prepared"
+    service.start_playback()
+    assert service.trial_status().phase == "playing"
+    service.finish_playback()
+    assert service.trial_status().phase == "finished"
+    assert service.snapshot().last_bag_dir is not None
+    assert service.snapshot().pendulum_state.value == "VERTICAL"

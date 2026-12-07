@@ -47,8 +47,9 @@ DEV_ACTIONS = {step: frozenset(actions) for step, actions in {
 
 class RiserService:
     def __init__(self, settings, ros, proc, *, parameters_path, session_dir=None, worker=None,
-                 clock=time.monotonic, sleep=time.sleep, read_text=None, stamp=None, exists=os.path.exists, dev=False):
+                 clock=time.monotonic, sleep=time.sleep, read_text=None, stamp=None, exists=os.path.exists, dev=False, file_transfer=None):
         self.settings, self.ros, self.proc = settings, ros, proc
+        self._file_transfer = file_transfer
         self._dev = dev or settings.backend_kind != BackendKind.GAZEBO
         self._observer = PendulumObserver(settle_samples=settings.settle_samples,
                                           stale_s=settings.telemetry_stale_s)
@@ -457,6 +458,12 @@ class RiserService:
         return values
 
     def abort_motion(self):
+        if self._dev:
+            with self._lock:
+                if "abort_motion" not in self.snapshot().allowed:
+                    return False
+                return self._abort_dev(self._trial if self._state.step == Step.TRIAL_ACTIVE else None,
+                                       "RISER motion aborted from the RISER tab")
         with self._lock:
             if "abort_motion" not in self.snapshot().allowed:
                 return False
@@ -513,11 +520,20 @@ class RiserService:
 
     def _stop_owned(self):
         if self.ros.is_connected():
-            for problem in abort.abort_motion(self.ros, {}, settings=self.settings, restore_params=False):
+            if self._dev:
+                self._observe(self._clock())
+                problems = abort.abort_to_vertical(self.ros, self._observer, settings=self.settings,
+                    angle_joint=self.settings.angle_joint, clock=self._clock, sleep=self._sleep)
+            else:
+                problems = abort.abort_motion(self.ros, {}, settings=self.settings, restore_params=False)
+            for problem in problems:
                 self._error(problem)
         if self._trial is not None:
             try:
-                self._finalize_context(self._trial, completed=False)
+                if self._dev:
+                    self._stop_dev_bag(self._trial, False)
+                else:
+                    self._finalize_context(self._trial, completed=False)
             except Exception as exc:
                 self._error(exc)
         for handle in (self._plot_handle, self._launch_handle):
@@ -576,6 +592,15 @@ class RiserService:
 
     def trial_status(self):
         with self._lock:
+            if self._dev and self._trial is not None and self._trial_state.phase in ("starting", "playing", "returning"):
+                self._observe(self._clock())
+                reason = self._observer.take_backend_exit()
+                if reason is None and self._trial_state.phase == "playing":
+                    reasons = self._gates(self._state, "run")
+                    if reasons:
+                        reason = "hardware: " + "; ".join(reasons)
+                if reason:
+                    self._abort_dev(self._trial, reason)
             return replace(self._trial_state, sim_now_s=self.sim_time_s())
 
     def _trial_failed(self, context, exc):
@@ -586,6 +611,12 @@ class RiserService:
                 self._set(busy=False, busy_text="")
 
     def begin_trial(self, plan, metadata):
+        if self._dev:
+            try:
+                return self._begin_dev_trial(plan, metadata)
+            except Exception as exc:
+                self._error(exc)
+                raise RiserError(str(exc)) from exc
         try:
             with self._lock:
                 snapshot = self.snapshot()
@@ -645,6 +676,8 @@ class RiserService:
             raise RiserError(message) from exc
 
     def start_playback(self):
+        if self._dev:
+            return self._start_dev_playback()
         with self._lock:
             if self._trial_state.phase != "prepared":
                 return
@@ -676,6 +709,11 @@ class RiserService:
                 context["finalized"] = True
 
     def end_trial(self, *, completed):
+        if self._dev:
+            with self._lock:
+                if not completed and self._trial is not None:
+                    self._abort_dev(self._trial)
+            return
         with self._lock:
             context = self._trial
             if context is None or context["finalized"]:
@@ -712,13 +750,198 @@ class RiserService:
         if not submitted:
             self._trial_failed(context, RiserError("RISER worker refused trial finalization"))
 
+    def _begin_dev_trial(self, plan, metadata):
+        with self._lock:
+            settings = self.settings
+            if not settings.profile.has_pendulum:
+                raise RiserError("the mock G5 bench has no pendulum or force plates")
+            real = settings.backend_kind == BackendKind.REAL
+            if real and (self._file_transfer is None or not settings.robot_host or not settings.remote_csv_dir):
+                raise RiserError("REAL CSV perturbations need EXPMASTER_RISER_ROBOT_HOST and "
+                                 "EXPMASTER_RISER_REMOTE_CSV_DIR (SFTP upload to the robot PC)")
+            state = self.snapshot()
+            if state.step not in (Step.WEIGHED, Step.ENGAGED) or state.busy:
+                raise RiserError("RISER is not ready for a trial: finish the RISER tab sequence first")
+            if not state.bag_root:
+                raise RiserError("choose a recording folder in the RISER tab first")
+            doc = self._load_parameters_doc() or {}
+            mass, source = config_export.resolve_pendulum_mass(doc, self._carried_mass)
+            reasons = self._gates(state, "arm", mass)
+            if reasons:
+                raise RiserError("ARM blocked: " + "; ".join(reasons))
+            exported = csv_export.export_ap_torque_csv(plan, metadata,
+                csv_export.ApTorqueMapping(state.ap_variable, settings.csv_cap_nm))
+            csv_path = require_safe_abs_path(csv_export.write_csv_atomic(self.session_dir, plan.index, exported))
+            bag_dir = unique_bag_dir(state.bag_root, self.session_dir.name, plan.index, self._stamp(), exists=self._exists)
+            context = dict(plan=plan, csv_path=csv_path, remote_csv=None, bag_dir=bag_dir,
+                           handle=None, finalized=False, aborted=False, finalize_lock=threading.Lock(),
+                           peak=0.0, abort_started=False)
+            self._trial = context
+            self._trial_state = TrialStatus(phase="preparing", sample_period_s=exported.sample_period_s,
+                                            sample_count=exported.sample_count, bag_dir=bag_dir)
+            self._set(step=Step.TRIAL_ACTIVE, busy=True, busy_text=f"prepare trial {plan.index}",
+                      subject_mass_kg=mass, mass_source=source)
+
+        def prepare():
+            try:
+                self._check()
+                destination = csv_path
+                if real:
+                    remote_name = f"{self.session_dir.name}_trial{plan.index:02d}.csv"
+                    destination = self._file_transfer.upload(csv_path, settings.remote_csv_dir,
+                                                             remote_name, settings.transfer_s)
+                    context["remote_csv"] = destination
+                self._check()
+                controllers = self.ros.list_controllers(settings.service_s)
+                reasons = self._gates(self.snapshot(), "arm", mass, controllers=controllers)
+                if reasons:
+                    raise RiserError("ARM blocked: " + "; ".join(reasons))
+                changes = config_export.dev_trial_parameter_changes(
+                    doc, csv_path=destination, sample_period_s=exported.sample_period_s, pendulum_mass=mass)
+                context["peak"] = changes[ANKLE_WRENCH].get("perturbation.multisine_peak_nm", 0.0)
+                trial.prepare_dev_trial(self.ros, self._observer, changes, angle_joint=settings.angle_joint,
+                                        **self._waits())
+                self._check()
+                with context["finalize_lock"]:
+                    self._check()
+                    context["handle"] = trial.start_recording(self.proc, self._env, bag_dir,
+                        settings.effective_bag_topics, settings=settings, use_sim_time=not real)
+                self._check()
+                with self._lock:
+                    if self._trial is context and not context["aborted"]:
+                        self._trial_state = replace(self._trial_state, phase="prepared")
+                        self._set(busy=False, busy_text="")
+            except Exception as exc:
+                self._trial_failed(context, exc)
+
+        if not self._worker.submit(f"prepare trial {plan.index}", prepare, after_abort=True):
+            with self._lock:
+                self._trial = None
+                self._trial_state = TrialStatus()
+                self._state = state
+            raise RiserError("RISER worker refused trial preparation")
+
+    def _start_dev_playback(self):
+        with self._lock:
+            if self._trial_state.phase != "prepared":
+                return
+            context = self._trial
+            self._trial_state = replace(self._trial_state, phase="starting")
+
+        def play():
+            try:
+                self._check()
+                controllers = self.ros.list_controllers(self.settings.service_s)
+                reasons = self._gates(self.snapshot(), "start", controllers=controllers)
+                if reasons:
+                    raise RiserError("START blocked: " + "; ".join(reasons))
+                self._check()
+                started = trial.start_pendulum_playback(self.ros, self._observer,
+                    multisine_peak_nm=context["peak"], settings=self.settings,
+                    trial_index=context["plan"].index, csv_path=context["csv_path"],
+                    wall_time=datetime.now(timezone.utc).isoformat(), now=self._clock)
+                with self._lock:
+                    if self._trial is context and not context["aborted"]:
+                        self._trial_state = replace(self._trial_state, phase="playing", playback_started_sim_s=started)
+            except Exception as exc:
+                self._trial_failed(context, exc)
+
+        if not self._worker.submit("start playback", play):
+            self._trial_failed(context, RiserError("RISER worker refused playback"))
+
+    def _stop_dev_bag(self, context, completed):
+        with context["finalize_lock"]:
+            if context["handle"] is None or context["finalized"]:
+                return
+            context["finalized"] = True
+            trial.stop_recording(self.ros, self.proc, context["handle"], context["bag_dir"],
+                completed=completed and not context["aborted"], trial_index=context["plan"].index,
+                csv_path=context["csv_path"], exists=self._exists)
+        self._set(last_bag_dir=context["bag_dir"])
+
+    def finish_playback(self):
+        with self._lock:
+            if self._trial_state.phase != "playing":
+                return
+            context = self._trial
+            self._trial_state = replace(self._trial_state, phase="returning")
+
+        def finish():
+            try:
+                self._check()
+                if not self._dev:
+                    self._finalize_context(context, completed=True)
+                else:
+                    if context["peak"] > 0:
+                        result = self.ros.call_set_bool(f"/{ANKLE_WRENCH}/set_multisine", False, self.settings.service_s)
+                        if not result.ok:
+                            raise RiserError(f"stop multisine refused: {result.message}")
+                    trial.return_and_settle(self.ros, self._observer, angle_joint=self.settings.angle_joint,
+                                           **self._waits())
+                    self._check()
+                    self._stop_dev_bag(context, True)
+                with self._lock:
+                    if self._trial is context and not context["aborted"]:
+                        self._trial_state = replace(self._trial_state, phase="finished")
+                        self._set(step=Step.ENGAGED, busy=False, busy_text="")
+            except Exception as exc:
+                self._trial_failed(context, exc)
+
+        if not self._worker.submit("finish playback", finish):
+            self._trial_failed(context, RiserError("RISER worker refused playback finalization"))
+
+    def _abort_dev(self, context, reason=None):
+        if context is not None and (context["abort_started"] or context["finalized"]):
+            return False
+        self._generation += 1
+        if context is not None:
+            context["abort_started"] = context["aborted"] = True
+            if reason:
+                self._trial_state = replace(self._trial_state, phase="backend_abort", abort_reason=reason)
+                self._error(reason)
+        self._set(busy=True, busy_text="abort motion")
+
+        def stop():
+            try:
+                self._observe(self._clock())
+                for problem in abort.abort_to_vertical(
+                    self.ros, self._observer, settings=self.settings, angle_joint=self.settings.angle_joint,
+                    trial_index=context["plan"].index if context else None,
+                    csv_path=context["csv_path"] if context else None, clock=self._clock, sleep=self._sleep,
+                ):
+                    self._error(problem)
+                if context:
+                    try:
+                        self._stop_dev_bag(context, False)
+                    except Exception as exc:
+                        self._error(exc)
+                with self._lock:
+                    if context and not reason:
+                        self._trial_state = replace(self._trial_state, phase="failed")
+                    pendulum = self._observe(self._clock())
+                    frame = self.ros.telemetry()
+                    calibrated = frame and frame.value(self.settings.angle_joint, "valid") == 1
+                    self._set(step=Step.ENGAGED if pendulum in (PendulumState.VERTICAL, PendulumState.RETURN_TO_VERTICAL)
+                              else Step.HOMED if calibrated else Step.CONNECTED)
+            finally:
+                self._set(busy=False, busy_text="")
+
+        if self._worker.submit_abort("abort motion", stop):
+            return True
+        if context:
+            context["abort_started"] = context["aborted"] = False
+        self._set(busy=False, busy_text="")
+        self._error("RISER worker refused abort")
+        return False
+
     def shutdown(self):
         with self._lock:
             if self._closed:
                 return
             self._closed = True
             self._generation += 1
-        self._worker.submit_abort("shutdown motion", lambda: abort.abort_motion(self.ros, {},
-            settings=self.settings, restore_params=False) if self.ros.is_connected() else None)
+        if not self._dev:
+            self._worker.submit_abort("shutdown motion", lambda: abort.abort_motion(self.ros, {},
+                settings=self.settings, restore_params=False) if self.ros.is_connected() else None)
         self._worker.shutdown(timeout_s=self.settings.service_s + 5)
         self._stop_owned()
