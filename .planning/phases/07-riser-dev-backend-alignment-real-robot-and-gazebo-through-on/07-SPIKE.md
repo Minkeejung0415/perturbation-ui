@@ -1073,14 +1073,38 @@ interface_values:
 
 No output captured.
 
+## Retry observations
+
+### gazebo
+
+- `foot_plate_pitch`: position, velocity, reverse_limit, forward_limit, effort, valid
+- `ml_angle`: position, velocity, reverse_limit, forward_limit, effort, valid, separation_limit
+- `top_motor`: position, velocity, effort, feedback_valid, reverse_limit, ready, forward_limit
+- `torso_motor`: position, velocity, effort, feedback_valid, reverse_limit, ready, forward_limit
+- `hip_motor`: position, velocity, effort, feedback_valid, reverse_limit, ready, forward_limit
+- `backboard_pitch`: position, velocity, reverse_limit, forward_limit, effort, valid
+- `bottom_motor`: position, velocity, effort, feedback_valid, reverse_limit, ready, forward_limit
+- `left_force_plate`: force.y, force.z, torque.x, torque.y, torque.z, force.x, valid
+- `right_force_plate`: force.y, force.z, torque.x, torque.y, torque.z, force.x, valid
+- `RiserSystem`: read_time
+
+### mock
+
+- `bottom_motor`: brake_release_request, brake_output_feedback, host_fault, physical_brake, ready, controlword, operating_mode, feedback_valid, torque_nm, velocity, torque_raw, reverse_limit, discovered, position, fault_code, forward_limit, statusword, digital_inputs
+- `top_excluded`: discovered
+- `torso_excluded`: discovered
+- `hip_excluded`: discovered
+
+Mock robot_description parameter commissioning_disabled values: ['1']. The topic query still timed out. Both retries stopped cleanly.
+
 ## Assumption verdicts
 
-A3 partially verified: the controller manager advertises RELIABLE and TRANSIENT_LOCAL. The one-shot activity query timed out, so message delivery and update-error behavior remain unverified.
+A3: publisher QoS confirmed as RELIABLE and TRANSIENT_LOCAL. Message delivery and update-error lifecycle events remain unverified after repeated timeouts.
 
-A4 unverified: both CLI queries returned exit 0 without a captured payload. The mock robot-description query timed out.
+A4: REFUTED for ankle-wrench data on g5_plot. Angle joints expose position, velocity, and valid, but the captured message contains no ankle_wrench entry.
 
 ## Plan deltas
 
-1. The user authorized installation. WSL now has ros-jazzy-ros2controlcli and its dependency python3-graphviz. The CLI help command passed.
-2. Both launches ran with ROS_DOMAIN_ID=84 and ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST. Both stopped cleanly.
-3. Obtain actual joint-state and robot-description payloads before closing Task 2. Subscribe before launch and use unbuffered output to retain partial evidence.
+1. Resolve ankle-wrench telemetry from its separate broadcaster.
+2. Use the configured axes for mock readiness. Stock mock output contains bottom_motor and excluded markers for the other three axes.
+3. The robot-description parameter provides a read-only fallback when the topic is unavailable.
