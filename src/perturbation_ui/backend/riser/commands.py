@@ -8,13 +8,14 @@ import shlex
 from .paths import require_safe_abs_path, session_cache_dir
 from .ports import RiserError
 from perturbation_ui.backend.riser.settings import (
-    ANKLE_PIVOT_Z_M, PARTICIPANT_NAME, PENDULUM, WORLD_NAME,
+    ANKLE_PIVOT_Z_M, AXES, PARTICIPANT_NAME, PENDULUM, WORLD_NAME,
+    parse_enabled_axes, parse_pendulum_mode,
 )
 
 BAG_READY_PATTERNS = ("Subscribed to topic", "Listening for topics")
 
 
-def launch_argv(merged_path: str, headless: bool = False) -> list[str]:
+def legacy_launch_argv(merged_path: str, headless: bool = False) -> list[str]:
     return ["ros2", "launch", "riser_bringup", "control.launch.py",
             "backend:=gazebo", "command_mode:=actuator_position", "calibrate:=true", "human:=true",
             "controllers_file:=" + require_safe_abs_path(merged_path),
@@ -22,6 +23,38 @@ def launch_argv(merged_path: str, headless: bool = False) -> list[str]:
             "plot_telemetry:=true",
             "wrench_input:=false",
             "headless:=" + str(headless).lower()]
+
+
+def _enabled_axes_arg(enabled_axes: tuple[str, ...]) -> str:
+    try:
+        return ",".join(parse_enabled_axes(",".join(enabled_axes)))
+    except ValueError as exc:
+        raise RiserError(str(exc)) from exc
+
+
+def launch_argv(
+    merged_path: str, headless: bool = False, *,
+    pendulum_mode: str = "backboard", enabled_axes: tuple[str, ...] = AXES,
+) -> list[str]:
+    axes = _enabled_axes_arg(enabled_axes)
+    try:
+        parse_pendulum_mode(pendulum_mode)
+    except ValueError as exc:
+        raise RiserError(str(exc)) from exc
+    required = {"backboard": ("top",), "footplate": ("bottom",), "ml": ("torso", "hip")}
+    if not set(required[pendulum_mode]) <= set(enabled_axes):
+        names = " and ".join(required[pendulum_mode])
+        raise RiserError(f"{pendulum_mode} mode needs the {names} axis enabled")
+    return ["ros2", "launch", "riser_bringup", "control.launch.py",
+            "backend:=gazebo", "human:=true", f"pendulum_mode:={pendulum_mode}",
+            f"enabled_axes:={axes}", "controllers_file:=" + require_safe_abs_path(merged_path),
+            "plot:=false", "plot_telemetry:=true", "wrench_input:=false",
+            "headless:=" + str(headless).lower()]
+
+
+def mock_bench_launch_argv(*, enabled_axes: tuple[str, ...]) -> list[str]:
+    return ["ros2", "launch", "riser_bringup", "ethercat.launch.py",
+            "drive_backend:=mock", f"enabled_axes:={_enabled_axes_arg(enabled_axes)}"]
 
 
 def spawner_argv(merged_path: str) -> list[str]:
@@ -37,12 +70,12 @@ def spawn_participant_argv(sdf_text: str, pitch_rad: float) -> list[str]:
             "-P", f"{pitch_rad:.6f}", "-string", sdf_text]
 
 
-def bag_record_argv(out_dir: str, topics) -> list[str]:
+def bag_record_argv(out_dir: str, topics, *, use_sim_time: bool = True) -> list[str]:
     topics = list(topics)
     if not topics or any(not re.fullmatch(r"/[A-Za-z0-9_/]+", t) for t in topics):
         raise RiserError("recording topics must be nonempty absolute ROS topic names")
     return ["ros2", "bag", "record", "-o", require_safe_abs_path(out_dir),
-            "-s", "mcap", "--use-sim-time", *topics]
+            "-s", "mcap", *(["--use-sim-time"] if use_sim_time else []), *topics]
 
 
 def unique_bag_dir(root, session, trial_index, stamp, exists=os.path.exists) -> str:

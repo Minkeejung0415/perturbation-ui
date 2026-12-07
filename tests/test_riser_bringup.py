@@ -101,3 +101,14 @@ def test_tare_and_stop():
     h = p.start("launch", ["fake"], {})
     stop_launch(p, h)
     assert p.stopped == [h]
+
+def test_dev_readiness_uses_profile():
+    from perturbation_ui.backend.riser.bringup import wait_kind_ready
+    from perturbation_ui.backend.riser.settings import BackendKind, RiserSettings
+    from fakes_riser import FakeRosPort
+
+    for kind in BackendKind:
+        settings = RiserSettings(backend_kind=kind)
+        fake = FakeRosPort.ready_for(kind)
+        infos = wait_kind_ready(fake, settings.profile, settings=settings)
+        assert settings.profile.active_at_ready <= {c.name for c in infos if c.state == "active"}

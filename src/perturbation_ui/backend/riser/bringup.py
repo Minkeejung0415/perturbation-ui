@@ -1,9 +1,9 @@
 """Port-based launch, homing and empty-platform tare steps."""
 import math
 import time
-from .commands import launch_argv
+from .commands import legacy_launch_argv
 from .ports import RiserError, LOG_ERROR, wait_for
-from .settings import RiserSettings, LAUNCH_READY_CONTROLLERS, CALIBRATION
+from .settings import RiserSettings, LAUNCH_READY_CONTROLLERS, CALIBRATION, BackendKind, KindProfile, PENDULUM, ANKLE_WRENCH
 
 HOME_DONE_TEXT = "bottom_actuator: home commanded"
 CAL_FAILURE_MARKERS = ("Calibration stopped", "Missing interface")
@@ -13,7 +13,7 @@ SETTLE_GATES = {"foot_plate_pitch": (.01, .005), "backboard_pitch": (.02, .005)}
 def start_launch(ros, proc, env, merged_path, headless=False):
     if ros.controller_manager_available():
         raise RiserError("RISER is already running: use Attach (only one launch at a time)")
-    return proc.start("riser_launch", launch_argv(merged_path, headless), env)
+    return proc.start("riser_launch", legacy_launch_argv(merged_path, headless), env)
 
 
 def wait_launch_ready(ros, handle=None, *, settings=RiserSettings(), clock=time.monotonic,
@@ -92,3 +92,40 @@ def tare_empty(ros, *, settings=RiserSettings()):
 def stop_launch(proc, handle):
     if handle is not None:
         proc.stop(handle)
+
+def start_kind_launch(ros, proc, env, argv, *, profile: KindProfile):
+    if not profile.launches:
+        raise RiserError(f"{profile.label} supports Attach only")
+    if ros.controller_manager_available():
+        raise RiserError("RISER is already running: use Attach (only one launch at a time)")
+    return proc.start("riser_launch", argv, env)
+
+
+def wait_kind_ready(ros, profile: KindProfile, handle=None, *, settings,
+                    clock=time.monotonic, sleep=time.sleep, abort=None):
+    controllers = ()
+    not_active = profile.active_at_ready
+    not_loaded = profile.loaded_at_ready
+
+    def ready():
+        nonlocal controllers, not_active, not_loaded
+        if handle is not None and (exit_code := handle.poll()) is not None:
+            raise RiserError(f"RISER launch exit code {exit_code}: " + " | ".join(handle.output_tail()))
+        if not ros.controller_manager_available():
+            return False
+        controllers = ros.list_controllers(settings.service_s)
+        not_active = profile.active_at_ready - {c.name for c in controllers if c.state == "active"}
+        not_loaded = profile.loaded_at_ready - {c.name for c in controllers}
+        return not not_active and not not_loaded and (
+            profile.time_mode != "sim" or ros.sim_time_s() is not None
+        )
+
+    try:
+        wait_for(ready, timeout_s=settings.launch_ready_s, what="RISER launch readiness",
+                 clock=clock, sleep=sleep, abort=abort)
+    except RiserError as exc:
+        message = f"{exc}; not active: {', '.join(sorted(not_active))}; not loaded: {', '.join(sorted(not_loaded))}"
+        if profile.kind == BackendKind.REAL and ({PENDULUM, ANKLE_WRENCH} & (not_active | not_loaded)):
+            message += "; confirm the real launch includes pendulum and force-plate controllers"
+        raise RiserError(message) from exc
+    return controllers

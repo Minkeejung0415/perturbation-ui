@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import math
+import posixpath
 import re
 from enum import Enum
 from dataclasses import dataclass
@@ -46,6 +47,7 @@ LAUNCH_READY_CONTROLLERS = (
 )
 
 
+DEV_WORKSPACE_RELATIVE = "riser-control-development/install/setup.bash"
 G5_PLOT = "g5_plot"
 AXES = ("top", "torso", "hip", "bottom")
 PENDULUM_MODES = ("footplate", "backboard", "ml")
@@ -214,6 +216,8 @@ class RiserSettings:
         ws = environ.get("EXPMASTER_RISER_WS")
         if ws:
             kwargs["workspace_setup"] = ws
+        elif environ.get("HOME", "").startswith("/"):
+            kwargs["workspace_setup"] = posixpath.join(environ["HOME"], DEV_WORKSPACE_RELATIVE)
         timeout = environ.get("EXPMASTER_RISER_ROS_SETUP_TIMEOUT_S")
         if timeout is not None:
             try:

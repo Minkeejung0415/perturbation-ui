@@ -1,7 +1,7 @@
 import shlex
 import pytest
 from perturbation_ui.backend.riser.commands import (
-    launch_argv, spawner_argv, spawn_participant_argv, bag_record_argv,
+    mock_bench_launch_argv, launch_argv, spawner_argv, spawn_participant_argv, bag_record_argv,
     unique_bag_dir, bag_finalized, BAG_READY_PATTERNS, ros_env_probe_argv,
     parse_env0, pkg_share_argv, apply_ros_env_overrides,
 )
@@ -12,7 +12,8 @@ from perturbation_ui.backend.riser.settings import RiserSettings
 def test_launch_and_spawner():
     path = "/home/u/a b/controllers.merged.yaml"
     assert launch_argv(path, False) == ["ros2", "launch", "riser_bringup", "control.launch.py",
-        "backend:=gazebo", "command_mode:=actuator_position", "calibrate:=true", "human:=true",
+        "backend:=gazebo", "human:=true", "pendulum_mode:=backboard",
+        "enabled_axes:=top,torso,hip,bottom",
         f"controllers_file:={path}", "plot:=false", "plot_telemetry:=true", "wrench_input:=false", "headless:=false"]
     assert launch_argv(path, True)[-1] == "headless:=true"
     assert spawner_argv(path) == ["ros2", "run", "controller_manager", "spawner",
@@ -70,3 +71,10 @@ def test_package_and_env():
     assert env["RCUTILS_COLORIZED_OUTPUT"] == "0" and env["PYTHONUNBUFFERED"] == "1"
     assert "ROS_DOMAIN_ID" not in env and original == {"PATH": "/bin"}
     assert apply_ros_env_overrides(env, 7)["ROS_DOMAIN_ID"] == "7"
+
+def test_mock_bench_and_wall_clock_recording():
+    assert mock_bench_launch_argv(enabled_axes=("bottom",)) == [
+        "ros2", "launch", "riser_bringup", "ethercat.launch.py",
+        "drive_backend:=mock", "enabled_axes:=bottom",
+    ]
+    assert "--use-sim-time" not in bag_record_argv("/abs/bag", ["/state"], use_sim_time=False)
