@@ -52,9 +52,12 @@ UNSUPPORTED_TEXT = "not yet supported by controller"
 _EDITABLE_STATES = frozenset({"IDLE", "READY", "COMPLETE", "ABORTED"})
 _CUSTOM_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 _BARE_KEY_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+PLACEHOLDER_TEXT = "not yet supported by backend"
+KEY_ALIASES = {"inverted_pendulum.max_backboard_rate_rad_s": "inverted_pendulum.max_rate_rad_s"}
+
 _SCHEMA_FIELDS = {
     "key", "label", "unit", "type", "default", "min", "max", "category", "group",
-    "read_only", "supported", "ros_node", "ros_param", "note",
+    "read_only", "placeholder", "supported", "ros_node", "ros_param", "note",
 }
 _CUSTOM_FIELDS = {"key", "label", "unit", "type", "default", "min", "max", "category", "group"}
 
@@ -78,6 +81,7 @@ class ParameterDef:
     category: str
     group: str
     read_only: bool = False
+    placeholder: bool = False
     supported: bool = False
     ros_node: str | None = None
     ros_param: str | None = None
@@ -193,6 +197,8 @@ def _coerce(d: ParameterDef, raw: object, *, allow_text: bool) -> tuple[object, 
     if err:
         return None, err
     if d.minimum is not None and num < d.minimum:
+        if d.key == "inverted_pendulum.mass":
+            return None, "inverted_pendulum.mass must be > 0: turn on 'Use measured mass' or enter the subject mass"
         return None, f"{num:g} is below the minimum {d.minimum:g}"
     if d.maximum is not None and num > d.maximum:
         return None, f"{num:g} is above the maximum {d.maximum:g}"
@@ -233,6 +239,11 @@ def _validate_entry(
     ros_param = raw.get("ros_param")
     supported = bool(raw.get("supported", False))
     read_only = bool(raw.get("read_only", False))
+    placeholder = raw.get("placeholder", False)
+    if not isinstance(placeholder, bool):
+        bad("placeholder must be true or false")
+    if placeholder and (supported or ros_node or ros_param):
+        bad("placeholder entries cannot have a ROS mapping")
     if custom:
         if not _CUSTOM_KEY_RE.match(key):
             bad("key must match ^[a-z][a-z0-9_]{0,47}$")
@@ -275,7 +286,7 @@ def _validate_entry(
         ParameterDef(
             key=key, label=raw["label"].strip(), unit=unit, type=ptype, value=default, default=default,
             minimum=minimum, maximum=maximum, category=category, group=raw["group"].strip(),
-            read_only=read_only, supported=supported, ros_node=ros_node, ros_param=ros_param,
+            read_only=read_only, placeholder=placeholder, supported=supported, ros_node=ros_node, ros_param=ros_param,
             custom=custom, note=str(raw.get("note", "")),
         ),
         [],
@@ -371,6 +382,11 @@ def parse_values_document(
             continue
         for name, raw in flat.items():
             key = name if node == UI_NODE else f"{node}.{name}"
+            alias = KEY_ALIASES.get(key)
+            if alias in by_key:
+                if alias.removeprefix(f"{node}.") in flat:
+                    continue
+                key = alias
             d = by_key.get(key)
             if d is None and node == UI_NODE and inactive is not None and key in disabled_keys:
                 if isinstance(raw, (bool, int, float, str)):
@@ -381,8 +397,9 @@ def parse_values_document(
             if d is None or (node == UI_NODE and d.supported):
                 issues.append(ParameterIssue(key, f"{source}: unknown parameter {name!r} under {node!r}"))
                 continue
-            if d.read_only:
-                issues.append(ParameterIssue(key, f"{source}: {READ_ONLY_MSG}; remove it from the file"))
+            if d.read_only or d.placeholder:
+                message = PLACEHOLDER_TEXT if d.placeholder else READ_ONLY_MSG
+                issues.append(ParameterIssue(key, f"{source}: {message}; remove it from the file"))
                 continue
             val, err = _coerce(d, raw, allow_text=False)
             if err:
@@ -422,7 +439,7 @@ def serialize_values(params, inactive: dict[str, object] | None = None) -> dict:
     # Preserved values of disabled parameters first; active parameters win on clash.
     nodes[UI_NODE].update(inactive or {})
     for p in params:
-        if p.read_only:
+        if p.read_only or p.placeholder:
             continue
         value = p.value if p.type == "bool" else float(p.value)
         if p.supported:
@@ -583,8 +600,8 @@ class ParameterStore:
             if d is None:
                 issues.append(ParameterIssue(key, "unknown parameter"))
                 continue
-            if d.read_only:
-                issues.append(ParameterIssue(key, READ_ONLY_MSG))
+            if d.read_only or d.placeholder:
+                issues.append(ParameterIssue(key, PLACEHOLDER_TEXT if d.placeholder else READ_ONLY_MSG))
                 continue
             lock = self._locked_issue(key, d.category, state)
             if lock:

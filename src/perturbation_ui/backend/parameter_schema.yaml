@@ -12,7 +12,8 @@ parameters:
   # ---- Subject (RISER-mapped, inverted_pendulum) ----
   - {key: inverted_pendulum.is_male, label: "Sex: male", unit: "", type: bool, default: true, category: fixed, group: Subject, supported: true, ros_node: inverted_pendulum, ros_param: is_male}
   - {key: inverted_pendulum.height, label: Height, unit: m, type: number, default: 1.78, min: 0.5, max: 2.5, category: fixed, group: Subject, supported: true, ros_node: inverted_pendulum, ros_param: height, note: "pendulum.yaml default 1.7"}
-  - {key: inverted_pendulum.mass, label: Mass, unit: kg, type: number, default: 0.0, min: 0.0, max: 200.0, category: fixed, group: Subject, supported: true, ros_node: inverted_pendulum, ros_param: mass, note: "0 = use force-plate measured mass (ankle_wrench subject_mass_kg); >0 overrides"}
+  - {key: inverted_pendulum.mass, label: Mass, unit: kg, type: number, default: 70.0, min: 1.0, max: 250.0, category: fixed, group: Subject, supported: true, ros_node: inverted_pendulum, ros_param: mass, note: "must be > 0; used when 'Use measured mass' is off or no weighing exists"}
+  - {key: use_measured_mass, label: Use measured mass, type: bool, default: true, category: fixed, group: Subject}
   # ---- Subject (LabVIEW extras) ----
   # - {key: g, label: Gravity g, unit: "m/s^2", type: number, default: 9.81, min: 9.0, max: 10.0, category: fixed, group: Subject}
   # - {key: ankle_width, label: Ankle width, unit: m, type: number, default: 0.2, min: 0.01, max: 3.0, category: fixed, group: Subject}
@@ -33,7 +34,13 @@ parameters:
   # - {key: ml_lower_limit, label: ML lower limit, unit: deg, type: number, default: -6.0, min: -90.0, max: 90.0, category: before, group: Safety Limits, read_only: true}
   # ---- Inverted Pendulum ----
   - {key: inverted_pendulum.viscosity, label: Viscosity, unit: "N m s/rad", type: number, default: 250.0, min: 0.0, max: 2000.0, category: before, group: Inverted Pendulum, supported: true, ros_node: inverted_pendulum, ros_param: viscosity}
-  - {key: inverted_pendulum.max_backboard_rate_rad_s, label: Max backboard rate, unit: "rad/s", type: number, default: 0.0, min: 0.0, max: 10.0, category: before, group: Inverted Pendulum, supported: true, ros_node: inverted_pendulum, ros_param: max_backboard_rate_rad_s, note: "0 = model limit"}
+  - {key: inverted_pendulum.max_rate_rad_s, label: Max pendulum rate, unit: "rad/s", type: number, default: 0.0, min: 0.0, max: 10.0, category: before, group: Inverted Pendulum, supported: true, ros_node: inverted_pendulum, ros_param: max_rate_rad_s, note: "0 = model limit"}
+  - {key: inverted_pendulum.lower_pendulum_angle_rad, label: Soft lower angle, unit: "rad", type: number, default: -0.02, min: -3.14, max: 0, category: before, group: Inverted Pendulum, supported: true, ros_node: inverted_pendulum, ros_param: lower_pendulum_angle_rad}
+  - {key: inverted_pendulum.upper_pendulum_angle_rad, label: Soft upper angle, unit: "rad", type: number, default: 0.02, min: 0, max: 3.14, category: before, group: Inverted Pendulum, supported: true, ros_node: inverted_pendulum, ros_param: upper_pendulum_angle_rad}
+  - {key: inverted_pendulum.gravity, label: Gravity, unit: "m/s?", type: number, default: 9.81, min: 0, max: 30, category: before, group: Inverted Pendulum, supported: true, ros_node: inverted_pendulum, ros_param: gravity}
+  - {key: delay_ap_max_s, label: "AP delay (max)", unit: "s", type: number, default: 1, min: 0, max: 10, category: before, group: Inverted Pendulum, placeholder: true, note: "not yet supported by backend (V11 reference default)"}
+  - {key: delay_ap_s, label: "AP delay (active)", unit: "s", type: number, default: 0, min: 0, max: 10, category: before, group: Inverted Pendulum, placeholder: true, note: "not yet supported by backend (V11 reference default)"}
+  - {key: torque_damping_per_s, label: "Torque damping", unit: "1/s", type: number, default: 15, min: 0, max: 100, category: before, group: Inverted Pendulum, placeholder: true, note: "not yet supported by backend (V11 reference default)"}
   # - {key: delay_ap, label: Delay AP, unit: ms, type: number, default: 0.0, min: 0.0, max: 1000.0, category: before, group: Inverted Pendulum}
   # - {key: delay_ml, label: Delay ML, unit: ms, type: number, default: 0.0, min: 0.0, max: 1000.0, category: before, group: Inverted Pendulum}
   # - {key: passive_stiffness_compensation, label: Passive stiffness compensation, unit: "", type: bool, default: false, category: before, group: Inverted Pendulum}

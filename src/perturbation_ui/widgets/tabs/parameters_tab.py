@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from perturbation_ui.backend.interface import BackendInterface
 from perturbation_ui.backend.parameters import (
+    PLACEHOLDER_TEXT,
     CATEGORY_BEFORE,
     CATEGORY_FIXED,
     CATEGORY_LABELS,
@@ -225,15 +226,22 @@ class ParametersTab(QWidget):
             editor = QLineEdit(str(p.value))
             editor.setObjectName(f"param_{p.key}")
             editor.textEdited.connect(lambda text, k=p.key: self._on_edited(k, text))
+        if p.placeholder:
+            editor.setEnabled(False)
         if p.note:
             editor.setToolTip(p.note)
         grid.addWidget(editor, r, 1)
         grid.addWidget(_label(p.unit), r, 2)
-        badge = "Read-only" if p.read_only else CATEGORY_LABELS.get(p.category, p.category)
+        badge = "Not supported" if p.placeholder else (
+            "Read-only" if p.read_only else CATEGORY_LABELS.get(p.category, p.category)
+        )
         badge_label = _label(badge)
         badge_label.setProperty("badge", True)
         grid.addWidget(badge_label, r, 3)
-        if p.supported:
+        if p.placeholder:
+            mapping = _label(PLACEHOLDER_TEXT, f"placeholder_{p.key}")
+            mapping.setProperty("unsupported", True)
+        elif p.supported:
             mapping = _label(f"{p.ros_node} / {p.ros_param}", f"mapping_{p.key}")
             mapping.setProperty("mapping", True)
         else:
@@ -246,7 +254,7 @@ class ParametersTab(QWidget):
             button.clicked.connect(lambda _=False, k=p.key: self._toggle_remove(k))
             grid.addWidget(button, r, 5)
             self._remove_buttons[p.key] = button
-        if not p.read_only:
+        if not p.read_only and not p.placeholder:
             self._editors[p.key] = editor
             self._categories[p.key] = p.category
             self._applied_text[p.key] = bool(p.value) if p.type == "bool" else str(p.value)
