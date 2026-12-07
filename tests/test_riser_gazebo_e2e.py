@@ -22,15 +22,16 @@ pytestmark = [pytest.mark.gazebo, pytest.mark.ros,
         reason="opt-in target run requires Linux, sourced rclpy and RISER_WS")]
 
 
-def wait_step(service, step, timeout_s=360, *, allow_reported_errors=False):
+def wait_step(service, step, timeout_s=360, *, expected_errors=()):
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         snapshot = service.snapshot()
         assert snapshot.step != SessionStep.ERROR, snapshot.errors
         if snapshot.step == step and not snapshot.busy:
             return snapshot
-        if snapshot.errors and not allow_reported_errors:
-            pytest.fail("; ".join(snapshot.errors))
+        unexpected = tuple(error for error in snapshot.errors if error not in expected_errors)
+        if unexpected:
+            pytest.fail("; ".join(unexpected))
         time.sleep(.05)
     pytest.fail(f"timed out waiting for {step}: {service.snapshot()}")
 
@@ -100,12 +101,18 @@ def test_full_dev_trial(tmp_path, scenario):
             time.sleep(.02)
         else:
             pytest.fail(f"trial timeout: {service.trial_status()}")
+        expected_errors = {
+            "complete": (),
+            "abort": ("RISER motion aborted from the RISER tab",),
+            "backend_exit": ("inverted_pendulum became inactive (controller_manager)",),
+        }[scenario]
         snapshot = wait_step(service, SessionStep.HOMED if scenario == "backend_exit" else SessionStep.ENGAGED,
-                             allow_reported_errors=scenario != "complete")
+                             expected_errors=expected_errors)
+        assert set(snapshot.errors) <= set(expected_errors)
         assert snapshot.last_bag_dir and (Path(snapshot.last_bag_dir) / "metadata.yaml").exists()
         assert snapshot.pendulum_state.value == ("INACTIVE" if scenario == "backend_exit" else "VERTICAL")
         assert service.stop()
-        wait_step(service, SessionStep.DISCONNECTED)
+        wait_step(service, SessionStep.DISCONNECTED, expected_errors=expected_errors)
     finally:
         service.shutdown()
     assert service._launch_handle is None and service._plot_handle is None
