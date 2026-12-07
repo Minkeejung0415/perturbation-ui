@@ -359,7 +359,7 @@ Plans:
 **Goal:** Retarget the Phase 6 RISER adapter from riser-control-main to riser-control-development (read-only) so the same UI drives Gazebo, the mock G5 bench, and — once mock-tested — the real EtherCAT/G5 robot through one `RobotSession` interface, using the dev pendulum state machine instead of the Phase 6 "deactivate to hold pose" workaround.
 **Requirements**: RISER2-01, RISER2-02, RISER2-03, RISER2-04, RISER2-05, RISER2-06, RISER2-07, RISER2-08, RISER2-09, RISER2-10, RISER2-11, RISER2-12
 **Depends on:** Phase 6
-**Plans:** 11/22 plans executed
+**Plans:** 17/22 plans executed
 
 **Scope seed (from 2026-12-04 inspection of riser-control-development, Balance_robot.md, Position Controller UC - V11):**
 - Launch: `control.launch.py backend:=mock|gazebo|ethercat`, `enabled_axes`, `pendulum_mode` (footplate/backboard/ml), `wrench_input`; real robot via `ethercat.launch.py drive_backend:=real|mock`, `force_plates`, `commissioning_disabled` (default 1 = inhibited). Joints renamed `*_motor`.
@@ -393,18 +393,18 @@ Plans:
 - [x] 07-09-PLAN.md — Parameters schema migration + disabled delay/damping rows
 - [x] 07-10-PLAN.md — Pinned-host SFTP CSV transfer (TDD)
 - [x] 07-11-PLAN.md — ExecutorAbort -> ABORTED with reason; return-aware RiserExecutor (TDD)
-- [ ] 07-12-PLAN.md — rclpy port: telemetry, activity, safety poll, robot_description, atomic params, time mode
-- [ ] 07-13-PLAN.md — RISER tab: pendulum state, hardware table, gate reasons, real banner, confirmations
+- [x] 07-12-PLAN.md — rclpy port: telemetry, activity, safety poll, robot_description, atomic params, time mode
+- [x] 07-13-PLAN.md — RISER tab: pendulum state, hardware table, gate reasons, real banner, confirmations
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 07-14-PLAN.md — Explicit calibration sequence (TDD)
-- [ ] 07-15-PLAN.md — Dev trial flow (ARM/START/return/settle) + abort to vertical (TDD)
+- [x] 07-14-PLAN.md — Explicit calibration sequence (TDD)
+- [x] 07-15-PLAN.md — Dev trial flow (ARM/START/return/settle) + abort to vertical (TDD)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 07-16-PLAN.md — RiserService session: kinds, calibrate, confirm motion, apply pendulum params, observation (TDD)
+- [x] 07-16-PLAN.md — RiserService session: kinds, calibrate, confirm motion, apply pendulum params, observation (TDD)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 07-17-PLAN.md — RiserService trial driver: SFTP hand-off, finish_playback, abort, backend exits (TDD)
+- [x] 07-17-PLAN.md — RiserService trial driver: SFTP hand-off, finish_playback, abort, backend exits (TDD)
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 07-18-PLAN.md — Remove superseded Phase 6 paths; final RobotSession contract
