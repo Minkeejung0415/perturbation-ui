@@ -67,6 +67,7 @@ class RclpyRosPort:
         try:
             import rclpy
             from rclpy.context import Context
+            from rclpy.duration import Duration as RclpyDuration
             from rclpy.executors import SingleThreadedExecutor
             from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, qos_profile_sensor_data
             from rclpy.parameter import Parameter as NodeParameter
@@ -85,7 +86,7 @@ class RclpyRosPort:
         self._types = dict(Parameter=Parameter, ParameterValue=ParameterValue, SetParameters=SetParameters,
             SetParametersAtomically=SetParametersAtomically,
             GetParameters=GetParameters, ListControllers=ListControllers, SwitchController=SwitchController,
-            ConfigureController=ConfigureController, Trigger=Trigger, SetBool=SetBool, String=String, Duration=Duration)
+            ConfigureController=ConfigureController, Trigger=Trigger, SetBool=SetBool, String=String, Duration=Duration, RclpyDuration=RclpyDuration)
         self._stop.clear()
         self._failure = None
         try:
@@ -350,7 +351,12 @@ class RclpyRosPort:
         with self._lock:
             if not self.is_connected():
                 raise RiserError("ROS is disconnected")
-            self._publisher.publish(self._types["String"](data=json.dumps(dict(payload), sort_keys=True)))
+            publisher = self._publisher
+            publisher.publish(self._types["String"](data=json.dumps(dict(payload), sort_keys=True)))
+        if payload.get("event") == "trial_finished":
+            timeout = self._types["RclpyDuration"](seconds=2)
+            if not publisher.wait_for_all_acked(timeout):
+                raise RiserError("trial_finished marker delivery was not acknowledged")
 
     def close(self):
         self._stop.set()
