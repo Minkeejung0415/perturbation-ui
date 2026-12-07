@@ -359,7 +359,7 @@ Plans:
 **Goal:** Retarget the Phase 6 RISER adapter from riser-control-main to riser-control-development (read-only) so the same UI drives Gazebo, the mock G5 bench, and — once mock-tested — the real EtherCAT/G5 robot through one `RobotSession` interface, using the dev pendulum state machine instead of the Phase 6 "deactivate to hold pose" workaround.
 **Requirements**: RISER2-01, RISER2-02, RISER2-03, RISER2-04, RISER2-05, RISER2-06, RISER2-07, RISER2-08, RISER2-09, RISER2-10, RISER2-11, RISER2-12
 **Depends on:** Phase 6
-**Plans:** 3/22 plans executed
+**Plans:** 4/22 plans executed
 
 **Scope seed (from 2026-12-04 inspection of riser-control-development, Balance_robot.md, Position Controller UC - V11):**
 - Launch: `control.launch.py backend:=mock|gazebo|ethercat`, `enabled_axes`, `pendulum_mode` (footplate/backboard/ml), `wrench_input`; real robot via `ethercat.launch.py drive_backend:=real|mock`, `force_plates`, `commissioning_disabled` (default 1 = inhibited). Joints renamed `*_motor`.
@@ -385,7 +385,7 @@ Plans:
 - [x] 07-03-PLAN.md — Contracts: BackendKind profiles, DevRosPort/FileTransferPort, RobotSession dev fields, fakes
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 07-04-PLAN.md — PendulumObserver (state inference, settle, backend exits) (TDD)
+- [x] 07-04-PLAN.md — PendulumObserver (state inference, settle, backend exits) (TDD)
 - [ ] 07-05-PLAN.md — Hardware snapshot + fail-closed gate reasons (TDD)
 - [ ] 07-06-PLAN.md — Movement guard + dynamic ankle_wrench consumers (TDD)
 - [ ] 07-07-PLAN.md — Dev launch argv, mock-bench argv, per-kind readiness, bag sim-time (TDD)
