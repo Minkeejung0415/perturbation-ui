@@ -7,6 +7,9 @@ from .settings import RiserSettings, LAUNCH_READY_CONTROLLERS, CALIBRATION, Back
 
 HOME_DONE_TEXT = "bottom_actuator: home commanded"
 CAL_FAILURE_MARKERS = ("Calibration stopped", "Missing interface")
+# Gazebo publishes /clock and physical joint states independently. The joint
+# message can arrive first, ahead of the latest locally received /clock tick.
+GAZEBO_JOINT_CLOCK_LEAD_S = .05
 SETTLE_GATES = {"foot_plate_pitch": (.01, .005), "backboard_pitch": (.02, .005)}
 
 
@@ -51,7 +54,7 @@ def platform_settled(ros):
     for name, (position, velocity) in SETTLE_GATES.items():
         sample = ros.physical_joint(name)
         if (sample is None or sample.sim_time_s is None
-                or not 0 <= now - sample.sim_time_s <= 5
+                or not -GAZEBO_JOINT_CLOCK_LEAD_S <= now - sample.sim_time_s <= 5
                 or not math.isfinite(sample.position) or not math.isfinite(sample.velocity)
                 or abs(sample.position) > position or abs(sample.velocity) > velocity):
             return False

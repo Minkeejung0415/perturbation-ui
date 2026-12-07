@@ -135,3 +135,15 @@ def test_owned_dev_readiness_retries_transient_poll_timeout(monkeypatch):
     assert wait_kind_ready(ros, settings.profile, FakeHandle("launch", []),
                            settings=settings, clock=ros.mono, sleep=ros.mono.sleep)
     assert attempts == 2
+
+@pytest.mark.parametrize("offset,expected", [(.012, True), (.051, False), (-5.01, False)])
+def test_gazebo_platform_settle_tolerates_small_clock_topic_skew(offset, expected):
+    from fakes_riser import FakeRosPort
+    from perturbation_ui.backend.riser.bringup import platform_settled
+    from perturbation_ui.backend.riser.ports import JointSample
+
+    ros = FakeRosPort()
+    ros.sim.advance(20)
+    for name in ("foot_plate_pitch", "backboard_pitch"):
+        ros.joints[name] = JointSample(0, 0, ros.sim() + offset)
+    assert platform_settled(ros) is expected
