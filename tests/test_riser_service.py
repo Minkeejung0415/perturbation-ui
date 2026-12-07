@@ -247,3 +247,38 @@ def test_owned_simulation_shutdown_stops_launch_without_second_settle_wait(setup
     assert handle in proc.stopped
     assert session.snapshot().step is Step.DISCONNECTED
     assert not any(call[0] in {"call_trigger", "call_set_bool"} for call in ros.calls)
+
+def test_owned_simulation_close_cancels_pending_abort_settle(setup_service, monkeypatch):
+    from threading import Event
+    from fakes_riser import FakeHandle
+    from perturbation_ui.backend.riser import abort
+
+    legacy, ros, proc, _, path = setup_service
+    session = RiserService(legacy.settings, ros, proc, parameters_path=path,
+                           session_dir=legacy.session_dir, dev=True)
+    session._launch_handle = FakeHandle("riser_launch", [])
+    session._set(step=Step.ENGAGED)
+    entered = Event()
+    resumed = Event()
+
+    def abort_call(*args, cancel_settle, **kwargs):
+        from time import monotonic, sleep
+
+        entered.set()
+        deadline = monotonic() + 2
+        while monotonic() < deadline:
+            if cancel_settle():
+                resumed.set()
+                return ()
+            sleep(.005)
+        raise AssertionError("shutdown did not cancel the owned simulation settle wait")
+
+    monkeypatch.setattr(abort, "abort_to_vertical", abort_call)
+    try:
+        assert session.abort_motion()
+        assert entered.wait(1)
+    finally:
+        session.shutdown()
+    assert resumed.is_set()
+    assert session.snapshot().step is Step.DISCONNECTED
+    assert not session.snapshot().errors
