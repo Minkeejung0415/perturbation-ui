@@ -214,7 +214,9 @@ class ParametersTab(QWidget):
             self._add_group.setCurrentText(current)
 
     def _add_row(self, grid: QGridLayout, r: int, p) -> None:
-        grid.addWidget(_label(p.label), r, 0)
+        caption = _label(p.label)
+        caption.setToolTip(p.note)
+        grid.addWidget(caption, r, 0)
         if p.read_only:
             editor: QWidget = _label(str(p.value), f"param_{p.key}")
         elif p.type == "bool":
@@ -332,16 +334,18 @@ class ParametersTab(QWidget):
     def refresh_locks(self) -> None:
         self._snapshot = self._backend.get_parameters()
         editable = self._snapshot.editable_categories
+        notes = {parameter.key: parameter.note for parameter in self._snapshot.parameters}
         for key, editor in self._editors.items():
             category = self._categories[key]
             ok = category in editable
             editor.setEnabled(ok)
-            if ok:
-                editor.setToolTip("")
-            elif category == CATEGORY_FIXED:
-                editor.setToolTip("Fixed parameter — locked after the first ARM of this session.")
-            else:
-                editor.setToolTip("Before parameter — locked while a trial is ARMED or RUNNING, or in ERROR.")
+            lock_note = ""
+            if not ok:
+                if category == CATEGORY_FIXED:
+                    lock_note = "Fixed parameter — locked after the first ARM of this session."
+                else:
+                    lock_note = "Before parameter — locked while a trial is ARMED or RUNNING, or in ERROR."
+            editor.setToolTip("\n\n".join(filter(None, (notes.get(key, ""), lock_note))))
         for key, button in self._remove_buttons.items():
             button.setEnabled(self._category_of_custom(key) in editable)
         self._add_button.setEnabled(bool(editable))

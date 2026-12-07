@@ -35,7 +35,8 @@ def make_riser_backend(backend_cls, environ=os.environ, *, platform=sys.platform
     try:
         backend = backend_cls(executor_factory=lambda clock, get_metadata: RiserExecutor(
             clock, get_metadata, service, completion_margin_sim_s=settings.completion_margin_sim_s),
-            hardware_status=service.hardware_status, parameters_path=default_parameters_path())
+            hardware_status=service.hardware_status, parameters_path=default_parameters_path(),
+            controller_label="Managed by RISER")
     except Exception:
         service.shutdown()
         raise

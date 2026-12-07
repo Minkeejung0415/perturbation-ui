@@ -49,7 +49,8 @@ class MockBackend:
     """
 
     def __init__(
-        self, clock: Clock | None = None, executor_factory=None, hardware_status=None, parameters_path=None
+        self, clock: Clock | None = None, executor_factory=None, hardware_status=None,
+        parameters_path=None, *, controller_label: str = "N/A (mock)"
     ) -> None:
         """Tests inject a FakeClock; the app uses time.monotonic.
 
@@ -59,6 +60,7 @@ class MockBackend:
         both to play trials on the myRIO (backend/myrio_executor.py).
         """
         self._hardware_status = hardware_status
+        self._controller_label = controller_label
         self._parameters = ParameterStore(Path(parameters_path) if parameters_path else default_parameters_path())
         self._library: LoadedLibrary | None = None
         self._clock: Clock = clock if clock is not None else time.monotonic
@@ -98,7 +100,7 @@ class MockBackend:
         return self._hardware_status()[0] if self._hardware_status else "N/A (mock)"
 
     def get_controller_state(self) -> str:
-        return "N/A (mock)"
+        return self._controller_label
 
     def get_recording_state(self) -> str:
         return "RECORDING" if self._controller.state is ExperimentState.RUNNING else "NOT RECORDING"

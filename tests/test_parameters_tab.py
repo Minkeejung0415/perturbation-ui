@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QLabel, QLineEdit, QPushButton
 
 from perturbation_ui.backend.mock_backend import MockBackend
+from perturbation_ui.backend import parameters
 from perturbation_ui.main_window import MainWindow
 from perturbation_ui.widgets.tabs import parameters_tab as pt
 from perturbation_ui.widgets.tabs.parameters_tab import ParametersTab
@@ -59,6 +62,27 @@ def test_main_window_tab_label_marks_dirty_and_clears(qtbot):
     assert window.tabs.tabText(0) == pt.DIRTY_TAB_LABEL == "Parameters *"
     _click(tab, "parametersRevertButton")
     assert window.tabs.tabText(0) == "Parameters"
+
+
+@pytest.mark.parametrize("direction", ["lower", "upper"])
+def test_soft_angle_tooltip_describes_gravity_and_motion(qtbot, stub_backend, tmp_path, monkeypatch, direction):
+    monkeypatch.setattr(
+        parameters, "SCHEMA_PATH", Path(parameters.__file__).with_name("parameter_schema.yaml"))
+    stub_backend.parameter_store = parameters.ParameterStore(tmp_path / "parameters.yaml")
+    stub_backend.experiment_state = "READY"
+    tab = ParametersTab(stub_backend)
+    qtbot.addWidget(tab)
+    editor = _edit(tab, f"inverted_pendulum.{direction}_pendulum_angle_rad")
+    caption = next(label for label in tab.findChildren(QLabel)
+                   if label.text() == f"Soft {direction} angle")
+    note = caption.toolTip()
+    assert "gravity calculation" in note
+    assert "backboard can move beyond" in note
+    assert editor.toolTip() == note
+    stub_backend.experiment_state = "RUNNING"
+    tab.refresh_locks()
+    assert editor.toolTip().startswith(note)
+    assert "locked" in editor.toolTip()
 
 
 def test_edit_is_staged_and_revert_restores(tab, stub_backend):

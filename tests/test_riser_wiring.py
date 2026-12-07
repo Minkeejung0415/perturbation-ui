@@ -2,7 +2,9 @@ import pytest
 from fakes_riser import FakeRobotSession, FakeRosPort, FakeProcessPort
 from perturbation_ui import riser_composition as composition
 from perturbation_ui.main_window import MainWindow, TAB_SPECS
+from perturbation_ui.backend.mock_backend import MockBackend
 from perturbation_ui.backend.riser.executor import RiserExecutor
+from perturbation_ui.widgets.status_banner import StatusBanner
 
 
 def test_selection():
@@ -42,6 +44,18 @@ def test_backend_seams(monkeypatch):
     assert backend.kwargs["hardware_status"] == fake.hardware_status
     assert isinstance(backend.kwargs["executor_factory"](lambda: 0, lambda: None), RiserExecutor)
     assert backend.kwargs["parameters_path"] == composition.default_parameters_path()
+
+
+def test_gazebo_controller_label_in_status_banner(qtbot, monkeypatch):
+    session = FakeRobotSession()
+    session.hardware_status = lambda: ("RISER Gazebo: DISCONNECTED", False)
+    monkeypatch.setattr(composition, "RiserService", lambda *args, **kwargs: session)
+    backend, _ = composition.make_riser_backend(
+        MockBackend, {"EXPMASTER_RISER_KIND": "gazebo"}, platform="linux",
+        ros_port=FakeRosPort(), process_port=FakeProcessPort())
+    banner = StatusBanner(backend)
+    qtbot.addWidget(banner)
+    assert banner._value_labels["controller"].text() == "Managed by RISER"
 
 
 def test_default_tabs_unchanged(qtbot, stub_backend):
