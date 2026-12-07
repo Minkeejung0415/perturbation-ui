@@ -39,6 +39,8 @@ def test_launch_headless(tab):
 def test_actions_and_busy(tab, monkeypatch):
     monkeypatch.setattr(module, "confirm_return_home", lambda parent: True)
     for action, name in module.ACTION_BUTTONS:
+        if action in {"calibrate", "confirm_motion_enable"}:
+            continue
         tab[1].state = replace(tab[1].state, allowed=frozenset({action}))
         tab[0].refresh()
         button = child(tab, QPushButton, name)
@@ -128,3 +130,25 @@ def test_last_recording(tab):
     tab[1].state = replace(tab[1].state, last_bag_dir="/bags/one")
     tab[0].refresh()
     assert child(tab, QLabel, "riserLastBagLabel").text() == "Last recording: /bags/one"
+
+def test_real_calibration_confirmation_and_state(tab, monkeypatch):
+    from PySide6.QtWidgets import QLabel, QTableWidget
+    from perturbation_ui.backend.robot_session import DriveRow, PendulumState
+
+    view, session = tab
+    session.state = replace(session.state, backend_kind="real", commissioning_inhibited=True,
+                            pendulum_state=PendulumState.VERTICAL, drives=(DriveRow("bottom_motor"),),
+                            gate_reasons=("motion inhibited",), allowed=frozenset({"calibrate"}))
+    view.refresh()
+    button = child(tab, QPushButton, "riserCalibrateButton")
+    monkeypatch.setattr(module, "confirm_real_calibration", lambda _: False)
+    button.click()
+    assert not session.requested
+    monkeypatch.setattr(module, "confirm_real_calibration", lambda _: True)
+    button.click()
+    assert session.requested == [("calibrate", True)]
+    assert "VERTICAL" in child(tab, QLabel, "riserPendulumState").text()
+    assert "motion inhibited" in child(tab, QLabel, "riserGateReasons").text()
+    assert child(tab, QTableWidget, "riserHardwareTable").rowCount() == 1
+    view.on_run_state_changed("RUNNING")
+    assert not button.isEnabled()

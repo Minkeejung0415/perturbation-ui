@@ -1,7 +1,8 @@
 """Researcher workflow presentation over the Qt-free RobotSession contract."""
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QGridLayout, QLabel, QPushButton,
-    QCheckBox, QComboBox, QLineEdit, QPlainTextEdit, QFrame, QScrollArea, QFileDialog, QMessageBox)
+    QCheckBox, QComboBox, QLineEdit, QPlainTextEdit, QFrame, QScrollArea, QFileDialog, QMessageBox,
+    QAbstractItemView, QTableWidget, QTableWidgetItem)
 from perturbation_ui.backend.robot_session import RobotSession, ACTION_ABORT_MOTION
 
 ACTION_BUTTONS = (
@@ -10,9 +11,12 @@ ACTION_BUTTONS = (
     ("weigh", "riserWeighButton"), ("engage", "riserEngageButton"),
     ("open_live_plot", "riserOpenPlotButton"), ("abort_motion", "riserAbortMotionButton"),
     ("return_home", "riserReturnHomeButton"), ("stop", "riserStopButton"),
+    ("calibrate", "riserCalibrateButton"), ("confirm_motion_enable", "riserConfirmMotionButton"),
+    ("apply_pendulum_parameters", "riserApplyPendulumButton"),
 )
 BUTTON_TEXT = ("Launch RISER", "Attach to running RISER", "Tare empty platform", "Spawn participant",
-    "Weigh subject", "Engage pendulum", "Open live plot", "Abort RISER motion", "Return to home", "Stop RISER")
+    "Weigh subject", "Engage pendulum", "Open live plot", "Abort RISER motion", "Return to home", "Stop RISER",
+    "Calibrate", "Confirm real-robot motion", "Apply pendulum parameters")
 
 
 def _label(text, name):
@@ -28,6 +32,28 @@ def confirm_return_home(parent):
         "Return to home re-runs RISER calibration (about 12+ simulated seconds of robot motion). The participant stays on the platform. Continue?",
         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
+
+
+def _confirm(parent, title, text):
+    return QMessageBox.question(parent, title, text,
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
+
+
+def confirm_real_calibration(parent):
+    return _confirm(parent, "Calibrate REAL robot",
+        "Calibration drives every enabled axis to its limit switches. Confirm the participant is off "
+        "the platform, the workspace is clear and the emergency stop is within reach.")
+
+
+def confirm_motion_enable_dialog(parent):
+    return _confirm(parent, "Confirm real-robot motion",
+        "Allow this UI to command motion on the REAL robot for this session. "
+        "The operator controls commissioning on the robot.")
+
+
+def confirm_real_weigh(parent):
+    return _confirm(parent, "Weigh subject", "The participant must stand still on both force plates. Continue?")
 
 
 def choose_directory(parent, start):
@@ -49,10 +75,29 @@ class RiserTab(QWidget):
         content = QWidget()
         scroll.setWidget(content)
         layout = QVBoxLayout(content)
-        layout.addWidget(_label("RISER (Gazebo simulation)", "riserHeader"))
-        layout.addWidget(_label("Simulation only (Gazebo). No hardware is connected.", "riserSimulationNote"))
+        self._header = _label("", "riserHeader")
+        self._simulation_note = _label("Simulation only (Gazebo).", "riserSimulationNote")
+        self._real_banner = _label("", "riserRealBanner")
+        self._real_banner.setStyleSheet("QLabel#riserRealBanner { color: #b83333; font-weight: bold; }")
+        for label in (self._header, self._simulation_note, self._real_banner):
+            layout.addWidget(label)
         self._step = _label("", "riserStepLabel")
         layout.addWidget(self._step)
+        self._state_labels = {
+            "pendulum": _label("", "riserPendulumState"),
+            "calibration": _label("", "riserCalibrationStatus"),
+            "wrench": _label("", "riserWrenchStatus"),
+            "telemetry": _label("", "riserTelemetryAge"),
+            "gates": _label("", "riserGateReasons"),
+        }
+        for label in self._state_labels.values():
+            layout.addWidget(label)
+        self._drives = QTableWidget(0, 6)
+        self._drives.setObjectName("riserHardwareTable")
+        self._drives.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._drives.setHorizontalHeaderLabels(("Drive", "Ready", "Feedback valid", "Host fault", "Drive fault", "Position"))
+        self._last_drives = None
+        layout.addWidget(self._drives)
         self._headless = QCheckBox("Headless Gazebo")
         self._headless.setObjectName("riserHeadlessCheck")
         layout.addWidget(self._headless)
@@ -112,6 +157,16 @@ class RiserTab(QWidget):
     def _action(self, action):
         if action == "return_home" and not confirm_return_home(self):
             return
+        real = self._session.snapshot().backend_kind == "real"
+        if action == "calibrate":
+            if not real or confirm_real_calibration(self):
+                self._session.calibrate(confirmed=real)
+            self.refresh()
+            return
+        if action == "confirm_motion_enable" and (not real or not confirm_motion_enable_dialog(self)):
+            return
+        if action == "weigh" and real and not confirm_real_weigh(self):
+            return
         if action == "launch":
             self._session.launch(headless=self._headless.isChecked())
         else:
@@ -138,8 +193,25 @@ class RiserTab(QWidget):
 
     def refresh(self):
         snapshot = self._session.snapshot()
+        real = snapshot.backend_kind == "real"
+        gazebo = snapshot.backend_kind == "gazebo"
+        self._header.setText("RISER (" + {"gazebo": "Gazebo simulation", "mock_bench": "mock G5 bench",
+                                        "real": "REAL ROBOT"}.get(snapshot.backend_kind, snapshot.backend_kind) + ")")
+        self._simulation_note.setVisible(gazebo)
+        inhibited = {True: "inhibited", False: "enabled", None: "unknown"}[snapshot.commissioning_inhibited]
+        self._real_banner.setText(f"REAL ROBOT | Commissioning: {inhibited} | ROS domain: {snapshot.ros_domain_id or 'default'}")
+        self._real_banner.setVisible(real)
+        self._headless.setVisible(gazebo)
         for action, button in self._buttons.items():
-            button.setEnabled(action in snapshot.allowed and (not snapshot.busy or action == ACTION_ABORT_MOTION))
+            if action in {"calibrate", "apply_pendulum_parameters", "confirm_motion_enable"}:
+                button.setVisible(action in snapshot.allowed or real)
+            elif action in {"engage", "return_home"}:
+                button.setVisible(gazebo and (snapshot.pendulum_mode is None or action in snapshot.allowed))
+            button.setEnabled(
+                action in snapshot.allowed and (not snapshot.busy or action == ACTION_ABORT_MOTION)
+                and (not self._locked or action not in {"calibrate", "apply_pendulum_parameters"})
+            )
+        self._render_robot_state(snapshot)
         self._step.setText(snapshot.step.value + (": " + snapshot.busy_text if snapshot.busy_text else ""))
         sources = {"measured": "measured", "carried": "carried from first weighing", "override": "Parameters override"}
         self._mass.setText("Subject mass: not measured" if snapshot.subject_mass_kg is None else
@@ -164,6 +236,24 @@ class RiserTab(QWidget):
         self._errors.setVisible(bool(errors))
         self._clear.setVisible(bool(errors))
 
+    def _render_robot_state(self, snapshot):
+        status = {True: "valid", False: "invalid", None: "unknown"}
+        self._state_labels["pendulum"].setText(f"Pendulum: {snapshot.pendulum_state.value}")
+        self._state_labels["calibration"].setText(f"Calibration: {status[snapshot.calibrated]}")
+        self._state_labels["wrench"].setText(f"Force plates: {status[snapshot.wrench_valid]}")
+        age = snapshot.telemetry_age_s
+        self._state_labels["telemetry"].setText("Telemetry age: unknown" if age is None else f"Telemetry age: {age:.2f} s")
+        self._state_labels["gates"].setText("\n".join(snapshot.gate_reasons))
+        if snapshot.drives == self._last_drives:
+            return
+        self._last_drives = snapshot.drives
+        self._drives.setRowCount(len(snapshot.drives))
+        for row, drive in enumerate(snapshot.drives):
+            values = (drive.name, drive.ready, drive.feedback_valid,
+                      drive.host_fault_text or drive.host_fault, drive.fault_code, drive.position)
+            for col, value in enumerate(values):
+                self._drives.setItem(row, col, QTableWidgetItem("Unknown" if value is None else str(value)))
+
     def on_library_changed(self, status):
         metadata = self._metadata()
         selected = self._session.snapshot().ap_variable
@@ -180,6 +270,7 @@ class RiserTab(QWidget):
         self._locked = state_text in ("ARMED", "RUNNING")
         self._combo.setEnabled(not self._locked)
         self._bag_button.setEnabled(not self._locked)
+        self.refresh()
 
     def shutdown(self):
         self._timer.stop()
