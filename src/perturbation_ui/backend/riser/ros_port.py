@@ -6,7 +6,32 @@ import threading
 import time
 
 from .ports import CallResult, ControllerInfo, JointSample, LogEvent, ParamResult, RiserError
-from .settings import TRIAL_EVENT_TOPIC
+from .ports import ControllerActivity, TelemetryFrame
+from .settings import (
+    ACTIVITY_TOPIC, ANKLE_WRENCH, G5_PLOT_TOPIC, ROBOT_DESCRIPTION_TOPIC,
+    TRIAL_EVENT_TOPIC, WRENCH_PLOT_TOPIC,
+)
+
+
+def frame_from_dynamic_joint_state(msg, received_s):
+    return TelemetryFrame({
+        name: dict(zip(interfaces.interface_names, interfaces.values))
+        for name, interfaces in zip(msg.joint_names, msg.interface_values)
+    }, received_s)
+
+
+def controller_info_from_state(state):
+    return ControllerInfo(
+        state.name, state.state, getattr(state, "type", ""),
+        tuple(getattr(state, "claimed_interfaces", ())),
+        tuple(getattr(state, "required_state_interfaces", ())),
+    )
+
+
+def activity_from_message(msg, received_s):
+    return tuple(ControllerActivity(item.name, item.state.label, received_s)
+                 for item in msg.controllers)
+
 
 
 def parameter_value_fields(value):
@@ -30,6 +55,11 @@ class RclpyRosPort:
         self._sim = None
         self._node = self._context = self._executor = self._thread = None
         self._failure = None
+        self._time_mode = "sim"
+        self._telemetry = self._wrench = self._description = self._polled = None
+        self._activity = deque(maxlen=200)
+        self._poll_future = None
+        self._poll_sent = 0.0
 
     def connect(self, env):
         if self.is_connected():
@@ -43,7 +73,9 @@ class RclpyRosPort:
             from rosgraph_msgs.msg import Clock
             from sensor_msgs.msg import JointState
             from rcl_interfaces.msg import Log, Parameter, ParameterValue
-            from rcl_interfaces.srv import SetParameters, GetParameters
+            from rcl_interfaces.srv import SetParameters, GetParameters, SetParametersAtomically
+            from control_msgs.msg import DynamicJointState
+            from controller_manager_msgs.msg import ControllerManagerActivity
             from controller_manager_msgs.srv import ListControllers, SwitchController, ConfigureController
             from std_srvs.srv import Trigger, SetBool
             from std_msgs.msg import String
@@ -51,6 +83,7 @@ class RclpyRosPort:
         except ImportError as exc:
             raise RiserError(f"ROS 2 is not available: {exc}. Run inside sourced WSL/Jazzy.") from exc
         self._types = dict(Parameter=Parameter, ParameterValue=ParameterValue, SetParameters=SetParameters,
+            SetParametersAtomically=SetParametersAtomically,
             GetParameters=GetParameters, ListControllers=ListControllers, SwitchController=SwitchController,
             ConfigureController=ConfigureController, Trigger=Trigger, SetBool=SetBool, String=String, Duration=Duration)
         self._stop.clear()
@@ -66,6 +99,17 @@ class RclpyRosPort:
             self._node.create_subscription(Clock, "/clock", self._clock, qos_profile_sensor_data)
             self._node.create_subscription(Log, "/rosout", self._log, reliable)
             self._node.create_subscription(JointState, "/riser/physical_joint_states", self._joint, qos_profile_sensor_data)
+            latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                                 durability=DurabilityPolicy.TRANSIENT_LOCAL)
+            self._node.create_subscription(DynamicJointState, G5_PLOT_TOPIC,
+                                           self._dev_telemetry, qos_profile_sensor_data)
+            self._node.create_subscription(DynamicJointState, WRENCH_PLOT_TOPIC,
+                                           self._dev_wrench, qos_profile_sensor_data)
+            self._node.create_subscription(ControllerManagerActivity, ACTIVITY_TOPIC,
+                                           self._dev_activity, latched)
+            self._node.create_subscription(String, ROBOT_DESCRIPTION_TOPIC,
+                                           self._dev_description, latched)
+            self._node.create_timer(1.0, self._poll_controllers)
             marker_qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE,
                 durability=DurabilityPolicy.TRANSIENT_LOCAL)
             self._publisher = self._node.create_publisher(String, TRIAL_EVENT_TOPIC, marker_qos)
@@ -76,6 +120,89 @@ class RclpyRosPort:
         except Exception as exc:
             self.close()
             raise RiserError(f"ROS connection failed: {exc}") from exc
+
+    def set_time_mode(self, mode):
+        if mode not in {"sim", "wall"}:
+            raise ValueError(f"Unknown RISER time mode: {mode}")
+        with self._lock:
+            self._time_mode = mode
+
+    def now_s(self):
+        with self._lock:
+            return self._sim if self._time_mode == "sim" else time.time()
+
+    def _dev_telemetry(self, msg):
+        with self._lock:
+            self._telemetry = frame_from_dynamic_joint_state(msg, time.monotonic())
+
+    def _dev_wrench(self, msg):
+        with self._lock:
+            self._wrench = frame_from_dynamic_joint_state(msg, time.monotonic())
+
+    def _dev_activity(self, msg):
+        with self._lock:
+            self._activity.extend(activity_from_message(msg, time.monotonic()))
+
+    def _dev_description(self, msg):
+        with self._lock:
+            self._description = msg.data
+
+    def telemetry(self):
+        with self._lock:
+            frame = self._telemetry
+            if frame is None:
+                return None
+            merged = {name: dict(values) for name, values in frame.interfaces.items()}
+            wrench = self._wrench
+            if wrench is not None and 0 <= time.monotonic() - wrench.received_s <= 1.0:
+                values = wrench.interfaces.get(ANKLE_WRENCH)
+                if values is not None:
+                    merged[ANKLE_WRENCH] = dict(values)
+            return TelemetryFrame(merged, frame.received_s)
+
+    def drain_activity(self):
+        with self._lock:
+            events = tuple(self._activity)
+            self._activity.clear()
+            return events
+
+    def cached_controllers(self):
+        with self._lock:
+            return self._polled
+
+    def robot_description(self):
+        with self._lock:
+            return self._description
+
+    def _poll_controllers(self):
+        with self._lock:
+            if not self.is_connected():
+                return
+            stamp = time.monotonic()
+            client = self._client("ListControllers", "/controller_manager/list_controllers")
+            if self._poll_future is not None:
+                if stamp - self._poll_sent < 2:
+                    return
+                pending, self._poll_future = self._poll_future, None
+                client.remove_pending_request(pending)
+                pending.cancel()
+            if not client.service_is_ready():
+                return
+            self._poll_sent = stamp
+            self._poll_future = client.call_async(self._types["ListControllers"].Request())
+            self._poll_future.add_done_callback(lambda future: self._finish_poll(future, stamp))
+
+    def _finish_poll(self, future, stamp):
+        with self._lock:
+            if future is not self._poll_future:
+                return
+            self._poll_future = None
+            try:
+                response = future.result()
+            except Exception:
+                return
+            if response is not None:
+                self._polled = tuple(controller_info_from_state(c) for c in response.controller), stamp
 
     def _spin(self):
         try:
@@ -158,7 +285,7 @@ class RclpyRosPort:
     def list_controllers(self, timeout_s):
         response = self._call("ListControllers", "/controller_manager/list_controllers",
             self._types["ListControllers"].Request(), timeout_s)
-        return tuple(ControllerInfo(c.name, c.state) for c in response.controller)
+        return tuple(controller_info_from_state(c) for c in response.controller)
 
     def switch_controllers(self, activate, deactivate, timeout_s):
         request = self._types["SwitchController"].Request()
@@ -187,6 +314,17 @@ class RclpyRosPort:
             raise RiserError(f"{node}: parameter result count mismatch")
         return tuple(ParamResult(name, result.successful, result.reason)
             for name, result in zip(values, response.results))
+
+    def set_parameters_atomically(self, node, values, timeout_s):
+        request = self._types["SetParametersAtomically"].Request()
+        numbers = {"bool": 1, "integer": 2, "double": 3, "string": 4}
+        for name, value in values.items():
+            kind, scalar = parameter_value_fields(value)
+            pv = self._types["ParameterValue"](type=numbers[kind], **{kind + "_value": scalar})
+            request.parameters.append(self._types["Parameter"](name=name, value=pv))
+        response = self._call("SetParametersAtomically", f"/{node.strip('/')}/set_parameters_atomically",
+                              request, timeout_s)
+        return CallResult(response.result.successful, response.result.reason)
 
     def get_parameters(self, node, names, timeout_s):
         request = self._types["GetParameters"].Request()
@@ -231,4 +369,7 @@ class RclpyRosPort:
             self._clients.clear()
             self._joints.clear()
             self._logs.clear()
+            self._activity.clear()
+            self._telemetry = self._wrench = self._description = self._polled = None
+            self._poll_future = None
             self._sim = None

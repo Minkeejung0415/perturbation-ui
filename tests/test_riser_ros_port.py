@@ -53,3 +53,27 @@ def test_ros_smoke():
     finally:
         port.close()
     assert not port._thread.is_alive()
+
+def test_dev_message_conversions_and_clock():
+    from types import SimpleNamespace as Msg
+    from perturbation_ui.backend.riser.ports import DevRosPort
+    from perturbation_ui.backend.riser.ros_port import (
+        RclpyRosPort, activity_from_message, controller_info_from_state,
+        frame_from_dynamic_joint_state,
+    )
+
+    port = RclpyRosPort()
+    assert isinstance(port, DevRosPort)
+    assert port.now_s() is None
+    port.set_time_mode("wall")
+    assert isinstance(port.now_s(), float)
+    with pytest.raises(ValueError):
+        port.set_time_mode("bogus")
+    frame = frame_from_dynamic_joint_state(
+        Msg(joint_names=["bottom_motor"], interface_values=[Msg(interface_names=["ready"], values=[2.])]), 1.,
+    )
+    assert frame.value("bottom_motor", "ready") == 2.
+    events = activity_from_message(Msg(controllers=[Msg(name="g5_plot", state=Msg(label="active"))]), 2.)
+    assert events[0].state == "active"
+    info = controller_info_from_state(Msg(name="profile", state="active", claimed_interfaces=["axis/velocity"]))
+    assert info.claimed_interfaces == ("axis/velocity",)
