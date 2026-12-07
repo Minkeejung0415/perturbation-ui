@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import dataclasses
 import threading
+import posixpath
 from collections.abc import Mapping, Sequence
 
 from perturbation_ui.backend.riser import settings as rs
 from perturbation_ui.backend.riser.ports import (
     CallResult,
+    ControllerActivity,
     ControllerInfo,
     JointSample,
     LogEvent,
     ParamResult,
     RiserError,
+    TelemetryFrame,
     TrialStatus,
 )
 from perturbation_ui.backend.robot_session import (
@@ -51,8 +54,102 @@ class FakeRosPort:
         self.logs: list[LogEvent] = []
         self.joints: dict[str, JointSample] = {}
         self.sim = FakeSimClock()
+        self.mono = FakeSimClock()
+        self.wall = FakeSimClock(1000.0)
+        self.time_mode = "sim"
+        self.frame: dict[str, dict[str, float]] = {}
+        self.frame_received_s = 0.0
+        self.activity: list[ControllerActivity] = []
+        self.claims: dict[str, tuple[str, ...]] = {}
+        self.required: dict[str, tuple[str, ...]] = {}
+        self.types: dict[str, str] = {}
+        self.description: str | None = None
+        self.pendulum_state = "INACTIVE"
+        self.angle_joint = "backboard_pitch"
+        self.atomic_result: CallResult | None = None
         self.events: list[dict] = []
         self.connected = connected
+
+    @classmethod
+    def ready_for(cls, kind: rs.BackendKind, *, pendulum_mode: str | None = None):
+        fake = cls()
+        profile = rs.KIND_PROFILES[kind]
+        fake.controllers.update(dict.fromkeys(sorted(profile.active_at_ready), "active"))
+        fake.controllers.update(dict.fromkeys(sorted(profile.loaded_at_ready), "inactive"))
+        fake.time_mode = profile.time_mode
+        fake.angle_joint = rs.PENDULUM_ANGLE_JOINT[pendulum_mode or profile.default_pendulum_mode]
+        mock = kind == rs.BackendKind.MOCK_BENCH
+        for axis in rs.AXES:
+            values = {"ready": 1.0 if mock else 2.0, "feedback_valid": 1.0}
+            if profile.host_fault_required:
+                values.update(host_fault=0.0, fault_code=0.0, discovered=1.0)
+            fake.set_interfaces(axis + rs.MOTOR_SUFFIX, **values)
+        if profile.has_pendulum:
+            fake.set_interfaces(fake.angle_joint, position=0.0, velocity=0.0, valid=1.0)
+            fake.set_interfaces(rs.ANKLE_WRENCH, valid=1.0)
+        inhibit = f'<param name="commissioning_disabled">{int(mock)}</param>'
+        fake.description = f"<robot>{inhibit if profile.host_fault_required else ''}</robot>"
+        return fake
+
+    def set_time_mode(self, mode: str) -> None:
+        self.time_mode = mode
+
+    def now_s(self) -> float:
+        return self.sim() if self.time_mode == "sim" else self.wall()
+
+    def set_interfaces(self, joint: str, **values: float) -> None:
+        with self._lock:
+            self.frame.setdefault(joint, {}).update(values)
+            self.frame_received_s = self.mono()
+
+    def telemetry(self) -> TelemetryFrame | None:
+        with self._lock:
+            if not self.frame:
+                return None
+            return TelemetryFrame({k: dict(v) for k, v in self.frame.items()}, self.frame_received_s)
+
+    def push_activity(self, name: str, state: str) -> None:
+        with self._lock:
+            self.activity.append(ControllerActivity(name, state, self.mono()))
+
+    def drain_activity(self) -> tuple[ControllerActivity, ...]:
+        with self._lock:
+            events = tuple(self.activity)
+            self.activity.clear()
+            return events
+
+    def _controller_infos(self) -> tuple[ControllerInfo, ...]:
+        return tuple(
+            ControllerInfo(name, state, self.types.get(name, ""), self.claims.get(name, ()),
+                           self.required.get(name, ()))
+            for name, state in self.controllers.items()
+        )
+
+    def cached_controllers(self) -> tuple[tuple[ControllerInfo, ...], float]:
+        with self._lock:
+            return self._controller_infos(), self.mono()
+
+    def robot_description(self) -> str | None:
+        return self.description
+
+    def set_parameters_atomically(
+        self, node: str, values: Mapping[str, bool | int | float | str], timeout_s: float
+    ) -> CallResult:
+        self._record("set_parameters_atomically", node, dict(values))
+        with self._lock:
+            if self.atomic_result is not None:
+                return self.atomic_result
+            if {"hard_lower_angle_rad", "hard_upper_angle_rad"} & values.keys():
+                return CallResult(False, "Set hard angles in the startup parameters")
+            if "mode" in values and self.controllers.get(node) == "active":
+                return CallResult(False, "Deactivate and reconfigure to change interfaces")
+            self.params.setdefault(node, {}).update(values)
+            return CallResult(True)
+
+    def finish_return(self, angle_joint: str | None = None) -> None:
+        with self._lock:
+            self.pendulum_state = "VERTICAL"
+            self.set_interfaces(angle_joint or self.angle_joint, position=0.0, velocity=0.0)
 
     def _record(self, *call: object) -> None:
         with self._lock:
@@ -86,7 +183,7 @@ class FakeRosPort:
     def list_controllers(self, timeout_s: float) -> tuple[ControllerInfo, ...]:
         self._record("list_controllers", timeout_s)
         with self._lock:
-            return tuple(ControllerInfo(n, s) for n, s in self.controllers.items())
+            return self._controller_infos()
 
     def switch_controllers(
         self, activate: Sequence[str], deactivate: Sequence[str], timeout_s: float
@@ -104,8 +201,12 @@ class FakeRosPort:
                     return CallResult(False, f"{n} is not active")
             for n in activate:
                 self.controllers[n] = "active"
+                if n == rs.PENDULUM:
+                    self.pendulum_state = "VERTICAL"
             for n in deactivate:
                 self.controllers[n] = "inactive"
+                if n == rs.PENDULUM:
+                    self.pendulum_state = "INACTIVE"
         return CallResult(True, "")
 
     def configure_controller(self, name: str, timeout_s: float) -> CallResult:
@@ -145,7 +246,20 @@ class FakeRosPort:
 
     def call_trigger(self, service: str, timeout_s: float) -> CallResult:
         self._record("call_trigger", service, timeout_s)
-        return self._response(service) or CallResult(True, "")
+        with self._lock:
+            scripted = self._response(service)
+            if scripted is not None:
+                return scripted
+            if service == rs.ACTIVATE_PENDULUM_SRV:
+                allowed, destination = ("VERTICAL",), "PENDULUM_ACTIVE"
+            elif service == rs.RETURN_TO_VERTICAL_SRV:
+                allowed, destination = ("VERTICAL", "PENDULUM_ACTIVE"), "RETURN_TO_VERTICAL"
+            else:
+                return CallResult(True)
+            if self.controllers.get(rs.PENDULUM) != "active" or self.pendulum_state not in allowed:
+                return CallResult(False)
+            self.pendulum_state = destination
+            return CallResult(True)
 
     def call_set_bool(self, service: str, data: bool, timeout_s: float) -> CallResult:
         self._record("call_set_bool", service, data, timeout_s)
@@ -229,6 +343,18 @@ class FakeProcessPort:
         return self.executables.get(executable)
 
 
+class FakeFileTransfer:
+    def __init__(self) -> None:
+        self.uploads: list[tuple[str, str, str]] = []
+        self.fail: Exception | None = None
+
+    def upload(self, local_path: str, remote_dir: str, remote_name: str, timeout_s: float) -> str:
+        self.uploads.append((local_path, remote_dir, remote_name))
+        if self.fail is not None:
+            raise self.fail
+        return posixpath.join(remote_dir, remote_name)
+
+
 class FakeTrialDriver:
     def __init__(self) -> None:
         self.status = TrialStatus()
@@ -247,6 +373,9 @@ class FakeTrialDriver:
     def start_playback(self) -> None:
         self.log.append(("start_playback",))
 
+    def finish_playback(self) -> None:
+        self.log.append(("finish_playback",))
+
     def end_trial(self, *, completed: bool) -> None:
         self.log.append(("end_trial", completed))
 
@@ -257,7 +386,7 @@ class FakeTrialDriver:
 class FakeRobotSession:
     def __init__(self, state: RobotSessionSnapshot | None = None) -> None:
         self.state = state or RobotSessionSnapshot()
-        self.requested: list[str] = []
+        self.requested: list[str | tuple[str, bool]] = []
         self.ap_issues: tuple[str, ...] = ()
         self.bag_issues: tuple[str, ...] = ()
         self.bag_root: str | None = None
@@ -298,6 +427,16 @@ class FakeRobotSession:
 
     def stop(self) -> bool:
         return self._act("stop")
+
+    def calibrate(self, confirmed: bool = False) -> bool:
+        self.requested.append(("calibrate", confirmed))
+        return "calibrate" in self.state.allowed
+
+    def confirm_motion_enable(self) -> bool:
+        return self._act("confirm_motion_enable")
+
+    def apply_pendulum_parameters(self) -> bool:
+        return self._act("apply_pendulum_parameters")
 
     def set_ap_variable(self, name: str | None) -> tuple[str, ...]:
         self.state = dataclasses.replace(self.state, ap_variable=name)

@@ -153,3 +153,21 @@ def test_dev_settings_reject_unsafe_values():
     ):
         with pytest.raises(ValueError):
             RiserSettings.from_environ({f"EXPMASTER_RISER_{key}": value})
+
+def test_dev_fake_pendulum_session():
+    from perturbation_ui.backend.riser import settings
+    from perturbation_ui.backend.riser.ports import DevRosPort, FileTransferPort, TrialStatus
+    from fakes_riser import FakeFileTransfer, FakeRosPort
+
+    ros = FakeRosPort.ready_for(settings.BackendKind.GAZEBO)
+    assert isinstance(ros, DevRosPort)
+    assert isinstance(FakeFileTransfer(), FileTransferPort)
+    assert not ros.call_trigger(settings.ACTIVATE_PENDULUM_SRV, 1).ok
+    assert ros.switch_controllers([settings.PENDULUM], [], 1).ok
+    assert ros.call_trigger(settings.ACTIVATE_PENDULUM_SRV, 1).ok
+    assert ros.call_trigger(settings.RETURN_TO_VERTICAL_SRV, 1).ok
+    assert not ros.call_trigger(settings.ACTIVATE_PENDULUM_SRV, 1).ok
+    ros.finish_return()
+    assert ros.pendulum_state == "VERTICAL"
+    assert ros.telemetry().value("backboard_pitch", "velocity") == 0
+    assert TrialStatus(phase="backend_abort", abort_reason="fault").abort_reason == "fault"

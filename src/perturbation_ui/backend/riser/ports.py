@@ -23,8 +23,10 @@ TRIAL_PHASES = (
     "prepared",
     "starting",
     "playing",
+    "returning",
     "finished",
     "failed",
+    "backend_abort",
 )
 
 
@@ -36,6 +38,9 @@ class RiserError(RuntimeError):
 class ControllerInfo:
     name: str
     state: str
+    type: str = ""
+    claimed_interfaces: tuple[str, ...] = ()
+    required_state_interfaces: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -68,6 +73,8 @@ class JointSample:
 
 @dataclass(frozen=True)
 class TrialStatus:
+    """Trial progress measured in the session clock (simulation or wall time)."""
+
     phase: str = "idle"
     error: str | None = None
     sim_now_s: float | None = None
@@ -75,6 +82,7 @@ class TrialStatus:
     sample_period_s: float = 0.0
     sample_count: int = 0
     bag_dir: str | None = None
+    abort_reason: str | None = None
 
     def __post_init__(self) -> None:
         if self.phase not in TRIAL_PHASES:
@@ -186,6 +194,10 @@ class TrialDriver(Protocol):
 
     def start_playback(self) -> None: ...
 
+    def finish_playback(self) -> None:
+        """Request return to vertical and stop recording after settling."""
+        ...
+
     def end_trial(self, *, completed: bool) -> None: ...
 
     def sim_time_s(self) -> float | None: ...
@@ -212,3 +224,41 @@ def wait_for(
         if remaining <= 0:
             raise RiserError(f"timed out after {timeout_s:g} s waiting for {what}")
         sleep(min(poll_s, remaining))
+
+
+@dataclass(frozen=True)
+class TelemetryFrame:
+    interfaces: Mapping[str, Mapping[str, float]]
+    received_s: float
+
+    def value(self, joint: str, interface: str) -> float | None:
+        return self.interfaces.get(joint, {}).get(interface)
+
+
+@dataclass(frozen=True)
+class ControllerActivity:
+    name: str
+    state: str
+    received_s: float
+
+
+@runtime_checkable
+class DevRosPort(Protocol):
+    def set_time_mode(self, mode: str) -> None: ...
+    def now_s(self) -> float | None: ...
+    def telemetry(self) -> TelemetryFrame | None: ...
+    def drain_activity(self) -> tuple[ControllerActivity, ...]: ...
+    def cached_controllers(self) -> tuple[tuple[ControllerInfo, ...], float] | None: ...
+    def robot_description(self) -> str | None: ...
+    def set_parameters_atomically(
+        self, node: str, values: Mapping[str, bool | int | float | str], timeout_s: float
+    ) -> CallResult: ...
+
+
+@runtime_checkable
+class FileTransferPort(Protocol):
+    def upload(
+        self, local_path: str, remote_dir: str, remote_name: str, timeout_s: float
+    ) -> str:
+        """Return the remote absolute path or raise RiserError."""
+        ...

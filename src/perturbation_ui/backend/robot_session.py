@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 class SessionStep(str, Enum):
     DISCONNECTED = "DISCONNECTED"
     LAUNCHING = "LAUNCHING"
+    CONNECTED = "CONNECTED"
     HOMING = "HOMING"
     HOMED = "HOMED"
     EMPTY_TARED = "EMPTY_TARED"
@@ -36,9 +37,34 @@ ACTION_ABORT_MOTION = "abort_motion"
 ACTION_RETURN_HOME = "return_home"
 ACTION_OPEN_PLOT = "open_live_plot"
 ACTION_STOP = "stop"
+ACTION_CALIBRATE = "calibrate"
+ACTION_CONFIRM_MOTION = "confirm_motion_enable"
+ACTION_APPLY_PENDULUM = "apply_pendulum_parameters"
 
 ROLE_AP_TORQUE = "AP ankle torque -> RISER ankle_wrench torque.x"
 ROLE_PREVIEW_ONLY = "preview only (not sent to RISER)"
+
+
+class PendulumState(str, Enum):
+    INACTIVE = "INACTIVE"
+    VERTICAL = "VERTICAL"
+    PENDULUM_ACTIVE = "PENDULUM_ACTIVE"
+    RETURN_TO_VERTICAL = "RETURN_TO_VERTICAL"
+    UNKNOWN = "UNKNOWN"
+
+
+@dataclass(frozen=True)
+class DriveRow:
+    name: str
+    ready: float | None = None
+    feedback_valid: float | None = None
+    host_fault: float | None = None
+    host_fault_text: str = ""
+    fault_code: float | None = None
+    discovered: float | None = None
+    reverse_limit: float | None = None
+    forward_limit: float | None = None
+    position: float | None = None
 
 
 @dataclass(frozen=True)
@@ -58,6 +84,19 @@ class RobotSessionSnapshot:
     last_bag_dir: str | None = None
     plot_status: str = "PlotJuggler not running"
     sim_time_s: float | None = None
+    backend_kind: str = "gazebo"
+    pendulum_state: PendulumState = PendulumState.UNKNOWN
+    pendulum_mode: str | None = None
+    drives: tuple[DriveRow, ...] = ()
+    joint_positions: tuple[tuple[str, float, float], ...] = ()
+    calibrated: bool | None = None
+    wrench_valid: bool | None = None
+    commissioning_inhibited: bool | None = None
+    motion_confirmed: bool = False
+    gate_reasons: tuple[str, ...] = ()
+    telemetry_age_s: float | None = None
+    ros_domain_id: str | None = None
+    pendulum_hard_bounds: tuple[float, float] | None = None
 
 
 @runtime_checkable
@@ -101,3 +140,7 @@ class RobotSession(Protocol):
     def clear_errors(self) -> None: ...
 
     def shutdown(self) -> None: ...
+
+    def calibrate(self, confirmed: bool = False) -> bool: ...
+    def confirm_motion_enable(self) -> bool: ...
+    def apply_pendulum_parameters(self) -> bool: ...
