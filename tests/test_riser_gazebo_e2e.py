@@ -1,4 +1,4 @@
-"""Opt-in target test. Run only after the Phase 06-17 human prerequisites."""
+"""Opt-in isolated Gazebo test against the Phase 07 development workspace."""
 import importlib.util
 import os
 from pathlib import Path
@@ -35,26 +35,26 @@ def wait_step(service, step, timeout_s=360):
     pytest.fail(f"timed out waiting for {step}: {service.snapshot()}")
 
 
-def test_full_lab_sequence(tmp_path):
+def test_full_dev_trial(tmp_path):
     bag_root = tmp_path / "bags"
     bag_root.mkdir()
     settings = RiserSettings(workspace_setup=os.environ["RISER_WS"] + "/install/setup.bash",
         headless=True, bag_root=str(bag_root))
     parameters = tmp_path / "parameters.yaml"
-    parameters.write_text("inverted_pendulum:\n  ros__parameters:\n    mass: 0.0\n", encoding="utf-8")
+    parameters.write_text("inverted_pendulum:\n  ros__parameters:\n    mass: 75.0\n", encoding="utf-8")
     service = RiserService(settings, RclpyRosPort(), SubprocessProcessPort(settings),
-        parameters_path=parameters, session_dir=tmp_path / "session")
+        parameters_path=parameters, session_dir=tmp_path / "session", dev=True)
     try:
         assert service.launch(headless=True)
-        wait_step(service, SessionStep.HOMED)
+        wait_step(service, SessionStep.CONNECTED)
+        assert service.calibrate()
+        wait_step(service, SessionStep.HOMED, timeout_s=settings.calibration_s + 30)
         assert service.tare_empty()
         wait_step(service, SessionStep.EMPTY_TARED)
         assert service.spawn_participant()
         wait_step(service, SessionStep.PARTICIPANT_SPAWNED)
         assert service.weigh()
         assert 60 < wait_step(service, SessionStep.WEIGHED).subject_mass_kg < 80
-        assert service.engage()
-        wait_step(service, SessionStep.ENGAGED)
         rate, count = 1000., 2001
         times = np.arange(count) / rate
         torque = 5 * np.sin(np.pi * times / times[-1])
@@ -69,23 +69,49 @@ def test_full_lab_sequence(tmp_path):
         executor.arm(plan)
         deadline = time.monotonic() + 120
         saw_start = False
+        saw_return = False
         while time.monotonic() < deadline:
             event = executor.tick()
             saw_start |= event == TickEvent.STARTED
+            saw_return |= service.trial_status().phase == "returning"
             if event == TickEvent.COMPLETED:
                 break
             time.sleep(.02)
         else:
             pytest.fail(f"trial timeout: {service.trial_status()}")
-        assert saw_start
+        assert saw_start and saw_return
         executor.stop()
         snapshot = wait_step(service, SessionStep.ENGAGED)
         assert snapshot.last_bag_dir and (Path(snapshot.last_bag_dir) / "metadata.yaml").exists()
-        assert service.abort_motion()
-        snapshot = wait_step(service, SessionStep.HOLDING)
-        assert dict(snapshot.controllers)["inverted_pendulum"] == "inactive"
+        assert snapshot.pendulum_state.value == "VERTICAL"
         assert service.stop()
         wait_step(service, SessionStep.DISCONNECTED)
     finally:
         service.shutdown()
     assert service._launch_handle is None and service._plot_handle is None
+
+def test_mock_bench_hardware_and_refusals(tmp_path):
+    from perturbation_ui.backend.riser.ports import RiserError
+    from perturbation_ui.backend.riser.settings import BackendKind
+
+    settings = RiserSettings(
+        workspace_setup=os.environ["RISER_WS"] + "/install/setup.bash",
+        backend_kind=BackendKind.MOCK_BENCH, enabled_axes=("bottom",),
+    )
+    service = RiserService(settings, RclpyRosPort(), SubprocessProcessPort(settings),
+                           parameters_path=tmp_path / "parameters.yaml", session_dir=tmp_path / "session")
+    try:
+        assert service.launch()
+        wait_step(service, SessionStep.CONNECTED, timeout_s=60)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            snapshot = service.snapshot()
+            if snapshot.drives and snapshot.commissioning_inhibited is True:
+                break
+            time.sleep(.1)
+        assert [r.name for r in snapshot.drives] == ["bottom_motor"]
+        assert snapshot.commissioning_inhibited is True
+        with pytest.raises(RiserError, match="no pendulum"):
+            service.begin_trial(None, None)
+    finally:
+        service.shutdown()
