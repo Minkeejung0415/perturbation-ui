@@ -8,12 +8,13 @@ import time
 import uuid
 import yaml
 
-from perturbation_ui.backend.robot_session import RobotSessionSnapshot, SessionStep as Step
-from . import bringup, participant, abort, config_export, participant_sdf, plotjuggler, csv_export, trial
-from .commands import pkg_share_argv, unique_bag_dir
+from perturbation_ui.backend.robot_session import PendulumState, RobotSessionSnapshot, SessionStep as Step
+from . import bringup, participant, abort, config_export, participant_sdf, plotjuggler, csv_export, trial, calibration, hardware, movement
+from .commands import launch_argv, mock_bench_launch_argv, pkg_share_argv, spawner_argv, unique_bag_dir
+from .pendulum import PendulumObserver, feed_from_port
 from .paths import require_safe_abs_path, session_cache_dir
 from .ports import RiserError, TrialStatus
-from .settings import PENDULUM, CALIBRATION
+from .settings import ANKLE_WRENCH, BackendKind, MOTOR_SUFFIX, PENDULUM, CALIBRATION
 from .worker import RiserWorker
 
 ALLOWED_ACTIONS = {step: frozenset(actions) for step, actions in {
@@ -30,10 +31,28 @@ ALLOWED_ACTIONS = {step: frozenset(actions) for step, actions in {
 }.items()}
 
 
+DEV_ACTIONS = {step: frozenset(actions) for step, actions in {
+    Step.DISCONNECTED: ("launch", "attach"), Step.LAUNCHING: ("stop",),
+    Step.CONNECTED: ("calibrate", "confirm_motion_enable", "open_live_plot", "stop"),
+    Step.HOMING: ("abort_motion", "stop"),
+    Step.HOMED: ("tare_empty", "calibrate", "confirm_motion_enable", "apply_pendulum_parameters", "open_live_plot", "stop"),
+    Step.EMPTY_TARED: ("spawn_participant", "tare_empty", "calibrate", "confirm_motion_enable", "open_live_plot", "stop"),
+    Step.PARTICIPANT_SPAWNED: ("weigh", "open_live_plot", "stop"),
+    Step.WEIGHED: ("weigh", "tare_empty", "calibrate", "confirm_motion_enable", "apply_pendulum_parameters", "open_live_plot", "stop"),
+    Step.ENGAGED: ("abort_motion", "apply_pendulum_parameters", "calibrate", "confirm_motion_enable", "open_live_plot", "stop"),
+    Step.TRIAL_ACTIVE: ("abort_motion", "open_live_plot"),
+    Step.ERROR: ("abort_motion", "stop"), Step.STOPPING: (),
+}.items()}
+
+
 class RiserService:
     def __init__(self, settings, ros, proc, *, parameters_path, session_dir=None, worker=None,
-                 clock=time.monotonic, sleep=time.sleep, read_text=None, stamp=None, exists=os.path.exists):
+                 clock=time.monotonic, sleep=time.sleep, read_text=None, stamp=None, exists=os.path.exists, dev=False):
         self.settings, self.ros, self.proc = settings, ros, proc
+        self._dev = dev or settings.backend_kind != BackendKind.GAZEBO
+        self._observer = PendulumObserver(settle_samples=settings.settle_samples,
+                                          stale_s=settings.telemetry_stale_s)
+        self._hard_bounds = None
         self._clock, self._sleep = clock, sleep
         self._stamp = stamp or (lambda: datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
         self.parameters_path = Path(parameters_path)
@@ -66,11 +85,187 @@ class RiserService:
     def snapshot(self):
         with self._lock:
             state = self._state
+            if self._dev:
+                return self._snapshot_dev(state)
             allowed = ALLOWED_ACTIONS[state.step]
             if state.busy:
                 allowed = allowed & {"abort_motion", "stop"}
             return replace(state, allowed=frozenset(allowed), sim_time_s=self.ros.sim_time_s(),
                 log_tail=self._launch_handle.output_tail(50) if self._launch_handle else state.log_tail)
+
+    def _allowed(self, state):
+        actions = set(DEV_ACTIONS.get(state.step, ()))
+        kind = self.settings.backend_kind
+        if kind == BackendKind.REAL:
+            actions -= {"launch", "spawn_participant"}
+            if state.step == Step.EMPTY_TARED:
+                actions.add("weigh")
+            if state.motion_confirmed:
+                actions.discard("confirm_motion_enable")
+        else:
+            actions.discard("confirm_motion_enable")
+            if kind == BackendKind.MOCK_BENCH:
+                actions -= {"calibrate", "tare_empty", "spawn_participant", "weigh", "apply_pendulum_parameters"}
+        return frozenset(actions & {"abort_motion", "stop"} if state.busy else actions)
+
+    def _observe(self, now):
+        return feed_from_port(self._observer, self.ros, angle_joint=self.settings.angle_joint, now=now)
+
+    def _gates(self, state, purpose, mass=None, *, controllers=None):
+        now = self._clock()
+        pendulum_state = self._observe(now)
+        if controllers is None:
+            poll = self.ros.cached_controllers()
+            controllers = poll[0] if poll else ()
+        conflicts = () if purpose == "run" else movement.movement_conflicts(controllers, purpose)
+        return hardware.gate_reasons(hardware.GateInputs(
+            purpose, self.settings.profile, self.ros.telemetry(), now, self.settings.telemetry_stale_s,
+            self.settings.angle_joint, hardware.commissioning_disabled_from_description(self.ros.robot_description()),
+            state.motion_confirmed, pendulum_state, state.subject_mass_kg if mass is None else mass, conflicts,
+        ))
+
+    def _snapshot_dev(self, state):
+        now = self._clock()
+        pendulum_state = self._observe(now)
+        frame = self.ros.telemetry()
+        angle, joint = self._observer.angle(), self.settings.angle_joint
+        calibrated = frame.value(joint, "valid") if frame else None
+        wrench = frame.value(ANKLE_WRENCH, "valid") if frame else None
+        return replace(state, allowed=self._allowed(state), backend_kind=self.settings.backend_kind.value,
+            pendulum_state=pendulum_state, pendulum_mode=self.settings.effective_pendulum_mode,
+            drives=hardware.drive_rows(frame), joint_positions=((joint, *angle),) if angle else (),
+            calibrated=None if calibrated is None else calibrated == 1,
+            wrench_valid=None if wrench is None else wrench == 1,
+            commissioning_inhibited=hardware.commissioning_disabled_from_description(self.ros.robot_description()),
+            gate_reasons=self._gates(state, "arm"), telemetry_age_s=now - frame.received_s if frame else None,
+            ros_domain_id=self._env.get("ROS_DOMAIN_ID"), pendulum_hard_bounds=self._hard_bounds,
+            sim_time_s=self.ros.now_s(), log_tail=self._launch_handle.output_tail(50) if self._launch_handle else state.log_tail)
+
+    def _connect_dev(self, *, launch, headless=False):
+        profile = self.settings.profile
+        self._env = self.proc.ros_env()
+        self.ros.set_time_mode(profile.time_mode)
+        self.ros.connect(self._env)
+        if launch:
+            if profile.kind == BackendKind.GAZEBO:
+                self._resolve_stock()
+                argv = launch_argv(self._merged, headless, pendulum_mode=self.settings.effective_pendulum_mode,
+                                   enabled_axes=self.settings.enabled_axes)
+            else:
+                argv = mock_bench_launch_argv(enabled_axes=self.settings.enabled_axes)
+            self._launch_handle = bringup.start_kind_launch(self.ros, self.proc, self._env, argv, profile=profile)
+        controllers = bringup.wait_kind_ready(self.ros, profile, self._launch_handle, **self._waits())
+        self._check()
+        states = {ctrl.name: ctrl.state for ctrl in controllers}
+        if PENDULUM in states:
+            config = self._read_pendulum_configuration()
+            mode = config.get("mode")
+            if mode and mode != self.settings.effective_pendulum_mode:
+                self._error(f"inverted_pendulum mode is {mode} but settings say {self.settings.effective_pendulum_mode}: "
+                            "use Apply pendulum parameters between trials to reconfigure")
+        frame = self.ros.telemetry()
+        step = Step.CONNECTED
+        if not launch:
+            if states.get(PENDULUM) == "active":
+                step = Step.ENGAGED
+            elif frame and frame.value(self.settings.angle_joint, "valid") == 1:
+                step = Step.HOMED
+            if profile.kind == BackendKind.GAZEBO:
+                self._resolve_stock()
+        self._set(step=step, attached=not launch)
+
+    def _read_pendulum_configuration(self):
+        config = self.ros.get_parameters(PENDULUM, ("mode", "hard_lower_angle_rad", "hard_upper_angle_rad"),
+                                         self.settings.service_s)
+        lo, hi = config.get("hard_lower_angle_rad"), config.get("hard_upper_angle_rad")
+        self._hard_bounds = (lo, hi) if isinstance(lo, (int, float)) and isinstance(hi, (int, float)) else None
+        return config
+
+    def confirm_motion_enable(self):
+        with self._lock:
+            if not self._dev or "confirm_motion_enable" not in self.snapshot().allowed:
+                return False
+            self._set(motion_confirmed=True)
+            return True
+
+    def calibrate(self, confirmed=False):
+        if not self._dev or "calibrate" not in self.snapshot().allowed:
+            return False
+        real = self.settings.backend_kind == BackendKind.REAL
+        if real and not confirmed:
+            self._error("Calibration on the REAL robot needs the confirmation dialog")
+            return False
+        if real:
+            reasons = self._gates(self.snapshot(), "calibrate")
+            if reasons:
+                for reason in reasons:
+                    self._error(reason)
+                return False
+
+        def run():
+            controllers = self.ros.list_controllers(self.settings.service_s)
+            active = any(ctrl.name == PENDULUM and ctrl.state == "active" for ctrl in controllers)
+            if active:
+                if self._observe(self._clock()) != PendulumState.VERTICAL:
+                    raise RiserError("Pendulum must be vertical before calibration")
+                self._switch([], [PENDULUM])
+            if real:
+                controllers = self.ros.list_controllers(self.settings.service_s)
+                reasons = self._gates(self.snapshot(), "calibrate", controllers=controllers)
+                if reasons:
+                    raise RiserError("; ".join(reasons))
+                motors = tuple(row.name for row in hardware.drive_rows(self.ros.telemetry()))
+            else:
+                motors = tuple(axis + MOTOR_SUFFIX for axis in self.settings.enabled_axes)
+            calibration.run_calibration(self.ros, motors=motors, angle_joint=self.settings.angle_joint,
+                                        **self._waits())
+            self._set(step=Step.HOMED)
+
+        return self._job("calibrate", run, start=Step.HOMING, after_abort=True)
+
+    def _switch(self, activate, deactivate):
+        self._check()
+        result = self.ros.switch_controllers(activate, deactivate, self.settings.switch_s)
+        if not result.ok:
+            raise RiserError(movement.switch_refusal_text(result, activate, deactivate))
+        if PENDULUM in (*activate, *deactivate):
+            self._observer.on_lifecycle("active" if PENDULUM in activate else "inactive", self._clock())
+
+    def apply_pendulum_parameters(self):
+        if not self._dev or self.snapshot().pendulum_state not in (PendulumState.VERTICAL, PendulumState.INACTIVE):
+            return False
+
+        def run():
+            if self._observe(self._clock()) not in (PendulumState.VERTICAL, PendulumState.INACTIVE):
+                raise RiserError("Pendulum must be vertical or inactive before applying parameters")
+            doc = self._load_parameters_doc()
+            mass, source = config_export.resolve_pendulum_mass(doc, self._carried_mass)
+            values = config_export.pendulum_live_values(doc, mass)
+            config = self._read_pendulum_configuration()
+            errors = config_export.validate_pendulum_model(values, *(self._hard_bounds or (None, None)))
+            if errors:
+                raise RiserError("; ".join(errors))
+            mode = self.settings.effective_pendulum_mode
+            if config.get("mode") != mode:
+                controllers = self.ros.list_controllers(self.settings.service_s)
+                active = any(c.name == PENDULUM and c.state == "active" for c in controllers)
+                if active:
+                    self._switch([], [PENDULUM])
+                results = self.ros.set_parameters(PENDULUM, {"mode": mode}, self.settings.service_s)
+                if len(results) != 1 or not results[0].ok:
+                    raise RiserError("pendulum mode rejected: " + "; ".join(r.reason for r in results))
+                result = self.ros.configure_controller(PENDULUM, self.settings.service_s)
+                if not result.ok:
+                    raise RiserError(f"configure pendulum failed: {result.message}")
+                if active:
+                    self._switch([PENDULUM], [])
+            self._check()
+            result = self.ros.set_parameters_atomically(PENDULUM, values, self.settings.service_s)
+            if not result.ok:
+                raise RiserError(f"inverted_pendulum rejected the model parameters: {result.message}")
+            self._set(subject_mass_kg=mass, mass_source=source)
+
+        return self._job("apply_pendulum_parameters", run, after_abort=True)
 
     def _check(self):
         if self._worker.abort_requested():
@@ -151,6 +346,9 @@ class RiserService:
         self._merged = config_export.write_merged_config(self.session_dir, merged)
 
     def launch(self, headless=False):
+        if self._dev:
+            return self._job("launch", lambda: self._connect_dev(launch=True, headless=headless),
+                             start=Step.LAUNCHING, fatal=True, after_abort=True)
         def run():
             self._env = self.proc.ros_env()
             self.ros.connect(self._env)
@@ -166,6 +364,9 @@ class RiserService:
         return self._job("launch", run, start=Step.LAUNCHING, fatal=True, after_abort=True)
 
     def attach(self):
+        if self._dev:
+            return self._job("attach", lambda: self._connect_dev(launch=False),
+                             start=Step.LAUNCHING, fatal=True, after_abort=True)
         def run():
             self._env = self.proc.ros_env()
             self.ros.connect(self._env)
@@ -327,7 +528,9 @@ class RiserService:
                     self._error(exc)
         self._plot_handle = self._launch_handle = None
         self.ros.close()
-        self._set(step=Step.DISCONNECTED, busy=False, busy_text="", attached=False, controllers=())
+        self._observer.reset()
+        self._hard_bounds = None
+        self._set(step=Step.DISCONNECTED, busy=False, busy_text="", attached=False, controllers=(), motion_confirmed=False)
 
     def stop(self):
         with self._lock:
@@ -363,10 +566,13 @@ class RiserService:
 
     def hardware_status(self):
         snapshot = self.snapshot()
+        if self._dev:
+            return (f"RISER {self.settings.profile.label}: {snapshot.step.value} | pendulum {snapshot.pendulum_state.value}",
+                    snapshot.step != Step.DISCONNECTED and self.ros.is_connected())
         return f"RISER Gazebo: {snapshot.step.value}", snapshot.step != Step.DISCONNECTED and self.ros.is_connected()
 
     def sim_time_s(self):
-        return self.ros.sim_time_s()
+        return self.ros.now_s() if self._dev else self.ros.sim_time_s()
 
     def trial_status(self):
         with self._lock:
