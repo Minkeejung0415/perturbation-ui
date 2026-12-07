@@ -112,3 +112,26 @@ def test_dev_readiness_uses_profile():
         fake = FakeRosPort.ready_for(kind)
         infos = wait_kind_ready(fake, settings.profile, settings=settings)
         assert settings.profile.active_at_ready <= {c.name for c in infos if c.state == "active"}
+
+def test_owned_dev_readiness_retries_transient_poll_timeout(monkeypatch):
+    from fakes_riser import FakeHandle, FakeRosPort
+    from perturbation_ui.backend.riser.bringup import wait_kind_ready
+    from perturbation_ui.backend.riser.ports import RiserError
+    from perturbation_ui.backend.riser.settings import BackendKind, RiserSettings
+
+    settings = RiserSettings(backend_kind=BackendKind.MOCK_BENCH)
+    ros = FakeRosPort.ready_for(settings.backend_kind)
+    get_controllers = ros.list_controllers
+    attempts = 0
+
+    def poll(timeout_s):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RiserError("/controller_manager/list_controllers timed out after 30 s")
+        return get_controllers(timeout_s)
+
+    monkeypatch.setattr(ros, "list_controllers", poll)
+    assert wait_kind_ready(ros, settings.profile, FakeHandle("launch", []),
+                           settings=settings, clock=ros.mono, sleep=ros.mono.sleep)
+    assert attempts == 2
