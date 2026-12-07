@@ -122,3 +122,34 @@ def test_fixtures_present() -> None:
     for name in ("controllers.yaml", "pendulum.yaml", "participant.sdf", "ap_perturbation_plot.xml"):
         assert (d / name).is_file()
     assert "controller_manager:" in (d / "controllers.yaml").read_text(encoding="utf-8")
+
+def test_dev_backend_settings():
+    from perturbation_ui.backend.riser.settings import BackendKind, RiserSettings
+
+    assert RiserSettings().effective_pendulum_mode == "backboard"
+    settings = RiserSettings.from_environ({
+        "EXPMASTER_RISER_KIND": "real",
+        "EXPMASTER_RISER_ENABLED_AXES": "bottom,hip",
+    })
+    assert settings.backend_kind is BackendKind.REAL
+    assert settings.effective_pendulum_mode == "footplate"
+    assert settings.enabled_axes == ("bottom", "hip")
+    assert not settings.profile.launches
+    assert settings.profile.host_fault_required
+    assert "/clock" not in settings.effective_bag_topics
+
+
+def test_dev_settings_reject_unsafe_values():
+    import pytest
+    from perturbation_ui.backend.riser.settings import RiserSettings
+
+    for key, value in (
+        ("KIND", "robot"),
+        ("ENABLED_AXES", "bottom,bottom"),
+        ("ENABLED_AXES", ""),
+        ("PENDULUM_MODE", "upright"),
+        ("ROBOT_HOST", "-oProxyCommand=x"),
+        ("REMOTE_CSV_DIR", "/tmp/../etc"),
+    ):
+        with pytest.raises(ValueError):
+            RiserSettings.from_environ({f"EXPMASTER_RISER_{key}": value})
