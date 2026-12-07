@@ -211,3 +211,39 @@ def test_errors_capped_and_cleared(setup_service):
     assert len(s.snapshot().errors) == 50
     s.clear_errors()
     assert s.snapshot().errors == ()
+
+def test_gazebo_dev_settle_accepts_observed_roundoff_only(setup_service):
+    from perturbation_ui.backend.riser.pendulum import PendulumObserver
+
+    service = setup_service[0]
+    settings = service.settings
+    gazebo = type(service)(settings, service.ros, service.proc, parameters_path=service.parameters_path,
+                           session_dir=service.session_dir, dev=True)
+    try:
+        for observer in (gazebo._observer, PendulumObserver()):
+            observer.on_lifecycle("active", 0)
+            observer.on_request_result("return_to_vertical", True, 0)
+            for i in range(1, 6):
+                observer.on_angle(-0.0020000635, 0., i / 10)
+        assert gazebo._observer.settled(.5)
+        gazebo._observer.on_angle(-0.00202, 0., .6)
+        assert not gazebo._observer.settled(.6)
+        assert not observer.settled(.5)
+    finally:
+        gazebo.shutdown()
+
+def test_owned_simulation_shutdown_stops_launch_without_second_settle_wait(setup_service):
+    from fakes_riser import FakeHandle
+
+    legacy, ros, proc, worker, path = setup_service
+    session = RiserService(legacy.settings, ros, proc, parameters_path=path,
+                           session_dir=legacy.session_dir, worker=worker, dev=True)
+    handle = FakeHandle("riser_launch", [])
+    session._launch_handle = handle
+    ros.calls.clear()
+
+    session.shutdown()
+
+    assert handle in proc.stopped
+    assert session.snapshot().step is Step.DISCONNECTED
+    assert not any(call[0] in {"call_trigger", "call_set_bool"} for call in ros.calls)

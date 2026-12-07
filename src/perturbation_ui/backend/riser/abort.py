@@ -55,7 +55,7 @@ def return_home(ros, *, settings) -> None:
         raise RiserError(f"return to home refused: {result.message}")
 
 def abort_to_vertical(ros, observer, *, settings, angle_joint, trial_index=None, csv_path=None,
-                      clock=None, sleep=None):
+                      clock=None, sleep=None, cancel_settle=None):
     """Request vertical return, stop multisine, and leave bag finalization to the caller."""
     import time
     from datetime import datetime, timezone
@@ -96,7 +96,7 @@ def abort_to_vertical(ros, observer, *, settings, angle_joint, trial_index=None,
         problems.append(f"stop calibration: {exc}")
     try:
         return_and_settle(ros, observer, settings=settings, angle_joint=angle_joint,
-                          clock=clock, sleep=sleep, request=False)
+                          clock=clock, sleep=sleep, request=False, abort=cancel_settle)
     except Exception as exc:
         problems.append(f"settle: {exc}")
     return tuple(problems)

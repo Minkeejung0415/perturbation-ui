@@ -14,7 +14,7 @@ from .commands import launch_argv, mock_bench_launch_argv, pkg_share_argv, spawn
 from .pendulum import PendulumObserver, feed_from_port
 from .paths import require_safe_abs_path, session_cache_dir
 from .ports import RiserError, TrialStatus
-from .settings import ANKLE_WRENCH, BackendKind, MOTOR_SUFFIX, PENDULUM, CALIBRATION
+from .settings import ANKLE_WRENCH, BackendKind, MOTOR_SUFFIX, PENDULUM, CALIBRATION, SETTLE_ANGLE_RAD
 from .worker import RiserWorker
 
 ALLOWED_ACTIONS = {step: frozenset(actions) for step, actions in {
@@ -51,7 +51,11 @@ class RiserService:
         self.settings, self.ros, self.proc = settings, ros, proc
         self._file_transfer = file_transfer
         self._dev = dev or settings.backend_kind != BackendKind.GAZEBO
-        self._observer = PendulumObserver(settle_samples=settings.settle_samples,
+        # Gazebo's published angle can differ slightly from the controller's
+        # value at its switching boundary. Leave the hardware threshold intact.
+        gazebo_margin = 0.00001 if self._dev and settings.backend_kind == BackendKind.GAZEBO else 0.0
+        self._observer = PendulumObserver(settle_angle_rad=SETTLE_ANGLE_RAD + gazebo_margin,
+                                          settle_samples=settings.settle_samples,
                                           stale_s=settings.telemetry_stale_s)
         self._hard_bounds = None
         self._initial_robot_description = None
@@ -540,8 +544,13 @@ class RiserService:
             self._set(plot_status=plotjuggler.PLOTJUGGLER_STREAM_HINT)
         return self._job("open_live_plot", run, after_abort=True)
 
+    def _closing_owned_simulation(self):
+        return (self._closed and self.settings.backend_kind == BackendKind.GAZEBO
+                and self._launch_handle is not None)
+
     def _stop_owned(self):
-        if self.ros.is_connected() and (not self._dev or self.settings.profile.has_pendulum):
+        if (self.ros.is_connected() and (not self._dev or self.settings.profile.has_pendulum)
+                and not self._closing_owned_simulation()):
             if self._dev:
                 self._observe(self._clock())
                 problems = abort.abort_to_vertical(self.ros, self._observer, settings=self.settings,
@@ -931,6 +940,7 @@ class RiserService:
                     self.ros, self._observer, settings=self.settings, angle_joint=self.settings.angle_joint,
                     trial_index=context["plan"].index if context else None,
                     csv_path=context["csv_path"] if context else None, clock=self._clock, sleep=self._sleep,
+                    cancel_settle=self._closing_owned_simulation,
                 ):
                     self._error(problem)
                 if context:
@@ -966,5 +976,10 @@ class RiserService:
         if not self._dev:
             self._worker.submit_abort("shutdown motion", lambda: abort.abort_motion(self.ros, {},
                 settings=self.settings, restore_params=False) if self.ros.is_connected() else None)
-        self._worker.shutdown(timeout_s=self.settings.service_s + 5)
+        # An abort may still be finalizing motion and flushing the recorder.
+        # Its deadline includes bounded service calls and return settling.
+        timeout = self.settings.service_s + 5
+        if self._dev:
+            timeout = self.settings.return_settle_s + 4 * self.settings.service_s + 2 * self.settings.switch_s + 35
+        self._worker.shutdown(timeout_s=timeout)
         self._stop_owned()
