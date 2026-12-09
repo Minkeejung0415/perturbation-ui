@@ -147,7 +147,7 @@ def test_real_calibration_confirmation_and_state(tab, monkeypatch):
     monkeypatch.setattr(module, "confirm_real_calibration", lambda _: True)
     button.click()
     assert session.requested == [("calibrate", True)]
-    assert "VERTICAL" in child(tab, QLabel, "riserPendulumState").text()
+    assert "HOLDING" in child(tab, QLabel, "riserPendulumState").text()
     assert "motion inhibited" in child(tab, QLabel, "riserGateReasons").text()
     assert child(tab, QTableWidget, "riserHardwareTable").rowCount() == 1
     view.on_run_state_changed("RUNNING")

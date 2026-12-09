@@ -3,7 +3,10 @@ from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QGridLayout, QLabel, QPushButton,
     QCheckBox, QComboBox, QLineEdit, QPlainTextEdit, QFrame, QScrollArea, QFileDialog, QMessageBox,
     QAbstractItemView, QTableWidget, QTableWidgetItem)
-from perturbation_ui.backend.robot_session import RobotSession, ACTION_ABORT_MOTION
+from perturbation_ui.backend.robot_session import RobotSession, ACTION_ABORT_MOTION, PendulumState
+
+# Display names match riser-control a6e1541 pendulum states and logs.
+PENDULUM_DISPLAY = {PendulumState.VERTICAL: "HOLDING", PendulumState.RETURN_TO_VERTICAL: "RETURN_TO_HOME"}
 
 ACTION_BUTTONS = (
     ("launch", "riserLaunchButton"), ("attach", "riserAttachButton"),
@@ -238,7 +241,7 @@ class RiserTab(QWidget):
 
     def _render_robot_state(self, snapshot):
         status = {True: "valid", False: "invalid", None: "unknown"}
-        self._state_labels["pendulum"].setText(f"Pendulum: {snapshot.pendulum_state.value}")
+        self._state_labels["pendulum"].setText("Pendulum: " + PENDULUM_DISPLAY.get(snapshot.pendulum_state, snapshot.pendulum_state.value))
         self._state_labels["calibration"].setText(f"Calibration: {status[snapshot.calibrated]}")
         self._state_labels["wrench"].setText(f"Force plates: {status[snapshot.wrench_valid]}")
         age = snapshot.telemetry_age_s
