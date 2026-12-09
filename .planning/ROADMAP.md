@@ -423,10 +423,52 @@ Plans:
 
 ### Phase 07.1: UI-driven RISER robot connection: connect to riserms over SSH from the UI (pinned host key, key install), start/stop the robot ROS bringup remotely with commissioning inhibited by default, set the laptop ROS environment and attach, like the myRIO flow with no terminal steps; desktop launcher for the app (INSERTED)
 
-**Goal:** [Urgent work - to be planned]
-**Requirements**: TBD
-**Depends on:** Phase 7
-**Plans:** 0 plans
+**Goal:** A researcher runs ExpMaster against RISER with no terminal steps: a desktop shortcut starts the app in WSL; the Robot connection panel picks the backend, connects to riserms over SSH (explicit host-key fingerprint confirmation, one-time password key install, key-only afterwards), starts/stops the detached robot bringup (always inhibited; motion enabled only by a confirmed relaunch, never while a trial is ARMED/RUNNING), sets the laptop ROS environment and attaches; disconnect and app close leave the robot running and reconnect re-attaches.
+**Requirements**: RCON-01, RCON-02, RCON-03, RCON-04, RCON-05, RCON-06, RCON-07, RCON-08, RCON-09, RCON-10 (proposed in 07.1-RESEARCH; decisions D-01..D-04 in 07.1-CONTEXT)
+**Depends on:** Phase 7 (and quick task 261209-2dx, merged)
+**Plans:** 19 plans
+
+**Success criteria:**
+1. First Connect shows the robot's SHA256 ed25519 fingerprint and pins nothing until the researcher confirms; a changed host key is refused without a prompt; the smplab password is used once, never stored or logged (D-03).
+2. Start robot always launches `control.launch.py backend:=ethercat commissioning_disabled:=1 calibrate:=true ...` detached on the robot PC; Enable/Inhibit motion are confirmed relaunches, refused while a trial is ARMED/RUNNING, and the motion state is shown persistently (D-01).
+3. Disconnect, Wi-Fi loss and app close leave the bringup running; reconnect reports "Robot already running" and re-attaches without restart; Stop uses SIGINT then SIGTERM, never SIGKILL (D-02).
+4. Panel settings persist without secrets (on Connect and on app close), env vars override read-only; one desktop shortcut starts the app in WSL Ubuntu-24.04 (D-04).
+5. App-owned local launches use an app-private ROS_HOME, and a held ros2_control spawner lock is reported with a specific error instead of a ~2 minute hang.
+6. Recorded, UI-driven runs (Xvfb + ffmpeg, independent oracles) pass for flow (a) Gazebo (complete, mid-trial ABORT, backend exit, spawner lock) and flow (b) the full real-robot flow against an in-process paramiko stand-in running the mock bench, with failures fixed in-phase (cap 5 attempts per flow) and one final full green pass of both flows plus pytest on Windows and WSL.
+7. Real riserms / EtherCAT / force-plate behaviour and the desktop shortcut are confirmed in an attended operator session (non-autonomous).
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 07.1 to break down)
+**Wave 1**
+- [ ] 07.1-01-PLAN.md — Contracts (RobotConnection, internal seams), fakes, standin marker, .gitattributes, test baseline
+- [ ] 07.1-02-PLAN.md — Persisted connection settings with env overrides; CSV transfer uses panel SSH target
+- [ ] 07.1-03-PLAN.md — Laptop ROS env (discovery range, per-Context spike), app-private ROS_HOME + spawner-lock detection
+- [ ] 07.1-04-PLAN.md — WSL launcher, desktop-shortcut installer, operator docs
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 07.1-05-PLAN.md — Remote bringup spec/recipe/script rendering; narrowed commissioning guard (TDD)
+- [ ] 07.1-06-PLAN.md — SSH target resolution, host-key probe and append-only trust store; in-process stand-in server
+- [ ] 07.1-07-PLAN.md — RiserService.reconfigure and backend-side run lock (TDD)
+- [ ] 07.1-08-PLAN.md — RobotConnectionService part 1: connect, trust prompt, password-once key install, re-attach, disconnect
+- [ ] 07.1-09-PLAN.md — Connection copy formatters and dialog builders (safe defaults)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 07.1-10-PLAN.md — Paramiko SSH connector: pinned key-only connect, key install, bash -s remote host
+- [ ] 07.1-11-PLAN.md — SshBringupDriver with real-process Linux lifecycle tests
+- [ ] 07.1-12-PLAN.md — RobotConnectionService part 2: start/stop, D-01 relaunch, close policy
+- [ ] 07.1-13-PLAN.md — Robot connection panel (UI-SPEC)
+- [ ] 07.1-14-PLAN.md — Recording harness, oracles, stand-in recipe, capped attempt runner
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 07.1-15-PLAN.md — Composition root, MainWindow close prompt and run lock, RISER tab integration
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 07.1-16-PLAN.md — Recorded flow (a) Gazebo scenarios with fix-and-repeat loop
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 07.1-17-PLAN.md — Recorded flow (b) stand-in real-robot flow with fix-and-repeat
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 07.1-18-PLAN.md — Final full green pass of all 7 recorded scenarios + pytest (Windows/WSL); operator docs re-sync
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 07.1-19-PLAN.md — Attended real riserms session and desktop shortcut (checkpoints, non-autonomous)
