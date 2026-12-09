@@ -50,13 +50,10 @@ class RiserService:
                  clock=time.monotonic, sleep=time.sleep, read_text=None, stamp=None, exists=os.path.exists, dev=False, file_transfer=None):
         self.settings, self.ros, self.proc = settings, ros, proc
         self._file_transfer = file_transfer
+        self._dev_forced = dev
+        self._run_locked = False
         self._dev = dev or settings.backend_kind != BackendKind.GAZEBO
-        # Gazebo's published angle can differ slightly from the controller's
-        # value at its switching boundary. Leave the hardware threshold intact.
-        gazebo_margin = 0.00001 if self._dev and settings.backend_kind == BackendKind.GAZEBO else 0.0
-        self._observer = PendulumObserver(settle_angle_rad=SETTLE_ANGLE_RAD + gazebo_margin,
-                                          settle_samples=settings.settle_samples,
-                                          stale_s=settings.telemetry_stale_s)
+        self._observer = self._build_observer(settings)
         self._hard_bounds = None
         self._initial_robot_description = None
         self._clock, self._sleep = clock, sleep
@@ -79,6 +76,39 @@ class RiserService:
         self._trial = None
         self._trial_state = TrialStatus()
         self._finishing = False
+
+    def _build_observer(self, settings):
+        # Gazebo's published angle can differ slightly from the controller's
+        # value at its switching boundary. Leave the hardware threshold intact.
+        gazebo_margin = 0.00001 if self._dev and settings.backend_kind == BackendKind.GAZEBO else 0.0
+        return PendulumObserver(settle_angle_rad=SETTLE_ANGLE_RAD + gazebo_margin,
+                                settle_samples=settings.settle_samples,
+                                stale_s=settings.telemetry_stale_s)
+
+    @property
+    def run_locked(self):
+        return self._run_locked
+
+    def set_run_locked(self, locked):
+        with self._lock:
+            self._run_locked = bool(locked)
+
+    def reconfigure(self, settings, file_transfer):
+        """Re-point the session at new settings; only while safely DISCONNECTED and idle."""
+        with self._lock:
+            if (self._closed or self._run_locked or self._trial is not None
+                    or self._state.busy or self._state.step != Step.DISCONNECTED):
+                return False
+            self.settings = settings
+            self._file_transfer = file_transfer
+            self._dev = self._dev_forced or settings.backend_kind != BackendKind.GAZEBO
+            self._observer = self._build_observer(settings)
+            self._hard_bounds = None
+            self._initial_robot_description = None
+            hook = getattr(self.proc, "reconfigure", None)
+            if callable(hook):
+                hook(settings)
+            return True
 
     def _set(self, **changes):
         with self._lock:
@@ -789,8 +819,8 @@ class RiserService:
                 raise RiserError("the mock G5 bench has no pendulum or force plates")
             real = settings.backend_kind == BackendKind.REAL
             if real and (self._file_transfer is None or not settings.robot_host or not settings.remote_csv_dir):
-                raise RiserError("REAL CSV perturbations need EXPMASTER_RISER_ROBOT_HOST and "
-                                 "EXPMASTER_RISER_REMOTE_CSV_DIR (SFTP upload to the robot PC)")
+                raise RiserError("REAL CSV perturbations need the robot host and remote CSV folder: "
+                                 "set them in the Robot connection panel (SFTP upload to the robot PC)")
             state = self.snapshot()
             if state.step not in (Step.WEIGHED, Step.ENGAGED) or state.busy:
                 raise RiserError("RISER is not ready for a trial: finish the RISER tab sequence first")
