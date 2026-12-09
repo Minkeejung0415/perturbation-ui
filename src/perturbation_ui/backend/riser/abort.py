@@ -60,7 +60,7 @@ def abort_to_vertical(ros, observer, *, settings, angle_joint, trial_index=None,
     import time
     from datetime import datetime, timezone
     from perturbation_ui.backend.robot_session import PendulumState
-    from .settings import RETURN_TO_VERTICAL_SRV
+    from .settings import RETURN_TO_HOME_SRV
     from .trial import return_and_settle, trial_event_payload
 
     clock = clock or time.monotonic
@@ -68,12 +68,12 @@ def abort_to_vertical(ros, observer, *, settings, angle_joint, trial_index=None,
     problems = []
     try:
         if observer.state(clock()) == PendulumState.PENDULUM_ACTIVE:
-            result = ros.call_trigger(RETURN_TO_VERTICAL_SRV, settings.service_s)
-            observer.on_request_result("return_to_vertical", result.ok, clock())
+            result = ros.call_trigger(RETURN_TO_HOME_SRV, settings.service_s)
+            observer.on_request_result("return_to_home", result.ok, clock())
             if not result.ok:
-                problems.append("return to vertical: " + (result.message or "controller refused"))
+                problems.append("return to home: " + (result.message or "controller refused"))
     except Exception as exc:
-        problems.append(f"return to vertical: {exc}")
+        problems.append(f"return to home: {exc}")
     try:
         result = ros.call_set_bool("/ankle_wrench/set_multisine", False, settings.service_s)
         if not result.ok:

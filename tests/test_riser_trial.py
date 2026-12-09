@@ -207,3 +207,75 @@ def test_dev_playback_does_not_activate_until_recorder_is_discovered(monkeypatch
             trial_index=1, csv_path="/trial.csv", wall_time="now", now=0,
         )
     assert not ros.calls
+
+
+def _dev_prepare(ros, changes=None):
+    from perturbation_ui.backend.riser import trial
+    from perturbation_ui.backend.riser.pendulum import PendulumObserver
+    from perturbation_ui.backend.riser.settings import RiserSettings
+
+    settings = RiserSettings()
+    trial.prepare_dev_trial(ros, PendulumObserver(),
+                            changes or {"ankle_wrench": {}, "inverted_pendulum": {"mass": 70.}},
+                            settings=settings, angle_joint=settings.angle_joint, clock=ros.mono)
+
+
+def _no_motion_calls(ros):
+    return not any(c[0] in ("switch_controllers", "set_parameters", "set_parameters_atomically",
+                            "configure_controller", "call_trigger") for c in ros.calls)
+
+
+def test_dev_prepare_refuses_missing_home_position_before_any_motion():
+    from perturbation_ui.backend.riser.settings import BackendKind
+
+    ros = FakeRosPort.ready_for(BackendKind.GAZEBO)
+    ros.params["inverted_pendulum"].pop("home_position_rad")
+    with pytest.raises(RiserError, match="no home_position_rad parameter.*a6e1541"):
+        _dev_prepare(ros)
+    assert _no_motion_calls(ros)
+
+
+def test_dev_prepare_refuses_nonzero_home_position_before_any_motion():
+    from perturbation_ui.backend.riser.settings import BackendKind
+
+    ros = FakeRosPort.ready_for(BackendKind.GAZEBO)
+    ros.params["inverted_pendulum"]["home_position_rad"] = 0.1
+    with pytest.raises(RiserError, match="home_position_rad is 0.1 rad.*requires 0"):
+        _dev_prepare(ros)
+    assert _no_motion_calls(ros)
+
+
+def test_dev_prepare_proceeds_with_zero_home_position():
+    from perturbation_ui.backend.riser.settings import BackendKind
+
+    ros = FakeRosPort.ready_for(BackendKind.GAZEBO)
+    ros.mono.advance(0)
+    _dev_prepare(ros)
+    assert any(c[0] == "switch_controllers" and c[1] == ("inverted_pendulum",) for c in ros.calls)
+
+
+def test_dev_prepare_refuses_changes_writing_home_position():
+    from perturbation_ui.backend.riser.settings import BackendKind
+
+    ros = FakeRosPort.ready_for(BackendKind.GAZEBO)
+    with pytest.raises(RiserError, match="never writes home_position_rad"):
+        _dev_prepare(ros, {"ankle_wrench": {}, "inverted_pendulum": {"home_position_rad": 0.0}})
+    assert _no_motion_calls(ros)
+
+
+def test_home_position_never_live_or_stock():
+    from perturbation_ui.backend.riser import config_export as ce
+
+    assert "home_position_rad" in ce.PENDULUM_NEVER_LIVE
+    assert "home_position_rad" not in ce.PENDULUM_LIVE_KEYS
+    assert "home_position_rad" not in ce.STOCK_PENDULUM_FALLBACKS
+
+
+def test_removed_return_to_vertical_service_is_refused_by_fake_and_absent_from_src():
+    import pathlib
+    from perturbation_ui.backend.riser.settings import BackendKind
+
+    ros = FakeRosPort.ready_for(BackendKind.GAZEBO)
+    assert not ros.call_trigger("/inverted_pendulum/return_to_vertical", 1).ok
+    src = pathlib.Path(__file__).resolve().parents[1] / "src"
+    assert not [p for p in src.rglob("*.py") if "return_to_vertical" in p.read_text(encoding="utf-8")]

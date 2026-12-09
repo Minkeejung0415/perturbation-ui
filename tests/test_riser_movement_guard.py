@@ -48,3 +48,9 @@ def test_switch_refusal(message):
     assert switch_refusal_text(CallResult(False, message), ["a"], ["b"]) == (
         f"switch_controller refused (activate [a], deactivate [b]): {expected}"
     )
+
+
+def test_real_controller_set_has_no_ankle_consumers():
+    controllers = [ControllerInfo("ankle_wrench", "active"), ControllerInfo("calibration_controller", "inactive"),
+                   ControllerInfo("inverted_pendulum", "inactive")]
+    assert ankle_consumers(controllers) == ()

@@ -47,7 +47,7 @@ LAUNCH_READY_CONTROLLERS = (
 )
 
 
-DEV_WORKSPACE_RELATIVE = "riser-control-development/install/setup.bash"
+DEV_WORKSPACE_RELATIVE = "riser-control/install/setup.bash"
 G5_PLOT = "g5_plot"
 AXES = ("top", "torso", "hip", "bottom")
 PENDULUM_MODES = ("footplate", "backboard", "ml")
@@ -61,7 +61,11 @@ ACTIVITY_TOPIC = "/controller_manager/activity"
 ROBOT_DESCRIPTION_TOPIC = "/robot_description"
 WRENCH_PLOT_TOPIC = f"/{WRENCH_PLOT_BCAST}/dynamic_joint_states"
 ACTIVATE_PENDULUM_SRV = f"/{PENDULUM}/activate_pendulum"
-RETURN_TO_VERTICAL_SRV = f"/{PENDULUM}/return_to_vertical"
+# riser-control a6e1541 removed the old return-to-vertical service; ~/return_to_home targets
+# home_position_rad, which the UI requires to be 0 because its settle check
+# compares the angle against 0.
+RETURN_TO_HOME_SRV = f"/{PENDULUM}/return_to_home"
+HOME_POSITION_PARAM = "home_position_rad"
 SETTLE_ANGLE_RAD = 0.002
 SETTLE_RATE_RAD_S = 0.001
 
@@ -101,7 +105,9 @@ KIND_PROFILES = {
     ),
     BackendKind.REAL: KindProfile(
         BackendKind.REAL, False, True, True,
-        frozenset({JSB, G5_PLOT, ANKLE_WRENCH, WRENCH_PLOT_BCAST}),
+        # a6e1541's real launch loads no plotting or joint-state broadcaster
+        # controllers; RiserSystem publishes the same telemetry topics itself.
+        frozenset({ANKLE_WRENCH}),
         frozenset({CALIBRATION, PENDULUM}), "wall",
         (G5_PLOT_TOPIC, WRENCH_PLOT_TOPIC, TRIAL_EVENT_TOPIC),
         "footplate", True, "REAL ROBOT",

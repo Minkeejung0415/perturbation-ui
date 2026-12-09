@@ -28,7 +28,7 @@ def test_activation_and_old_lifecycle():
     assert observer.state(.2) == State.PENDULUM_ACTIVE
 
 
-@pytest.mark.parametrize("name", ["activate_pendulum", "return_to_vertical"])
+@pytest.mark.parametrize("name", ["activate_pendulum", "return_to_home"])
 def test_refusal(name):
     assert vertical().on_request_result(name, False, 0) == State.VERTICAL
 
@@ -41,7 +41,7 @@ def test_invalid_request():
 @pytest.mark.parametrize("position,velocity", [(0, 0), (.002, .001), (-.002, -.001)])
 def test_settle_distinct_samples(position, velocity):
     observer = vertical()
-    observer.on_request_result("return_to_vertical", True, .1)
+    observer.on_request_result("return_to_home", True, .1)
     for i in range(1, 5):
         observer.on_angle(position, velocity, i / 10)
         observer.on_angle(position, velocity, i / 10)
@@ -54,7 +54,7 @@ def test_settle_distinct_samples(position, velocity):
 @pytest.mark.parametrize("outside", [.003, float("nan"), float("inf")])
 def test_outside_resets_count(outside):
     observer = vertical()
-    observer.on_request_result("return_to_vertical", True, .1)
+    observer.on_request_result("return_to_home", True, .1)
     for i in range(1, 5):
         observer.on_angle(0, 0, i / 10)
     observer.on_angle(outside, 0, .5)

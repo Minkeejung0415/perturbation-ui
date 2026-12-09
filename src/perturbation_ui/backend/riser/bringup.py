@@ -135,6 +135,6 @@ def wait_kind_ready(ros, profile: KindProfile, handle=None, *, settings,
     except RiserError as exc:
         message = f"{exc}; not active: {', '.join(sorted(not_active))}; not loaded: {', '.join(sorted(not_loaded))}"
         if profile.kind == BackendKind.REAL and ({PENDULUM, ANKLE_WRENCH} & (not_active | not_loaded)):
-            message += "; confirm the real launch includes pendulum and force-plate controllers"
+            message += "; confirm the real launch loads the motion controllers (control.launch.py with calibrate:=true, or commissioning enabled) and force_plates:=true"
         raise RiserError(message) from exc
     return controllers

@@ -50,7 +50,7 @@ class FakeRosPort:
         )
         self.calls: list[tuple] = []
         self.responses: dict[str, CallResult | list[CallResult]] = {}
-        self.params: dict[str, dict[str, object]] = {}
+        self.params: dict[str, dict[str, object]] = {rs.PENDULUM: {rs.HOME_POSITION_PARAM: 0.0}}
         self.logs: list[LogEvent] = []
         self.joints: dict[str, JointSample] = {}
         self.sim = FakeSimClock()
@@ -148,7 +148,7 @@ class FakeRosPort:
 
     def finish_return(self, angle_joint: str | None = None) -> None:
         with self._lock:
-            self.pendulum_state = "VERTICAL"
+            self.pendulum_state = "HOLDING"
             self.set_interfaces(angle_joint or self.angle_joint, position=0.0, velocity=0.0)
 
     def _record(self, *call: object) -> None:
@@ -202,7 +202,7 @@ class FakeRosPort:
             for n in activate:
                 self.controllers[n] = "active"
                 if n == rs.PENDULUM:
-                    self.pendulum_state = "VERTICAL"
+                    self.pendulum_state = "HOLDING"
             for n in deactivate:
                 self.controllers[n] = "inactive"
                 if n == rs.PENDULUM:
@@ -251,9 +251,12 @@ class FakeRosPort:
             if scripted is not None:
                 return scripted
             if service == rs.ACTIVATE_PENDULUM_SRV:
-                allowed, destination = ("VERTICAL",), "PENDULUM_ACTIVE"
-            elif service == rs.RETURN_TO_VERTICAL_SRV:
-                allowed, destination = ("VERTICAL", "PENDULUM_ACTIVE"), "RETURN_TO_VERTICAL"
+                allowed, destination = ("HOLDING",), "PENDULUM_ACTIVE"
+            elif service == rs.RETURN_TO_HOME_SRV:
+                allowed, destination = ("HOLDING", "PENDULUM_ACTIVE"), "RETURN_TO_HOME"
+            elif service == f"/{rs.PENDULUM}/return_to_vertical":
+                # removed in riser-control a6e1541
+                return CallResult(False, "service not available")
             else:
                 return CallResult(True)
             if self.controllers.get(rs.PENDULUM) != "active" or self.pendulum_state not in allowed:
