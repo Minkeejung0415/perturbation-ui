@@ -16,6 +16,7 @@ class SftpFileTransfer:
     def __init__(
         self, host_alias, *, ssh_config_path="~/.ssh/config",
         known_hosts_path="~/.ssh/known_hosts", client_factory=None,
+        user=None, port=None, identity_file=None,
     ):
         try:
             self.host_alias = parse_robot_host(host_alias)
@@ -24,6 +25,24 @@ class SftpFileTransfer:
         self.ssh_config_path = Path(ssh_config_path).expanduser()
         self.known_hosts_path = Path(known_hosts_path).expanduser()
         self.client_factory = client_factory
+        try:
+            if user is not None and not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}", user):
+                raise ValueError("SSH user is not valid")
+            if port is not None and (
+                isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535
+            ):
+                raise ValueError("SSH port must be 1..65535")
+            if identity_file is not None:
+                expanded = Path(identity_file).expanduser().as_posix()
+                if not expanded.startswith("/") or expanded.startswith("/mnt/"):
+                    raise ValueError(
+                        "SSH key must be an absolute path under the Linux home, not /mnt/..."
+                    )
+        except ValueError as exc:
+            raise RiserError(f"Cannot configure CSV upload to {self.host_alias}: {exc}") from exc
+        self.user = user
+        self.port = port
+        self.identity_file = identity_file
 
     def upload(self, local_path, remote_dir, remote_name, timeout_s):
         try:
@@ -53,10 +72,17 @@ class SftpFileTransfer:
             if self.known_hosts_path.is_file():
                 client.load_host_keys(str(self.known_hosts_path))
             client.set_missing_host_key_policy(paramiko.RejectPolicy())
+            if self.identity_file is not None:
+                key_filename = Path(self.identity_file).expanduser().as_posix()
+                allow_agent = look_for_keys = False
+            else:
+                key_filename = options.get("identityfile")
+                allow_agent = look_for_keys = True
             client.connect(
                 hostname=options.get("hostname", self.host_alias),
-                username=options.get("user"), port=int(options.get("port", 22)),
-                key_filename=options.get("identityfile"), allow_agent=True, look_for_keys=True,
+                username=self.user if self.user is not None else options.get("user"),
+                port=self.port if self.port is not None else int(options.get("port", 22)),
+                key_filename=key_filename, allow_agent=allow_agent, look_for_keys=look_for_keys,
                 timeout=timeout_s, banner_timeout=timeout_s, auth_timeout=timeout_s,
             )
             target = posixpath.join(remote_dir, remote_name)
@@ -93,6 +119,6 @@ class SftpFileTransfer:
 class UnconfiguredFileTransfer:
     def upload(self, local_path, remote_dir, remote_name, timeout_s):
         raise RiserError(
-            "REAL CSV perturbations need EXPMASTER_RISER_ROBOT_HOST and "
-            "EXPMASTER_RISER_REMOTE_CSV_DIR (SFTP upload to the robot PC)"
+            "Robot CSV transfer is not configured. "
+            "Connect to the robot in the Robot connection panel first."
         )

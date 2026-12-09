@@ -69,5 +69,61 @@ def test_connect_failures_close_client(transfer, fault, message):
 
 
 def test_unconfigured_transfer():
-    with pytest.raises(RiserError, match="EXPMASTER_RISER_ROBOT_HOST"):
+    with pytest.raises(RiserError, match="Connect to the robot in the Robot connection panel first"):
         UnconfiguredFileTransfer().upload("x", "/tmp", "x.csv", 1)
+
+
+def _override_transfer(tmp_path, **kwargs):
+    source = tmp_path / "trial.csv"
+    source.write_bytes(b"1,2\n")
+    ssh = MagicMock()
+    sftp = ssh.open_sftp.return_value.__enter__.return_value
+    sftp.stat.return_value = SimpleNamespace(st_size=4)
+    config = tmp_path / "config"
+    config.write_text("Host robot\n  HostName riser.local\n  User researcher\n  Port 2200\n")
+    client = SftpFileTransfer(
+        "robot", ssh_config_path=str(config), client_factory=lambda: ssh, **kwargs,
+    )
+    return source, ssh, client
+
+
+def test_overrides_beat_ssh_config_and_force_key_only(tmp_path):
+    source, ssh, client = _override_transfer(
+        tmp_path, user="smplab", port=2222, identity_file="/home/u/.ssh/id_ed25519_riserms",
+    )
+    client.upload(str(source), "/data/csv", "trial.csv", 1)
+    kwargs = ssh.connect.call_args.kwargs
+    assert kwargs["username"] == "smplab"
+    assert kwargs["port"] == 2222
+    assert kwargs["key_filename"] == "/home/u/.ssh/id_ed25519_riserms"
+    assert kwargs["allow_agent"] is False and kwargs["look_for_keys"] is False
+    assert kwargs["hostname"] == "riser.local"
+    assert isinstance(ssh.set_missing_host_key_policy.call_args.args[0], paramiko.RejectPolicy)
+    ssh.close.assert_called_once()
+
+
+def test_without_overrides_legacy_behaviour(transfer):
+    source, ssh, _, client = transfer
+    client.upload(str(source), "/data/csv", "trial.csv", 1)
+    kwargs = ssh.connect.call_args.kwargs
+    assert kwargs["username"] == "researcher"
+    assert kwargs["allow_agent"] is True and kwargs["look_for_keys"] is True
+
+
+def test_identity_file_under_mnt_rejected(tmp_path):
+    with pytest.raises(RiserError, match="/mnt"):
+        _override_transfer(tmp_path, identity_file="/mnt/c/Users/x/key")
+
+
+@pytest.mark.parametrize("kwargs", [{"user": "bad user"}, {"port": 0}, {"port": 70000}])
+def test_invalid_overrides_rejected(tmp_path, kwargs):
+    with pytest.raises(RiserError):
+        _override_transfer(tmp_path, **kwargs)
+
+
+def test_close_called_on_connect_failure(tmp_path):
+    source, ssh, client = _override_transfer(tmp_path, user="smplab")
+    ssh.connect.side_effect = paramiko.AuthenticationException()
+    with pytest.raises(RiserError):
+        client.upload(str(source), "/data/csv", "trial.csv", 1)
+    ssh.close.assert_called_once()
