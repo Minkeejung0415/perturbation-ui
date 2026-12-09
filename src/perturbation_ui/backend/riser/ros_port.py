@@ -2,6 +2,7 @@
 from collections import deque
 import json
 import math
+import os
 import threading
 import time
 
@@ -46,6 +47,19 @@ def parameter_value_fields(value):
     raise RiserError(f"unsupported scalar ROS parameter: {value!r}")
 
 
+# Measured by tests/test_riser_ros_env.py::test_discovery_range_is_reread_per_context.
+DISCOVERY_RANGE_PER_CONTEXT = True
+_ROS_IDENTITY_KEYS = ("ROS_DOMAIN_ID", "ROS_AUTOMATIC_DISCOVERY_RANGE")
+
+
+def export_ros_identity(env, target=None):
+    """Copy the domain id and discovery range into the process env before rclpy.init."""
+    target = os.environ if target is None else target
+    for key in _ROS_IDENTITY_KEYS:
+        if key in env:
+            target[key] = env[key]
+
+
 class RclpyRosPort:
     def __init__(self):
         self._lock = threading.RLock()
@@ -60,10 +74,20 @@ class RclpyRosPort:
         self._activity = deque(maxlen=200)
         self._poll_future = None
         self._poll_sent = 0.0
+        self._range_used = None
+
+    def check_range_change(self, env):
+        new = env.get("ROS_AUTOMATIC_DISCOVERY_RANGE")
+        old = self._range_used
+        if DISCOVERY_RANGE_PER_CONTEXT or old is None or new is None or new == old:
+            return
+        raise RiserError(f"The ROS network setting changed from {old} to {new}. "
+                         "Close and reopen ExpMaster to apply it.")
 
     def connect(self, env):
         if self.is_connected():
             return
+        self.check_range_change(env)
         try:
             import rclpy
             from rclpy.context import Context
@@ -91,8 +115,10 @@ class RclpyRosPort:
         self._failure = None
         try:
             self._context = Context()
+            export_ros_identity(env)
             kwargs = {"domain_id": int(env["ROS_DOMAIN_ID"])} if "ROS_DOMAIN_ID" in env else {}
             rclpy.init(args=[], context=self._context, **kwargs)
+            self._range_used = env.get("ROS_AUTOMATIC_DISCOVERY_RANGE", self._range_used)
             self._node = rclpy.create_node("expmaster_riser_session", context=self._context,
                 parameter_overrides=[NodeParameter("use_sim_time", value=False)])
             reliable = QoSProfile(depth=1000, reliability=ReliabilityPolicy.RELIABLE,

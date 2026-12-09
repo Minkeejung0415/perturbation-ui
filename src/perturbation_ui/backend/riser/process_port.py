@@ -11,6 +11,7 @@ import time
 from .commands import ros_env_probe_argv, parse_env0, apply_ros_env_overrides
 from .ports import RiserError
 from .paths import require_safe_abs_path
+from .settings import effective_discovery_range, effective_ros_home
 
 
 class PopenHandle:
@@ -142,7 +143,7 @@ class SubprocessProcessPort:
                     if posixpath.normpath(prefix) in (
                         workspace, posixpath.join(workspace, "riser_bringup")
                     ):
-                        self._env = apply_ros_env_overrides(env, self.settings.ros_domain_id)
+                        self._env = self._overrides(env)
                         return dict(self._env)
                     break
             try:
@@ -153,5 +154,20 @@ class SubprocessProcessPort:
             if result.returncode:
                 output = result.stdout + (getattr(result, "stderr", None) or b"")
                 raise RiserError("ROS environment probe failed: " + output.decode(errors="replace")[-3000:])
-            self._env = apply_ros_env_overrides(parse_env0(result.stdout), self.settings.ros_domain_id)
+            self._env = self._overrides(parse_env0(result.stdout))
         return dict(self._env)
+
+    def _overrides(self, env):
+        ros_home = effective_ros_home(self.settings)
+        result = apply_ros_env_overrides(
+            env, self.settings.ros_domain_id, effective_discovery_range(self.settings), ros_home)
+        try:
+            os.makedirs(posixpath.join(ros_home, "locks"), mode=0o700, exist_ok=True)
+        except OSError as exc:
+            raise RiserError(f"could not create app ROS_HOME {ros_home}: {exc}") from exc
+        return result
+
+    def reconfigure(self, settings):
+        """Re-point at new settings; only valid while nothing is running."""
+        self.settings = settings
+        self._env = None
