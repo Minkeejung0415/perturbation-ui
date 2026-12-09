@@ -118,10 +118,16 @@ def pkg_share_argv(package: str) -> list[str]:
     return ["ros2", "pkg", "prefix", "--share", package]
 
 
-def apply_ros_env_overrides(env, ros_domain_id=None) -> dict[str, str]:
+def apply_ros_env_overrides(env, ros_domain_id=None, discovery_range=None, ros_home=None) -> dict[str, str]:
     result = dict(env, RCUTILS_COLORIZED_OUTPUT="0", PYTHONUNBUFFERED="1")
     if ros_domain_id is not None:
         if isinstance(ros_domain_id, bool) or not isinstance(ros_domain_id, int) or not 0 <= ros_domain_id <= 232:
             raise RiserError("ROS_DOMAIN_ID must be an integer between 0 and 232")
         result["ROS_DOMAIN_ID"] = str(ros_domain_id)
+    if discovery_range is not None:
+        if discovery_range not in ("SUBNET", "LOCALHOST"):
+            raise RiserError("ROS_AUTOMATIC_DISCOVERY_RANGE must be SUBNET or LOCALHOST")
+        result["ROS_AUTOMATIC_DISCOVERY_RANGE"] = discovery_range
+    if ros_home is not None:
+        result["ROS_HOME"] = require_safe_abs_path(ros_home)
     return result

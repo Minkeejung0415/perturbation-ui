@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import math
+import os
 import posixpath
 import re
 from enum import Enum
@@ -66,6 +67,9 @@ RETURN_TO_HOME_SRV = f"/{PENDULUM}/return_to_home"
 HOME_POSITION_PARAM = "home_position_rad"
 SETTLE_ANGLE_RAD = 0.002
 SETTLE_RATE_RAD_S = 0.001
+
+
+DISCOVERY_RANGES = ("SUBNET", "LOCALHOST")
 
 
 class BackendKind(str, Enum):
@@ -145,6 +149,22 @@ def parse_remote_dir(text: str) -> str:
     return text
 
 
+def parse_discovery_range(text: str) -> str:
+    if text not in DISCOVERY_RANGES:
+        raise ValueError("EXPMASTER_RISER_DISCOVERY_RANGE must be SUBNET or LOCALHOST")
+    return text
+
+
+def parse_ros_home(text: str) -> str:
+    return parse_remote_dir_like(text, "EXPMASTER_RISER_ROS_HOME")
+
+
+def parse_remote_dir_like(text: str, name: str) -> str:
+    if not re.fullmatch(r"/[A-Za-z0-9_./-]*", text) or ".." in text.split("/") or "//" in text:
+        raise ValueError(f"{name} must be a safe absolute POSIX path")
+    return text
+
+
 def parse_bag_topics(text: str) -> tuple[str, ...]:
     topics = tuple(t.strip() for t in text.split(",") if t.strip())
     for topic in topics:
@@ -162,6 +182,8 @@ class RiserSettings:
     cache_root: str = "~/.cache/expmaster/riser"
     headless: bool = False
     ros_domain_id: int | None = None
+    ros_discovery_range: str | None = None
+    ros_home: str | None = None
     bag_topics: tuple[str, ...] = DEFAULT_BAG_TOPICS
     csv_cap_nm: float = 50.0
     ap_variable: str | None = None
@@ -213,6 +235,8 @@ class RiserSettings:
             ("ENABLED_AXES", "enabled_axes", parse_enabled_axes),
             ("ROBOT_HOST", "robot_host", parse_robot_host),
             ("REMOTE_CSV_DIR", "remote_csv_dir", parse_remote_dir),
+            ("DISCOVERY_RANGE", "ros_discovery_range", parse_discovery_range),
+            ("ROS_HOME", "ros_home", parse_ros_home),
         ):
             value = environ.get(f"EXPMASTER_RISER_{suffix}")
             if value is not None:
@@ -238,3 +262,16 @@ class RiserSettings:
         if topics:
             kwargs["bag_topics"] = parse_bag_topics(topics)
         return cls(**kwargs)  # type: ignore[arg-type]
+
+
+def effective_discovery_range(settings: RiserSettings) -> str:
+    if settings.ros_discovery_range is not None:
+        return settings.ros_discovery_range
+    return "SUBNET" if settings.backend_kind is BackendKind.REAL else "LOCALHOST"
+
+
+def effective_ros_home(settings: RiserSettings) -> str:
+    """App-private ROS_HOME so the shared ros2_control spawner lock is not contended."""
+    if settings.ros_home is not None:
+        return settings.ros_home
+    return posixpath.join(os.path.expanduser(settings.cache_root), "ros_home")
