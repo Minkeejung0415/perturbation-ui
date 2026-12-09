@@ -1,0 +1,2 @@
+*.sh text eol=lf
+tests/support/fake_ros2/* text eol=lf

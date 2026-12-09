@@ -35,4 +35,5 @@ addopts = "-q"
 markers = [
     "ros: needs a sourced ROS 2 Jazzy environment (skipped otherwise)",
     "gazebo: manual WSL + Gazebo integration run",
+    "standin: needs Linux bash, setsid and /proc (WSL); in-process paramiko stand-in SSH server",
 ]
