@@ -1,11 +1,11 @@
 # RISER in Gazebo
 
-Build the development source from a WSL copy. Keep the Windows source folder read-only. From Ubuntu 24.04 with ROS 2 Jazzy and Gazebo Harmonic installed, use a fresh copy or sync the changed source files into the existing WSL workspace.
+Build the source from a WSL copy of the riser-control git clone (branch development, a6e1541) (not the older development snapshot folder). Keep the Windows source folder read-only. From Ubuntu 24.04 with ROS 2 Jazzy and Gazebo Harmonic installed, use a fresh copy or sync the changed source files into the existing WSL workspace.
 
 ```bash
-mkdir -p ~/riser-control-development/src
-rsync -a /mnt/c/Users/owner/Documents/riser-control-development/src/ ~/riser-control-development/src/
-cd ~/riser-control-development
+mkdir -p ~/riser-control/src
+rsync -a /mnt/c/Users/owner/Documents/riser-control/src/ ~/riser-control/src/
+cd ~/riser-control
 source /opt/ros/jazzy/setup.bash
 colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
 source install/setup.bash
@@ -16,7 +16,7 @@ Install ExpMaster in a Python environment with access to the ROS system packages
 
 | Setting | Purpose |
 | --- | --- |
-| `EXPMASTER_RISER_WS` | Workspace setup script, default `$HOME/riser-control-development/install/setup.bash` in WSL |
+| `EXPMASTER_RISER_WS` | Workspace setup script, default `$HOME/riser-control/install/setup.bash` in WSL |
 | `EXPMASTER_RISER_KIND` | `gazebo`, `mock_bench`, or `real` |
 | `EXPMASTER_RISER_PENDULUM_MODE` | `backboard` by default in Gazebo, `footplate` on hardware |
 | `EXPMASTER_RISER_ENABLED_AXES` | Comma-separated selection from top, torso, hip, bottom |
@@ -31,6 +31,6 @@ Install ExpMaster in a Python environment with access to the ROS system packages
 5. Arm the trial. The pendulum controller must establish VERTICAL before playback. START activates the pendulum and begins playback. The trial completes after return to vertical settles and the recording closes.
 6. ABORT requests return to vertical and disables multisine. The bag is kept. The backend may continue a CSV that it has already started because it provides no cancel service.
 
-INACTIVE means the controller has no active motion authority. VERTICAL means the controller is engaged in its vertical state. PENDULUM_ACTIVE indicates playback can run. RETURN_TO_VERTICAL means the controller is settling. UNKNOWN means telemetry does not establish the state. The gate reasons in the RISER tab explain blocked operations.
+INACTIVE means the controller has no active motion authority. VERTICAL means the backend is in its HOLDING state at home 0 rad. PENDULUM_ACTIVE indicates playback can run. RETURN_TO_VERTICAL means the UI is waiting for the return_to_home settle. UNKNOWN means telemetry does not establish the state. The gate reasons in the RISER tab explain blocked operations.
 
 For bench rehearsal, use `EXPMASTER_RISER_KIND=mock_bench`. The app launches the mock drive backend and displays drive and commissioning state. The bench does not offer trial playback. See [real robot procedure](riser-real-robot.md) for the attended hardware workflow.

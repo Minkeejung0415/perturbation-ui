@@ -188,7 +188,8 @@ PENDULUM_LIVE_KEYS = (
     "lower_pendulum_angle_rad", "upper_pendulum_angle_rad", "viscosity", "gravity",
     "mass", "height", "max_rate_rad_s", "is_male",
 )
-PENDULUM_NEVER_LIVE = ("mode", "read_time_interface", "hard_lower_angle_rad", "hard_upper_angle_rad")
+PENDULUM_NEVER_LIVE = ("mode", "read_time_interface", "hard_lower_angle_rad", "hard_upper_angle_rad",
+                       "home_position_rad")
 UI_NODE_KEY = UI_NODE
 STOCK_PENDULUM_FALLBACKS = {
     "mass": 70.0, "height": 1.65, "viscosity": 0.0, "gravity": 9.81,

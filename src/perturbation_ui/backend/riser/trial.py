@@ -7,7 +7,7 @@ from perturbation_ui.backend.robot_session import PendulumState
 from .ports import RiserError, TrialMarkerError, wait_for
 from .movement import ankle_consumers, movement_conflicts, switch_refusal_text
 from .pendulum import feed_from_port
-from .settings import ACTIVATE_PENDULUM_SRV, RETURN_TO_VERTICAL_SRV
+from .settings import ACTIVATE_PENDULUM_SRV, RETURN_TO_HOME_SRV, HOME_POSITION_PARAM
 from .settings import PENDULUM, ANKLE_WRENCH, CALIBRATION, JSB, WRENCH_STATE_BCAST, WRENCH_PLOT_BCAST, ANKLE_CONSUMERS
 
 DEACTIVATE_ORDER = (PENDULUM, WRENCH_PLOT_BCAST, WRENCH_STATE_BCAST, JSB, ANKLE_WRENCH)
@@ -134,6 +134,15 @@ def prepare_dev_trial(ros, observer, changes, *, settings, angle_joint,
     reasons = movement_conflicts(controllers, "arm")
     if reasons:
         raise RiserError("; ".join(reasons))
+    if HOME_POSITION_PARAM in changes.get(PENDULUM, {}):
+        raise RiserError("the UI never writes home_position_rad")
+    home = ros.get_parameters(PENDULUM, [HOME_POSITION_PARAM], settings.service_s)
+    if HOME_POSITION_PARAM not in home:
+        raise RiserError("inverted_pendulum has no home_position_rad parameter: "
+                         "attach to riser-control a6e1541 or later")
+    if abs(float(home[HOME_POSITION_PARAM])) > 1e-9:
+        raise RiserError(f"inverted_pendulum home_position_rad is {float(home[HOME_POSITION_PARAM]):g} rad; "
+                         "the UI settle check requires 0 - reset it before trials")
     active = {ctrl.name for ctrl in controllers if ctrl.state == "active"}
     consumers = ankle_consumers(controllers)
     if PENDULUM in active:
@@ -198,10 +207,10 @@ def return_and_settle(ros, observer, *, settings, angle_joint,
     if state == PendulumState.INACTIVE or observer.settled(clock()):
         return
     if request and state in (PendulumState.PENDULUM_ACTIVE, PendulumState.VERTICAL):
-        result = ros.call_trigger(RETURN_TO_VERTICAL_SRV, settings.service_s)
-        observer.on_request_result("return_to_vertical", result.ok, clock())
+        result = ros.call_trigger(RETURN_TO_HOME_SRV, settings.service_s)
+        observer.on_request_result("return_to_home", result.ok, clock())
         if not result.ok:
-            raise RiserError(f"return_to_vertical refused (pendulum {state.value})")
+            raise RiserError(f"return_to_home refused (pendulum {state.value})")
 
     def settled():
         feed_from_port(observer, ros, angle_joint=angle_joint, now=clock())

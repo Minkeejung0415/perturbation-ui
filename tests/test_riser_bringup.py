@@ -147,3 +147,54 @@ def test_gazebo_platform_settle_tolerates_small_clock_topic_skew(offset, expecte
     for name in ("foot_plate_pitch", "backboard_pitch"):
         ros.joints[name] = JointSample(0, 0, ros.sim() + offset)
     assert platform_settled(ros) is expected
+
+
+def _a6e1541_real_fake():
+    from fakes_riser import FakeRosPort
+    from perturbation_ui.backend.riser.settings import BackendKind
+
+    ros = FakeRosPort.ready_for(BackendKind.REAL)
+    assert set(ros.controllers) == {"ankle_wrench", "calibration_controller", "inverted_pendulum"}
+    return ros
+
+
+def test_real_ready_with_only_ankle_wrench_active_and_motion_loaded():
+    from perturbation_ui.backend.riser.bringup import wait_kind_ready
+    from perturbation_ui.backend.riser.settings import BackendKind, RiserSettings
+
+    settings = RiserSettings(backend_kind=BackendKind.REAL)
+    ros = _a6e1541_real_fake()
+    infos = wait_kind_ready(ros, settings.profile, settings=settings)
+    assert {c.name for c in infos if c.state == "active"} == {"ankle_wrench"}
+
+
+def test_real_not_ready_without_motion_controllers_hints_calibrate_true():
+    from perturbation_ui.backend.riser.bringup import wait_kind_ready
+    from perturbation_ui.backend.riser.settings import BackendKind, RiserSettings
+
+    settings = replace(RiserSettings(backend_kind=BackendKind.REAL), launch_ready_s=.5)
+    ros = _a6e1541_real_fake()
+    del ros.controllers["inverted_pendulum"], ros.controllers["calibration_controller"]
+    with pytest.raises(RiserError, match="calibrate:=true"):
+        wait_kind_ready(ros, settings.profile, settings=settings, clock=ros.mono, sleep=ros.mono.sleep)
+
+
+def test_kind_profiles_gazebo_mock_unchanged_and_real_bag_topics_kept():
+    from perturbation_ui.backend.riser import settings as rs
+
+    gz = rs.KIND_PROFILES[rs.BackendKind.GAZEBO]
+    assert gz.active_at_ready == frozenset({"joint_state_broadcaster", "g5_plot", "ankle_wrench",
+        "ankle_wrench_state_broadcaster", "ankle_wrench_plot_broadcaster"})
+    assert gz.loaded_at_ready == frozenset({"calibration_controller", "inverted_pendulum"})
+    mock = rs.KIND_PROFILES[rs.BackendKind.MOCK_BENCH]
+    assert mock.active_at_ready == frozenset({"joint_state_broadcaster", "g5_plot"})
+    assert mock.loaded_at_ready == frozenset()
+    real = rs.KIND_PROFILES[rs.BackendKind.REAL]
+    assert "/g5_plot/dynamic_joint_states" in real.bag_topics
+    assert "/ankle_wrench_plot_broadcaster/dynamic_joint_states" in real.bag_topics
+
+
+def test_workspace_defaults_to_riser_control_clone():
+    from perturbation_ui.backend.riser.settings import RiserSettings
+
+    assert RiserSettings.from_environ({"HOME": "/home/u"}).workspace_setup == "/home/u/riser-control/install/setup.bash"

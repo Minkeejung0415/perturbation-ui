@@ -42,14 +42,14 @@ class PendulumObserver:
             self._state = State.INACTIVE
 
     def on_request_result(self, name, success, stamp):
-        if name not in ("activate_pendulum", "return_to_vertical"):
+        if name not in ("activate_pendulum", "return_to_home"):
             raise ValueError(f"Unknown pendulum request: {name}")
         with self._lock:
             if not success or stamp < self._lifecycle_stamp:
                 return self._state
             if name == "activate_pendulum" and self._state == State.VERTICAL:
                 self._state = State.PENDULUM_ACTIVE
-            elif name == "return_to_vertical" and self._state in (
+            elif name == "return_to_home" and self._state in (
                 State.VERTICAL, State.PENDULUM_ACTIVE
             ):
                 self._start_return(stamp)

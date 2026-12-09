@@ -222,7 +222,7 @@ def test_gazebo_dev_settle_accepts_observed_roundoff_only(setup_service):
     try:
         for observer in (gazebo._observer, PendulumObserver()):
             observer.on_lifecycle("active", 0)
-            observer.on_request_result("return_to_vertical", True, 0)
+            observer.on_request_result("return_to_home", True, 0)
             for i in range(1, 6):
                 observer.on_angle(-0.0020000635, 0., i / 10)
         assert gazebo._observer.settled(.5)

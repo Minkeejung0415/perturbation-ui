@@ -74,7 +74,7 @@ def test_dev_abort_requests_return_without_deactivation():
     from perturbation_ui.backend.riser.abort import abort_to_vertical
     from perturbation_ui.backend.riser.pendulum import PendulumObserver, feed_from_port
     from perturbation_ui.backend.riser.settings import (
-        ACTIVATE_PENDULUM_SRV, BackendKind, PENDULUM, RETURN_TO_VERTICAL_SRV, RiserSettings,
+        ACTIVATE_PENDULUM_SRV, BackendKind, PENDULUM, RETURN_TO_HOME_SRV, RiserSettings,
     )
 
     ros = FakeRosPort.ready_for(BackendKind.GAZEBO)
@@ -92,6 +92,32 @@ def test_dev_abort_requests_return_without_deactivation():
 
     assert abort_to_vertical(ros, observer, settings=settings, angle_joint=settings.angle_joint,
                              clock=ros.mono, sleep=sleep) == ()
-    assert ros.calls[0][:2] == ("call_trigger", RETURN_TO_VERTICAL_SRV)
+    assert ros.calls[0][:2] == ("call_trigger", RETURN_TO_HOME_SRV)
     assert ros.controllers[PENDULUM] == "active"
     assert ros.events[-1]["csv_playback_may_continue"]
+
+
+def test_dev_abort_calls_return_to_home_not_return_to_vertical():
+    from fakes_riser import FakeRosPort
+    from perturbation_ui.backend.riser.abort import abort_to_vertical
+    from perturbation_ui.backend.riser.pendulum import PendulumObserver, feed_from_port
+    from perturbation_ui.backend.riser.settings import ACTIVATE_PENDULUM_SRV, BackendKind, PENDULUM, RiserSettings
+
+    ros = FakeRosPort.ready_for(BackendKind.GAZEBO)
+    settings = RiserSettings()
+    observer = PendulumObserver()
+    ros.switch_controllers([PENDULUM], [], 1)
+    feed_from_port(observer, ros, angle_joint=settings.angle_joint, now=0)
+    observer.on_request_result("activate_pendulum", ros.call_trigger(ACTIVATE_PENDULUM_SRV, 1).ok, 0)
+    ros.calls.clear()
+
+    def sleep(seconds):
+        ros.mono.advance(seconds)
+        ros.finish_return()
+
+    abort_to_vertical(ros, observer, settings=settings, angle_joint=settings.angle_joint,
+                      clock=ros.mono, sleep=sleep)
+    triggers = [c[1] for c in ros.calls if c[0] == "call_trigger"]
+    assert "/inverted_pendulum/return_to_home" in triggers
+    assert "/inverted_pendulum/return_to_vertical" not in triggers
+    assert ros.pendulum_state == "HOLDING"
