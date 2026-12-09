@@ -18,6 +18,7 @@ class PopenHandle:
         self.name, self.argv, self.pid = name, tuple(argv), process.pid
         self.pgid, self._process, self._owner = pgid, process, owner
         self._lines = deque(maxlen=2000)
+        self._swept = False
         self._condition = threading.Condition()
         self._reader = threading.Thread(target=self._drain, name=f"riser-output-{name}", daemon=True)
         self._reader.start()
@@ -77,6 +78,7 @@ class SubprocessProcessPort:
         if not isinstance(handle, PopenHandle) or handle._owner is not self._owner:
             raise RiserError("refusing to signal a process this UI did not start")
         if handle.poll() is not None:
+            self._sweep_group(handle)
             handle._reader.join(timeout=1)
             return handle.poll()
         for sig, grace in zip(self._signals, (sigint_grace_s, sigterm_grace_s, 5.0)):
@@ -94,6 +96,25 @@ class SubprocessProcessPort:
         if handle.poll() is not None:
             handle._reader.join(timeout=1)
         return handle.poll()
+
+    def _sweep_group(self, handle, *, grace_s=2.0):
+        # The leader can exit on its own (ros2 launch shuts down when a required
+        # spawner dies) while children such as `gz sim` survive in its process
+        # group and would hijack the next launch. A PGID is not reused while the
+        # group still has members, so signalling it once after the leader exits
+        # reaches only processes this UI started; an empty group raises
+        # ProcessLookupError.
+        if handle._swept:
+            return
+        handle._swept = True
+        for sig in self._signals[1:]:
+            try:
+                self._killpg(handle.pgid, sig)
+            except ProcessLookupError:
+                return
+            except OSError as exc:
+                raise RiserError(f"could not stop {handle.name} leftovers: {exc}") from exc
+            time.sleep(grace_s)
 
     def run(self, argv, env, timeout_s):
         try:

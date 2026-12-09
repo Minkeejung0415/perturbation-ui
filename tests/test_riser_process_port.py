@@ -57,12 +57,28 @@ def test_escalation_and_ownership():
         other.stop(handle)
 
 
-def test_exited_not_signalled():
+def test_exited_leader_group_swept_once(monkeypatch):
+    # A launch can exit on its own (required spawner died) leaving `gz sim`
+    # alive in its group; stop() must still clean the group, exactly once.
     sent = []
     obj, process, _ = port(kill=lambda *args: sent.append(args))
+    monkeypatch.setattr("perturbation_ui.backend.riser.process_port.time.sleep", lambda s: None)
     handle = obj.start("test", ["fake"], {})
     process.code = 3
-    assert obj.stop(handle) == 3 and not sent
+    assert obj.stop(handle) == 3
+    assert sent == [(123, 15), (123, 9)]
+    assert obj.stop(handle) == 3 and sent == [(123, 15), (123, 9)]
+
+
+def test_exited_leader_empty_group_is_clean(monkeypatch):
+    sent = []
+    def kill(group, sig):
+        sent.append(sig)
+        raise ProcessLookupError
+    obj, process, _ = port(kill=kill)
+    handle = obj.start("test", ["fake"], {})
+    process.code = 0
+    assert obj.stop(handle) == 0 and sent == [15]
 
 
 def test_run_timeout():
