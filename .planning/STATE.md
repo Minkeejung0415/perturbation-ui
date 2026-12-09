@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Waiting for ros-jazzy-ros2controlcli installation (07-02)
-stopped_at: 07-21 development Gazebo and mock verification passed; legacy cleanup and attended robot verification remain
-last_updated: "2026-12-09T09:43:57.130Z"
+stopped_at: Phase 07.1 UI-SPEC approved
+last_updated: "2026-12-09T09:50:44.481Z"
 last_activity: 2026-12-05 -- 07-01 complete; dev build passed; 07-02 awaits CLI package
 progress:
   total_phases: 10
@@ -124,12 +124,16 @@ MVS preset follow-up (2026-10-14): added explicit linear/log frequency-list help
 | 261127-g1j | Pendulum mass default 0 (use measured); Parameters schema trimmed to RISER-supported entries (others commented out, kept) | 2026-11-27 | (this commit) | Verified (162 focused passed; full suite 2 pre-existing failures) | [261127-g1j-default-inverted-pendulum-mass-to-0-use-](./quick/261127-g1j-default-inverted-pendulum-mass-to-0-use-/) |
 | 20261206 | RISER recorder marker delivery and UI warnings | 2026-12-06 | 0bcfeb7 | Verified in pytest, live ROS, and a filmed two-trial Gazebo run | [Recorder marker delivery](./quick/20261206-riser-recorder-marker-delivery/) |
 | 20261207 | RISER soft angle tooltips and controller label | 2026-12-07 | (this commit) | 122 focused tests passed | [RISER UI wording](./quick/20261207-riser-angle-tooltips-controller-label/) |
+| 261209-2dx | Retarget RISER adapter to dev backend a6e1541 (return_to_home, real readiness, launch docs) | 2026-12-09 | 90297fe | Verified: riser/architecture tests; Gazebo UI run 09 | [261209-2dx](./quick/261209-2dx-retarget-riser-adapter-to-dev-backend-a6/) |
+| fast | Sweep launch process group after the leader exits (orphaned gz sim) | 2026-12-09 | 2be9df5 | Unit tests; Gazebo UI run 09 | — |
+| 261209-37m | Retarget RISER controller and bag-topic names to a6e1541 (g5_plot) | 2026-12-09 | cfb8e9e | 388 passed, 6 skipped; Gazebo UI run 09 PASS | [261209-37m](./quick/261209-37m-retarget-riser-controller-names-a6e1541/) |
+| fast | RISER tab pendulum labels HOLDING / RETURN_TO_HOME | 2026-12-09 | 483c578 | Riser tests pass | — |
 
 ## Session
 
-**Last session:** 2026-12-07T01:52:46.069Z
-**Stopped at:** 07-21 development Gazebo and mock verification passed; legacy cleanup and attended robot verification remain
-**Resume file:** .planning/phases/07-riser-dev-backend-alignment-real-robot-and-gazebo-through-on/07-GAZEBO-EVIDENCE.md
+**Last session:** 2026-12-09T09:50:44.474Z
+**Stopped at:** Phase 07.1 UI-SPEC approved
+**Resume file:** .planning/phases/07.1-ui-driven-riser-robot-connection-connect-to-riserms-over-ssh/07.1-UI-SPEC.md
 
 ## Notes
 
