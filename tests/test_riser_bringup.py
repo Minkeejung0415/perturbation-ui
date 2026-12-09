@@ -183,11 +183,10 @@ def test_kind_profiles_gazebo_mock_unchanged_and_real_bag_topics_kept():
     from perturbation_ui.backend.riser import settings as rs
 
     gz = rs.KIND_PROFILES[rs.BackendKind.GAZEBO]
-    assert gz.active_at_ready == frozenset({"joint_state_broadcaster", "g5_plot", "ankle_wrench",
-        "ankle_wrench_state_broadcaster", "ankle_wrench_plot_broadcaster"})
+    assert gz.active_at_ready == frozenset({"g5_plot", "ankle_wrench", "ankle_wrench_plot_broadcaster"})
     assert gz.loaded_at_ready == frozenset({"calibration_controller", "inverted_pendulum"})
     mock = rs.KIND_PROFILES[rs.BackendKind.MOCK_BENCH]
-    assert mock.active_at_ready == frozenset({"joint_state_broadcaster", "g5_plot"})
+    assert mock.active_at_ready == frozenset({"g5_plot"})
     assert mock.loaded_at_ready == frozenset()
     real = rs.KIND_PROFILES[rs.BackendKind.REAL]
     assert "/g5_plot/dynamic_joint_states" in real.bag_topics
