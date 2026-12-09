@@ -150,8 +150,8 @@ CSV playback accepts one finite torque value in N·m per line, no header or time
 | Measure mass | `/ankle_wrench/measure_mass`, `Trigger` | Require successful empty tare and show measured result |
 | Multisine on/off | `/ankle_wrench/set_multisine`, `SetBool` | Configure before activation and show actual acknowledged state |
 | Play prepared CSV | `/ankle_wrench/play_perturbation`, `Trigger` | Prepare/upload/configure first; add completion and abort semantics |
-| Live position display | `/joint_states`, `/riser/physical_joint_states` | Name-based extraction, frames, units, bounded display updates |
-| Ankle-wrench display | `/ankle_wrench_state_broadcaster/dynamic_joint_states` | Decode named fields, sample time and valid flag |
+| Live position display | `/g5_plot/joint_states`, `/riser/physical_joint_states` | Name-based extraction, frames, units, bounded display updates |
+| Ankle-wrench display | `/ankle_wrench_plot_broadcaster/dynamic_joint_states` (25 Hz on a6e1541; the 1 kHz ankle_wrench_state_broadcaster was removed) | Decode named fields, sample time and valid flag |
 | Before/after perturbation plots | `/riser/plot/ankle_before_perturbation`, `/riser/plot/ankle_exported` | Enable `plot_telemetry`; distinguish display from recording |
 
 The ROS graph should be inspected on the installed build before finalizing endpoint names, action availability, and QoS. The source already establishes the named services and topics above; a service's existence does not mean its preconditions are satisfied.
