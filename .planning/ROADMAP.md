@@ -426,7 +426,7 @@ Plans:
 **Goal:** A researcher runs ExpMaster against RISER with no terminal steps: a desktop shortcut starts the app in WSL; the Robot connection panel picks the backend, connects to riserms over SSH (explicit host-key fingerprint confirmation, one-time password key install, key-only afterwards), starts/stops the detached robot bringup (always inhibited; motion enabled only by a confirmed relaunch, never while a trial is ARMED/RUNNING), sets the laptop ROS environment and attaches; disconnect and app close leave the robot running and reconnect re-attaches.
 **Requirements**: RCON-01, RCON-02, RCON-03, RCON-04, RCON-05, RCON-06, RCON-07, RCON-08, RCON-09, RCON-10 (proposed in 07.1-RESEARCH; decisions D-01..D-04 in 07.1-CONTEXT)
 **Depends on:** Phase 7 (and quick task 261209-2dx, merged)
-**Plans:** 19 plans
+**Plans:** 9/19 plans executed
 
 **Success criteria:**
 1. First Connect shows the robot's SHA256 ed25519 fingerprint and pins nothing until the researcher confirms; a changed host key is refused without a prompt; the smplab password is used once, never stored or logged (D-03).
@@ -439,17 +439,17 @@ Plans:
 
 Plans:
 **Wave 1**
-- [ ] 07.1-01-PLAN.md — Contracts (RobotConnection, internal seams), fakes, standin marker, .gitattributes, test baseline
-- [ ] 07.1-02-PLAN.md — Persisted connection settings with env overrides; CSV transfer uses panel SSH target
-- [ ] 07.1-03-PLAN.md — Laptop ROS env (discovery range, per-Context spike), app-private ROS_HOME + spawner-lock detection
-- [ ] 07.1-04-PLAN.md — WSL launcher, desktop-shortcut installer, operator docs
+- [x] 07.1-01-PLAN.md — Contracts (RobotConnection, internal seams), fakes, standin marker, .gitattributes, test baseline
+- [x] 07.1-02-PLAN.md — Persisted connection settings with env overrides; CSV transfer uses panel SSH target
+- [x] 07.1-03-PLAN.md — Laptop ROS env (discovery range, per-Context spike), app-private ROS_HOME + spawner-lock detection
+- [x] 07.1-04-PLAN.md — WSL launcher, desktop-shortcut installer, operator docs
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 07.1-05-PLAN.md — Remote bringup spec/recipe/script rendering; narrowed commissioning guard (TDD)
-- [ ] 07.1-06-PLAN.md — SSH target resolution, host-key probe and append-only trust store; in-process stand-in server
-- [ ] 07.1-07-PLAN.md — RiserService.reconfigure and backend-side run lock (TDD)
-- [ ] 07.1-08-PLAN.md — RobotConnectionService part 1: connect, trust prompt, password-once key install, re-attach, disconnect
-- [ ] 07.1-09-PLAN.md — Connection copy formatters and dialog builders (safe defaults)
+- [x] 07.1-05-PLAN.md — Remote bringup spec/recipe/script rendering; narrowed commissioning guard (TDD)
+- [x] 07.1-06-PLAN.md — SSH target resolution, host-key probe and append-only trust store; in-process stand-in server
+- [x] 07.1-07-PLAN.md — RiserService.reconfigure and backend-side run lock (TDD)
+- [x] 07.1-08-PLAN.md — RobotConnectionService part 1: connect, trust prompt, password-once key install, re-attach, disconnect
+- [x] 07.1-09-PLAN.md — Connection copy formatters and dialog builders (safe defaults)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 07.1-10-PLAN.md — Paramiko SSH connector: pinned key-only connect, key install, bash -s remote host
