@@ -8,9 +8,9 @@ from .ports import RiserError, TrialMarkerError, wait_for
 from .movement import ankle_consumers, movement_conflicts, switch_refusal_text
 from .pendulum import feed_from_port
 from .settings import ACTIVATE_PENDULUM_SRV, RETURN_TO_HOME_SRV, HOME_POSITION_PARAM
-from .settings import PENDULUM, ANKLE_WRENCH, CALIBRATION, JSB, WRENCH_STATE_BCAST, WRENCH_PLOT_BCAST, ANKLE_CONSUMERS
+from .settings import PENDULUM, ANKLE_WRENCH, CALIBRATION, G5_PLOT, WRENCH_PLOT_BCAST, ANKLE_CONSUMERS
 
-DEACTIVATE_ORDER = (PENDULUM, WRENCH_PLOT_BCAST, WRENCH_STATE_BCAST, JSB, ANKLE_WRENCH)
+DEACTIVATE_ORDER = (PENDULUM, WRENCH_PLOT_BCAST, G5_PLOT, ANKLE_WRENCH)
 
 
 def prepare_trial(ros, changes, *, settings, abort=None):

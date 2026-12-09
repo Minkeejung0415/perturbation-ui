@@ -4,8 +4,7 @@ from collections.abc import Iterable
 
 from .ports import CallResult, ControllerInfo
 from .settings import (
-    ANKLE_WRENCH, CALIBRATION, G5_PLOT, JSB, PENDULUM, PROFILE_SUFFIX,
-    WRENCH_PLOT_BCAST, WRENCH_STATE_BCAST,
+    ANKLE_WRENCH, CALIBRATION, G5_PLOT, PENDULUM, PROFILE_SUFFIX, WRENCH_PLOT_BCAST,
 )
 
 PURPOSES = ("calibrate", "arm", "start")
@@ -32,7 +31,7 @@ def movement_conflicts(controllers: Iterable[ControllerInfo], purpose: str) -> t
 
 
 def ankle_consumers(controllers: Iterable[ControllerInfo]) -> tuple[str, ...]:
-    broadcasters = {JSB, G5_PLOT, WRENCH_STATE_BCAST, WRENCH_PLOT_BCAST}
+    broadcasters = {G5_PLOT, WRENCH_PLOT_BCAST}
     return tuple(sorted(
         controller.name for controller in controllers
         if controller.state == "active"

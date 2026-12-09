@@ -10,9 +10,9 @@ from enum import Enum
 from dataclasses import dataclass
 
 DEFAULT_BAG_TOPICS: tuple[str, ...] = (
-    "/joint_states",
+    "/g5_plot/joint_states",
     "/riser/physical_joint_states",
-    "/ankle_wrench_state_broadcaster/dynamic_joint_states",
+    "/g5_plot/dynamic_joint_states",
     "/riser/force_plates/left/wrench",
     "/riser/force_plates/right/wrench",
     "/tf",
@@ -33,22 +33,20 @@ ANKLE_PIVOT_Z_M = 0.6477
 CALIBRATION = "calibration_controller"
 ANKLE_WRENCH = "ankle_wrench"
 PENDULUM = "inverted_pendulum"
-JSB = "joint_state_broadcaster"
-WRENCH_STATE_BCAST = "ankle_wrench_state_broadcaster"
+G5_PLOT = "g5_plot"
 WRENCH_PLOT_BCAST = "ankle_wrench_plot_broadcaster"
 
-ANKLE_CONSUMERS = (JSB, WRENCH_STATE_BCAST, WRENCH_PLOT_BCAST)
+# g5_plot is an unfiltered JointStateBroadcaster: it claims ankle_wrench/* states once reactivated after ankle_wrench.
+ANKLE_CONSUMERS = (G5_PLOT, WRENCH_PLOT_BCAST)
 LAUNCH_READY_CONTROLLERS = (
-    JSB,
+    G5_PLOT,
     CALIBRATION,
     ANKLE_WRENCH,
-    WRENCH_STATE_BCAST,
     WRENCH_PLOT_BCAST,
 )
 
 
 DEV_WORKSPACE_RELATIVE = "riser-control/install/setup.bash"
-G5_PLOT = "g5_plot"
 AXES = ("top", "torso", "hip", "bottom")
 PENDULUM_MODES = ("footplate", "backboard", "ml")
 PENDULUM_ANGLE_JOINT = {
@@ -94,12 +92,12 @@ class KindProfile:
 KIND_PROFILES = {
     BackendKind.GAZEBO: KindProfile(
         BackendKind.GAZEBO, True, True, True,
-        frozenset({JSB, G5_PLOT, ANKLE_WRENCH, WRENCH_STATE_BCAST, WRENCH_PLOT_BCAST}),
+        frozenset({G5_PLOT, ANKLE_WRENCH, WRENCH_PLOT_BCAST}),
         frozenset({CALIBRATION, PENDULUM}), "sim",
-        DEFAULT_BAG_TOPICS + (G5_PLOT_TOPIC,), "backboard", False, "Gazebo",
+        DEFAULT_BAG_TOPICS, "backboard", False, "Gazebo",
     ),
     BackendKind.MOCK_BENCH: KindProfile(
-        BackendKind.MOCK_BENCH, True, True, False, frozenset({JSB, G5_PLOT}),
+        BackendKind.MOCK_BENCH, True, True, False, frozenset({G5_PLOT}),
         frozenset(), "wall", (G5_PLOT_TOPIC, TRIAL_EVENT_TOPIC),
         "footplate", True, "mock G5 bench",
     ),
