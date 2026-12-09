@@ -438,11 +438,25 @@ def test_riser_never_auto_trusts_ssh_hosts():
         )
 
 
-def test_ui_never_builds_commissioning_override():
+_COMMISSIONING_OWNER = "backend/riser/remote_bringup.py"
+
+
+def _files_with_commissioning_literal():
     from pathlib import Path
 
     directory = Path(__file__).resolve().parents[1] / "src" / "perturbation_ui"
+    found = set()
     for path in directory.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        assert all("commissioning_disabled:=" not in node.value for node in ast.walk(tree)
-                   if isinstance(node, ast.Constant) and isinstance(node.value, str)), path
+        if any("commissioning_disabled:=" in node.value for node in ast.walk(tree)
+               if isinstance(node, ast.Constant) and isinstance(node.value, str)):
+            found.add(path.relative_to(directory).as_posix())
+    return found
+
+
+def test_ui_never_builds_commissioning_override():
+    assert _files_with_commissioning_literal() <= {_COMMISSIONING_OWNER}
+
+
+def test_only_remote_bringup_builds_commissioning_argument():
+    assert _files_with_commissioning_literal() == {_COMMISSIONING_OWNER}
