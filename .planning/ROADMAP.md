@@ -420,3 +420,13 @@ Plans:
 ---
 *Roadmap created: 2026-09-24*
 *Last updated: 2026-10-05 after inserting Phase 3.2 (Signal Generator)*
+
+### Phase 07.1: UI-driven RISER robot connection: connect to riserms over SSH from the UI (pinned host key, key install), start/stop the robot ROS bringup remotely with commissioning inhibited by default, set the laptop ROS environment and attach, like the myRIO flow with no terminal steps; desktop launcher for the app (INSERTED)
+
+**Goal:** [Urgent work - to be planned]
+**Requirements**: TBD
+**Depends on:** Phase 7
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 07.1 to break down)

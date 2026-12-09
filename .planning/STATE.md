@@ -1,19 +1,17 @@
 ---
-gsd_state_version: "1.0"
+gsd_state_version: 1.0
 milestone: v1.0
-current_phase: 07
+milestone_name: milestone
 status: Waiting for ros-jazzy-ros2controlcli installation (07-02)
 stopped_at: 07-21 development Gazebo and mock verification passed; legacy cleanup and attended robot verification remain
-last_updated: "2026-12-07T01:52:47.731Z"
-last_activity: 2026-12-05
-last_activity_desc: 07-01 complete; dev build passed; 07-02 awaits CLI package
-state_head: 230ea1dd7bb898961413f629305c712b7a926b14
+last_updated: "2026-12-09T09:43:57.130Z"
+last_activity: 2026-12-05 -- 07-01 complete; dev build passed; 07-02 awaits CLI package
 progress:
-  total_phases: 9
+  total_phases: 10
   completed_phases: 6
   total_plans: 92
   completed_plans: 88
-milestone_name: milestone
+  percent: 60
 ---
 
 # Project State
@@ -151,3 +149,4 @@ MVS preset follow-up (2026-10-14): added explicit linear/log frequency-list help
 - Phase 3.2 inserted after Phase 3: Signal Generator: generate Sine/SVS/MVS/Square waveforms in-app and add them to the schedule for quick tests without authoring a CSV library
 - Phase 6 added: RISER Gazebo backend: run full experiment through the UI against unmodified riser-control-main in WSL
 - Phase 7 added: RISER dev backend alignment — retarget to riser-control-development (real robot + Gazebo via one interface, pendulum state machine, abort = return_to_vertical, hardware-state monitor)
+- Phase 07.1 inserted after Phase 7: UI-driven RISER robot connection (SSH, remote bringup, attach) - user request 2026-12-09 (URGENT)
