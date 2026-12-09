@@ -202,3 +202,143 @@ def test_advanced_toggle_reveals_workspace_and_port(env):
     assert not workspace.isVisible()
     child(panel, QToolButton, "riserAdvancedToggle").setChecked(True)
     assert workspace.isVisible() and child(panel, QSpinBox, "riserPortSpin").isVisible()
+
+
+# ---------------------------------------------------------------- Task 2
+from PySide6.QtWidgets import QDialog
+
+from perturbation_ui.backend.robot_connection import HostKeyPrompt, PasswordPrompt
+
+
+def dialogs_named(panel, name):
+    return [d for d in panel.findChildren(QDialog, name) if d.isVisible()]
+
+
+def test_host_key_prompt_opens_one_nonblocking_dialog_and_accept(env):
+    panel, fake = env
+    prompt = HostKeyPrompt("riserms", "SHA256:abc", "ssh-ed25519")
+    set_state(env, step=ConnectionStep.AWAITING_TRUST, prompt=prompt)
+    set_state(env, step=ConnectionStep.AWAITING_TRUST, prompt=prompt)
+    panel.refresh()
+    found = dialogs_named(panel, "riserHostKeyDialog")
+    assert len(found) == 1
+    child(found[0], QPushButton, "riserHostKeyTrustButton").click()
+    assert ("answer_host_key", True) in fake.requested
+
+
+def test_host_key_refuse_and_close_refuse(env):
+    panel, fake = env
+    set_state(env, prompt=HostKeyPrompt("riserms", "SHA256:abc", "ssh-ed25519"))
+    dialogs_named(panel, "riserHostKeyDialog")[0].reject()
+    assert fake.requested.count(("answer_host_key", False)) == 1
+    assert ("answer_host_key", True) not in fake.requested
+
+
+def test_prompt_cleared_closes_dialog_without_answer(env):
+    panel, fake = env
+    set_state(env, prompt=HostKeyPrompt("riserms", "SHA256:abc", "ssh-ed25519"))
+    assert dialogs_named(panel, "riserHostKeyDialog")
+    set_state(env, prompt=None)
+    assert not dialogs_named(panel, "riserHostKeyDialog")
+    assert not any(r[0] == "answer_host_key" for r in fake.requested)
+
+
+def test_password_prompt_accept_clears_field_and_never_logs_password(env):
+    panel, fake = env
+    set_state(env, step=ConnectionStep.KEY_SETUP, prompt=PasswordPrompt("smplab", "riserms"))
+    dialog = dialogs_named(panel, "riserKeySetupDialog")[0]
+    field = child(dialog, QLineEdit, "riserKeySetupPassword")
+    field.setText("hunter2")
+    child(dialog, QPushButton, "riserKeySetupOk").click()
+    assert ("provide_password", True) in fake.requested
+    assert field.text() == ""
+    assert "hunter2" not in repr(fake.requested)
+
+
+def test_password_cancel_and_retry_text(env):
+    panel, fake = env
+    set_state(env, prompt=PasswordPrompt("smplab", "riserms", retry=True))
+    dialog = dialogs_named(panel, "riserKeySetupDialog")[0]
+    assert child(dialog, QLabel, "riserKeySetupRetry")
+    child(dialog, QPushButton, "riserKeySetupCancel").click()
+    assert ("provide_password", False) in fake.requested
+
+
+def test_plain_actions_have_no_dialog(env):
+    panel, fake = env
+    set_state(env, step=ConnectionStep.CONNECTED, bringup=BringupState.STOPPED,
+              allowed=frozenset({ACTION_CONNECT, ACTION_DISCONNECT, ACTION_START_ROBOT}))
+    for name in ("riserConnectButton", "riserDisconnectButton", "riserStartRobotButton"):
+        child(panel, QPushButton, name).click()
+    names = [r[0] for r in fake.requested if r[0] in ("connect", "disconnect", "start_robot")]
+    assert names == ["connect", "disconnect", "start_robot"]
+
+
+RUNNING = dict(step=ConnectionStep.CONNECTED, bringup=BringupState.RUNNING_ATTACHED,
+               motion=MotionState.INHIBITED,
+               allowed=frozenset({ACTION_DISCONNECT, ACTION_STOP_ROBOT, ACTION_ENABLE_MOTION}))
+
+
+def test_stop_robot_confirmation(env, monkeypatch):
+    panel, fake = env
+    set_state(env, **RUNNING)
+    stop = child(panel, QPushButton, "riserStopRobotButton")
+    monkeypatch.setattr(module, "confirm_stop_robot", lambda parent, host: False)
+    stop.click()
+    assert not any(r[0] == "stop_robot" for r in fake.requested)
+    monkeypatch.setattr(module, "confirm_stop_robot", lambda parent, host: True)
+    stop.click()
+    assert ("stop_robot", True) in fake.requested
+
+
+def test_enable_motion_dialog_confirm(env):
+    panel, fake = env
+    set_state(env, **RUNNING)
+    child(panel, QPushButton, "riserMotionToggleButton").click()
+    dialog = dialogs_named(panel, "riserEnableMotionDialog")[0]
+    confirm = child(dialog, QPushButton, "riserEnableMotionConfirm")
+    assert not confirm.isEnabled()
+    for i in (1, 2, 3):
+        child(dialog, QCheckBox, f"riserEnableConfirm{i}").setChecked(True)
+    confirm.click()
+    assert ("enable_motion", True) in fake.requested
+
+
+def test_enable_motion_keep_inhibited(env):
+    panel, fake = env
+    set_state(env, **RUNNING)
+    child(panel, QPushButton, "riserMotionToggleButton").click()
+    child(dialogs_named(panel, "riserEnableMotionDialog")[0], QPushButton, "riserEnableMotionKeep").click()
+    assert not any(r[0] == "enable_motion" for r in fake.requested)
+
+
+def test_inhibit_motion_confirmation(env, monkeypatch):
+    panel, fake = env
+    set_state(env, **{**RUNNING, "motion": MotionState.ENABLED,
+                      "allowed": frozenset({ACTION_DISCONNECT, ACTION_STOP_ROBOT, ACTION_INHIBIT_MOTION})})
+    monkeypatch.setattr(module, "confirm_inhibit_motion", lambda parent: True)
+    child(panel, QPushButton, "riserMotionToggleButton").click()
+    assert ("inhibit_motion", True) in fake.requested
+
+
+@pytest.mark.parametrize("state", ["ARMED", "RUNNING"])
+def test_run_lock_disables_and_forwards(env, state):
+    panel, fake = env
+    set_state(env, **RUNNING)
+    panel.on_run_state_changed(state)
+    assert fake.run_locked is True
+    for name in ("riserStartRobotButton", "riserStopRobotButton", "riserMotionToggleButton"):
+        assert not child(panel, QPushButton, name).isEnabled(), name
+    assert child(panel, QPushButton, "riserMotionToggleButton").toolTip() == \
+        "Not available while a trial is armed or running."
+    panel.on_run_state_changed("IDLE")
+    assert fake.run_locked is False
+    assert child(panel, QPushButton, "riserStopRobotButton").isEnabled()
+
+
+def test_disconnect_needs_no_confirmation(env, monkeypatch):
+    panel, fake = env
+    set_state(env, **RUNNING)
+    monkeypatch.setattr(module, "confirm_stop_robot", lambda *a: pytest.fail("no confirmation expected"))
+    child(panel, QPushButton, "riserDisconnectButton").click()
+    assert ("disconnect",) in fake.requested

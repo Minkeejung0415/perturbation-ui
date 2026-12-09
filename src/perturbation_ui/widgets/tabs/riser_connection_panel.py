@@ -472,6 +472,9 @@ class RiserConnectionPanel(QFrame):
                 ACTION_STOP_ROBOT: button_tooltip(ACTION_STOP_ROBOT, view),
                 ACTION_ENABLE_MOTION: button_tooltip(motion_action, view),
                 ACTION_SETUP_KEY: ""}
+        if locked:  # the formatter treats an allowed action as enabled; the lock wins (D-01)
+            for action in (ACTION_START_ROBOT, ACTION_STOP_ROBOT, ACTION_ENABLE_MOTION):
+                tips[action] = RUN_LOCK_TIP + (" Use ABORT first." if action == ACTION_STOP_ROBOT else "")
         for action, button in buttons.items():
             button.setEnabled(enabled[action])
             button.setToolTip(tips[action])
