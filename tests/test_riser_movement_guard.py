@@ -35,7 +35,7 @@ def test_live_ankle_consumers():
     controllers = [
         ControllerInfo("g5_plot", "active"),
         ControllerInfo("ankle_wrench_plot_broadcaster", "active"),
-        ControllerInfo("ankle_wrench_state_broadcaster", "inactive"),
+        ControllerInfo("calibration_controller", "inactive"),
         ControllerInfo("inverted_pendulum", "active", required_state_interfaces=("ankle_wrench/valid",)),
         ControllerInfo("consumer", "active", required_state_interfaces=("ankle_wrench/valid",)),
     ]
