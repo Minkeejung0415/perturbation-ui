@@ -23,9 +23,11 @@ from .connection_ports import (
     STATE_FOREIGN,
     STATE_RUNNING,
     STATE_SPAWNER_LOCK_HELD,
+    STATE_STARTED,
     STATE_STOPPED,
     STATE_STUCK,
     STATE_WORKSPACE_MISSING,
+    BringupSpec,
     HostKeyMismatch,
     HostUnreachable,
     KeyAuthRejected,
@@ -41,6 +43,7 @@ from .connection_settings import (
     validate_fields,
 )
 from .ports import RiserError
+from .remote_bringup import validate_spec
 from .worker import RiserWorker
 from ..robot_connection import (
     ACTION_CONNECT,
@@ -83,6 +86,10 @@ _SETTINGS_CHANGED = (
     "Settings changed while the robot session is attached. "
     "Disconnect the robot session (Stop RISER) before applying them."
 )
+# Close-path stop bound: driver int_timeout_s (30) + term_timeout_s (10) + 15 s slack.
+STOP_BOUND_S = 55.0
+_SESSION_STOP_WAIT_S = 10.0  # part of the 15 s slack
+_ATTACH_POLL_S = 0.25
 _SESSION_BUSY = "The robot session is busy. Try again when it has finished."
 
 
@@ -141,6 +148,8 @@ class RobotConnectionService:
         prompt_timeout_s: float = 300.0,
         connect_timeout_s: float = 10.0,
         tail_interval_s: float = 2.0,
+        sleep=time.sleep,
+        start_budget_s: float = 180.0,
     ) -> None:
         self._base = base_settings
         self._session = session
@@ -152,6 +161,7 @@ class RobotConnectionService:
         self._prompt_timeout_s = prompt_timeout_s
         self._connect_timeout_s = connect_timeout_s
         self._tail_interval_s = tail_interval_s
+        self._sleep = sleep
         self._lock = threading.RLock()
         self._answers: queue.Queue = queue.Queue(maxsize=1)
         self._closed = False
@@ -174,6 +184,7 @@ class RobotConnectionService:
             fields=fields_from_settings(self._cs),
             overridden=resolved.overridden,
             errors=tuple(resolved.notices)[-50:],
+            start_budget_s=float(start_budget_s),
         )
         self._worker = worker or RiserWorker(self._on_job_error)
 
@@ -228,8 +239,11 @@ class RobotConnectionService:
         self._set(busy=False, busy_text="", prompt=None)
 
     def robot_running(self) -> bool:
+        """True while a bringup (ours or foreign) is running, starting or stuck, as last known."""
         with self._lock:
-            return self._state.bringup in _RUNNING
+            return self._state.bringup in (
+                *_RUNNING, BringupState.STARTING, BringupState.STUCK, BringupState.FOREIGN
+            )
 
     def clear_errors(self) -> None:
         self._set(errors=())
@@ -646,16 +660,253 @@ class RobotConnectionService:
         finally:
             self._poll_pending = False
 
+    # ------------------------------------------------- bringup lifecycle (D-01/D-02)
+    def _spec(self, commissioning_disabled: bool) -> BringupSpec:
+        """The only place a BringupSpec is built; the flag is always passed explicitly."""
+        with self._lock:
+            f = self._state.fields
+        return BringupSpec(
+            commissioning_disabled=commissioning_disabled,
+            enabled_axes=f.enabled_axes,
+            force_plates=f.force_plates,
+            pendulum_mode=f.pendulum_mode,
+            ros_domain_id=f.ros_domain_id,
+            ros_setup=self._cs.remote_ros_setup,
+            workspace_setup=f.remote_workspace,
+        )
+
+    def _spec_problem(self, spec: BringupSpec, fields: ConnectionFields) -> str:
+        issues = validate_fields(settings_from_fields(fields, self._cs))
+        if issues:
+            return issues[0]
+        try:
+            validate_spec(spec)
+            self._recipe.launch_argv(spec)
+        except RiserError as exc:
+            return str(exc)
+        return ""
+
+    def _wait_session_stopped(self) -> None:
+        start = self._clock()
+        while True:
+            snap = self._session.snapshot()
+            if snap.step == SessionStep.DISCONNECTED and not snap.busy:
+                return
+            if self._clock() - start >= _SESSION_STOP_WAIT_S:
+                return
+            self._sleep(_ATTACH_POLL_S)
+
+    def _stop_bringup(self) -> bool:
+        """Stop the session, then the bringup; True only when it is confirmed gone (Pitfall 10)."""
+        self._set(bringup=BringupState.STOPPING)
+        if self._session.snapshot().step != SessionStep.DISCONNECTED:
+            self._session.stop()
+            self._wait_session_stopped()
+        self._attach_pending = False
+        confirmed = False
+        try:
+            status = self._driver.stop()
+            confirmed = status.state == STATE_STOPPED and self._driver.status().state == STATE_STOPPED
+        except RiserError:
+            confirmed = False
+        if confirmed:
+            self._set(bringup=BringupState.STOPPED, motion=MotionState.UNKNOWN,
+                      issue=None, issue_detail="")
+            return True
+        self._set(bringup=BringupState.STUCK, motion=MotionState.UNKNOWN,
+                  issue=ConnectionIssue.STOP_NOT_CONFIRMED, issue_detail="")
+        self._error("Stop not confirmed: the robot bringup may still be running")
+        return False
+
+    def _launch_and_attach(self, spec: BringupSpec, fields: ConnectionFields) -> bool:
+        """Start the bringup with ``spec`` and attach the session. True when attached."""
+        self._set(bringup=BringupState.STARTING, motion=MotionState.UNKNOWN,
+                  start_elapsed_s=0.0, issue=None, issue_detail="")
+        try:
+            status = self._driver.start(spec, self._recipe)
+        except RiserError:
+            self._set(bringup=BringupState.FAILED, start_elapsed_s=None)
+            self._error("Starting the robot failed")
+            return False
+        state = status.state
+        if state == STATE_WORKSPACE_MISSING:
+            self._set(bringup=BringupState.FAILED, start_elapsed_s=None,
+                      issue=ConnectionIssue.WORKSPACE_MISSING,
+                      issue_detail=status.detail or spec.workspace_setup)
+            return False
+        if state == STATE_EXITED:
+            self._set(bringup=BringupState.FAILED, start_elapsed_s=None,
+                      issue=ConnectionIssue.BRINGUP_EXITED, issue_detail=status.detail)
+            return False
+        if state == STATE_SPAWNER_LOCK_HELD:
+            self._set(bringup=BringupState.UNKNOWN, start_elapsed_s=None,
+                      issue=ConnectionIssue.SPAWNER_LOCK_HELD, issue_detail=status.detail)
+            return False
+        if state == STATE_FOREIGN:
+            self._set(bringup=BringupState.FOREIGN, start_elapsed_s=None,
+                      issue=ConnectionIssue.FOREIGN_BRINGUP)
+            return False
+        if state not in (STATE_STARTED, STATE_RUNNING):
+            self._set(bringup=BringupState.UNKNOWN, start_elapsed_s=None)
+            self._error("Starting the robot gave an unexpected result")
+            return False
+        motion = MotionState.INHIBITED if spec.commissioning_disabled else MotionState.ENABLED
+        self._set(bringup=BringupState.RUNNING_NOT_ATTACHED, motion=motion)
+        new = self._session_settings(fields)
+        snap = self._session.snapshot()
+        if snap.step == SessionStep.DISCONNECTED and not snap.busy:
+            if not self._session.reconfigure(new, self._transfer):
+                self._set(start_elapsed_s=None, issue=ConnectionIssue.INVALID_FIELD,
+                          issue_detail=_SESSION_BUSY)
+                return False
+            self._attached_settings, self._attached_target = new, self._target
+        base = tuple(snap.errors)
+        self._session.attach()
+        t0 = self._clock()
+        while True:
+            snap = self._session.snapshot()
+            new_errors = tuple(snap.errors) != base
+            if new_errors and snap.step in (SessionStep.DISCONNECTED, SessionStep.ERROR):
+                self._set(start_elapsed_s=None, issue=ConnectionIssue.ROS_NOT_VISIBLE)
+                return False
+            if (snap.step not in (SessionStep.DISCONNECTED, SessionStep.ERROR)
+                    and not new_errors and not snap.busy):
+                self._set(bringup=BringupState.RUNNING_ATTACHED, start_elapsed_s=None)
+                return True
+            elapsed = self._clock() - t0
+            self._set(start_elapsed_s=elapsed)
+            if self._closed:
+                return False
+            if elapsed >= self._state.start_budget_s:
+                # The bringup is left running; the researcher decides what to do (no auto stop).
+                self._set(start_elapsed_s=None, issue=ConnectionIssue.START_TIMEOUT)
+                return False
+            self._sleep(_ATTACH_POLL_S)
+
+    def _begin(self, name, text, fn, **changes) -> bool:
+        """Mark busy and enqueue ``fn``; roll the snapshot back if the worker refuses."""
+        with self._lock:
+            previous = self._state
+            self._state = replace(previous, busy=True, busy_text=text, **changes)
+        if not self._submit(name, fn):
+            with self._lock:
+                self._state = previous
+            return False
+        return True
+
+    def start_robot(self) -> bool:
+        """Always launches with motion inhibited (D-01)."""
+        with self._lock:
+            if (self._closed or self._driver is None
+                    or ACTION_START_ROBOT not in self._compute_allowed(self._state)):
+                return False
+            fields = self._state.fields
+        spec = self._spec(True)
+        problem = self._spec_problem(spec, fields)
+        if problem:
+            self._set(issue=ConnectionIssue.INVALID_FIELD, issue_detail=problem)
+            return False
+        return self._begin(
+            "start_robot", "Starting the robot...", lambda: self._start_job(spec, fields),
+            bringup=BringupState.STARTING, start_elapsed_s=0.0, issue=None, issue_detail="",
+        )
+
+    def _start_job(self, spec: BringupSpec, fields: ConnectionFields) -> None:
+        try:
+            self._launch_and_attach(spec, fields)
+        finally:
+            self._set(busy=False, busy_text="", start_elapsed_s=None)
+
+    def stop_robot(self, confirmed: bool) -> bool:
+        """Stops only a bringup this app started (D-02). Requires confirmation."""
+        if not confirmed:
+            return False
+        with self._lock:
+            if (self._closed or self._driver is None
+                    or ACTION_STOP_ROBOT not in self._compute_allowed(self._state)):
+                return False
+        return self._begin("stop_robot", "Stopping the robot...", self._stop_job,
+                           issue=None, issue_detail="")
+
+    def _stop_job(self) -> None:
+        try:
+            self._stop_bringup()
+        finally:
+            self._set(busy=False, busy_text="")
+
+    def enable_motion(self, confirmed: bool) -> bool:
+        """Confirmed relaunch with motion enabled (D-01)."""
+        return self._relaunch(commissioning_disabled=False, confirmed=confirmed)
+
+    def inhibit_motion(self, confirmed: bool) -> bool:
+        """Confirmed relaunch with motion inhibited (D-01)."""
+        return self._relaunch(commissioning_disabled=True, confirmed=confirmed)
+
+    def _relaunch_blocked(self, commissioning_disabled: bool) -> bool:
+        """Guards shared by the call and the job (busy is checked by the caller)."""
+        s = self._state
+        if (self._closed or self._driver is None or s.step != ConnectionStep.CONNECTED
+                or s.run_locked or s.bringup not in _RUNNING):
+            return True
+        target = MotionState.INHIBITED if commissioning_disabled else MotionState.ENABLED
+        if s.motion == target:
+            return True
+        return self._session.snapshot().step == SessionStep.TRIAL_ACTIVE
+
+    def _relaunch(self, commissioning_disabled: bool, confirmed: bool) -> bool:
+        if not confirmed:
+            return False
+        with self._lock:
+            if self._state.busy or self._relaunch_blocked(commissioning_disabled):
+                return False
+            fields = self._state.fields
+        spec = self._spec(commissioning_disabled)
+        problem = self._spec_problem(spec, fields)
+        if problem:
+            self._set(issue=ConnectionIssue.INVALID_FIELD, issue_detail=problem)
+            return False
+        text = "Inhibiting motion..." if commissioning_disabled else "Enabling motion..."
+        return self._begin(
+            "relaunch", text, lambda: self._relaunch_job(spec, fields),
+            issue=None, issue_detail="",
+        )
+
+    def _relaunch_job(self, spec: BringupSpec, fields: ConnectionFields) -> None:
+        try:
+            with self._lock:
+                blocked = self._relaunch_blocked(spec.commissioning_disabled)
+                locked = self._state.run_locked
+            if blocked:
+                if locked:
+                    self._set(issue=ConnectionIssue.RUN_LOCKED)
+                return
+            if not self._stop_bringup():
+                return  # stuck: never relaunch over a live process (Pitfall 10)
+            self._launch_and_attach(spec, fields)
+        finally:
+            self._set(busy=False, busy_text="", start_elapsed_s=None)
+
     # --------------------------------------------------------------- lifecycle
     def shutdown(self, stop_robot: bool = False) -> None:
-        """Close SSH and the worker. The remote bringup is left running (D-02)."""
+        """Close SSH and the worker. The remote bringup is left running (D-02).
+
+        With ``stop_robot=True`` an app-started bringup is stopped first (session stop, then
+        bringup stop). This blocks for at most STOP_BOUND_S (driver int 30 s + term 10 s + 15 s)
+        and is for non-GUI callers only; the window-close path uses the asynchronous stop_robot.
+        """
         with self._lock:
+            ours = self._state.bringup in _RUNNING and self._driver is not None
             self._closed = True
             host = self._host
         try:
             self._answers.put_nowait((None,))  # unblock a pending prompt
         except queue.Full:
             pass
+        if stop_robot and ours and host is not None:
+            try:
+                self._stop_bringup()
+            except Exception:
+                self._error("Stopping the robot failed")
         if host is not None:
             try:
                 host.close()

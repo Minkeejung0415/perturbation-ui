@@ -697,3 +697,523 @@ def test_settings_saved_on_successful_connect_only(tmp_path):
         assert stored.backend == "real"
     finally:
         r.close()
+
+
+# ------------------------------------------------- 07.1-12 Task 1: start / stop
+from perturbation_ui.backend.riser.connection import STOP_BOUND_S  # noqa: E402
+from perturbation_ui.backend.riser.connection_ports import BringupSpec  # noqa: E402
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, seconds):
+        self.t += seconds
+
+
+def make_rig(tmp_path, **kw):
+    clock = FakeClock()
+    r = Rig(tmp_path, clock=clock, sleep=clock.sleep, **kw)
+    r.clock = clock
+    return r
+
+
+def started(tmp_path, **kw):
+    """Connected rig with an app-started inhibited bringup attached."""
+    r = make_rig(tmp_path, **kw)
+    r.connect()
+    r.session.attach_succeeds = True
+    assert r.svc.start_robot()
+    snap = r.settle()
+    assert snap.bringup == BringupState.RUNNING_ATTACHED
+    return r
+
+
+def log_calls(r):
+    log: list = []
+    start, stop = r.driver.start, r.driver.stop
+    r.driver.start = lambda spec, recipe: (log.append(("driver.start", spec.commissioning_disabled)),
+                                           start(spec, recipe))[1]
+    r.driver.stop = lambda: (log.append(("driver.stop",)), stop())[1]
+    s_stop, s_attach = r.session.stop, r.session.attach
+    r.session.stop = lambda: (log.append(("session.stop",)), s_stop())[1]
+    r.session.attach = lambda: (log.append(("session.attach",)), s_attach())[1]
+    return log
+
+
+def test_start_robot_builds_inhibited_spec_and_attaches(tmp_path):
+    r = make_rig(tmp_path)
+    try:
+        r.connect()
+        r.session.attach_succeeds = True
+        assert r.svc.start_robot()
+        snap = r.settle()
+        f = snap.fields
+        assert r.driver.starts == [BringupSpec(
+            commissioning_disabled=True, enabled_axes=f.enabled_axes, force_plates=f.force_plates,
+            pendulum_mode=f.pendulum_mode, ros_domain_id=f.ros_domain_id,
+            ros_setup="/opt/ros/jazzy/setup.bash", workspace_setup=f.remote_workspace)]
+        assert snap.bringup == BringupState.RUNNING_ATTACHED
+        assert snap.motion == MotionState.INHIBITED
+        assert snap.issue is None and snap.start_elapsed_s is None
+        assert r.session.reconfigured
+    finally:
+        r.close()
+
+
+def test_start_robot_progress_increases_while_attaching(tmp_path):
+    r = make_rig(tmp_path)
+    seen: list = []
+    try:
+        r.connect()
+        orig = r.session.snapshot
+
+        def snap():
+            seen.append(r.svc._state.start_elapsed_s)
+            if r.clock.t > 1.0:
+                r.session.state = dataclasses.replace(r.session.state, step=SessionStep.CONNECTED)
+            return orig()
+
+        r.session.snapshot = snap
+        assert r.svc.start_robot()
+        assert r.settle().bringup == BringupState.RUNNING_ATTACHED
+        values = [v for v in seen if v is not None]
+        assert values and values == sorted(values) and values[-1] > values[0]
+    finally:
+        r.close()
+
+
+def test_start_refused_when_not_connected(tmp_path):
+    r = make_rig(tmp_path)
+    try:
+        assert r.svc.start_robot() is False and r.driver.starts == []
+    finally:
+        r.close()
+
+
+@pytest.mark.parametrize("setup", ["running", "foreign", "run_locked"])
+def test_start_refused_states(tmp_path, setup):
+    r = make_rig(tmp_path)
+    try:
+        if setup == "running":
+            r.driver.running = True
+        if setup == "foreign":
+            r.driver.foreign_count = 1
+        r.connect()
+        if setup == "run_locked":
+            r.svc.set_run_locked(True)
+        assert r.svc.start_robot() is False
+        assert r.driver.starts == []
+    finally:
+        r.close()
+
+
+def test_start_refused_with_invalid_field(tmp_path):
+    r = make_rig(tmp_path)
+    try:
+        r.connect()
+        bad = dataclasses.replace(r.svc.snapshot().fields, ros_domain_id=999)
+        r.svc._set(fields=bad)
+        assert r.svc.start_robot() is False
+        snap = r.svc.snapshot()
+        assert snap.issue == ConnectionIssue.INVALID_FIELD and snap.issue_detail
+        assert r.driver.starts == []
+    finally:
+        r.close()
+
+
+def test_start_refused_without_force_plates_in_ml_mode(tmp_path):
+    r = make_rig(tmp_path)
+    try:
+        r.connect()
+        bad = dataclasses.replace(
+            r.svc.snapshot().fields, pendulum_mode="ml", force_plates=False,
+            enabled_axes=("bottom", "hip", "torso"))
+        r.svc._set(fields=bad)
+        assert r.svc.start_robot() is False
+        snap = r.svc.snapshot()
+        assert snap.issue == ConnectionIssue.INVALID_FIELD
+        assert "force plates" in snap.issue_detail.lower()
+        assert r.driver.starts == []
+    finally:
+        r.close()
+
+
+def test_start_workspace_missing(tmp_path):
+    r = make_rig(tmp_path)
+    try:
+        r.connect()
+        r.driver.workspace_missing = True
+        assert r.svc.start_robot()
+        snap = r.settle()
+        assert snap.bringup == BringupState.FAILED
+        assert snap.issue == ConnectionIssue.WORKSPACE_MISSING
+        assert snap.issue_detail == snap.fields.remote_workspace
+    finally:
+        r.close()
+
+
+def test_start_bringup_exited(tmp_path):
+    r = make_rig(tmp_path)
+    try:
+        r.connect()
+        r.driver.exit_after_start = True
+        assert r.svc.start_robot()
+        snap = r.settle()
+        assert snap.bringup == BringupState.FAILED and snap.issue == ConnectionIssue.BRINGUP_EXITED
+    finally:
+        r.close()
+
+
+def test_start_spawner_lock_held_surfaces_issue(tmp_path):
+    r = make_rig(tmp_path)
+    try:
+        r.connect()
+        r.driver.spawner_lock_held = True
+        orig = r.driver.start
+
+        def start(spec, recipe):
+            return dataclasses.replace(orig(spec, recipe), detail="/tmp/spawner.lock")
+
+        r.driver.start = start
+        assert r.svc.start_robot()
+        snap = r.settle()
+        assert snap.issue == ConnectionIssue.SPAWNER_LOCK_HELD
+        assert snap.issue_detail == "/tmp/spawner.lock"
+        assert r.driver.starts == []
+    finally:
+        r.close()
+
+
+def test_start_timeout_leaves_bringup_running(tmp_path):
+    r = make_rig(tmp_path, start_budget_s=5.0)
+    try:
+        r.connect()  # session never attaches
+        assert r.svc.start_robot()
+        snap = r.settle()
+        assert snap.issue == ConnectionIssue.START_TIMEOUT
+        assert snap.bringup == BringupState.RUNNING_NOT_ATTACHED
+        assert r.driver.running and r.driver.stops == 0
+        assert snap.start_elapsed_s is None
+    finally:
+        r.close()
+
+
+def test_start_ros_not_visible_when_session_errors(tmp_path):
+    r = make_rig(tmp_path)
+    try:
+        r.connect()
+
+        def sleep(d):
+            r.session.state = dataclasses.replace(r.session.state, errors=("no ROS graph",))
+            r.clock.sleep(d)
+
+        r.svc._sleep = sleep
+        assert r.svc.start_robot()
+        snap = r.settle()
+        assert snap.issue == ConnectionIssue.ROS_NOT_VISIBLE
+        assert snap.bringup == BringupState.RUNNING_NOT_ATTACHED
+        assert r.driver.stops == 0
+    finally:
+        r.close()
+
+
+def test_stop_robot_requires_confirmation(tmp_path):
+    r = started(tmp_path)
+    try:
+        assert r.svc.stop_robot(False) is False
+        assert r.driver.stops == 0
+    finally:
+        r.close()
+
+
+def test_stop_robot_stops_session_then_bringup(tmp_path):
+    r = started(tmp_path)
+    try:
+        log = log_calls(r)
+        assert r.svc.stop_robot(True)
+        snap = r.settle()
+        assert [c[0] for c in log] == ["session.stop", "driver.stop"]
+        assert snap.bringup == BringupState.STOPPED and snap.motion == MotionState.UNKNOWN
+    finally:
+        r.close()
+
+
+def test_stop_robot_stuck_reports_stop_not_confirmed(tmp_path):
+    r = started(tmp_path)
+    try:
+        r.driver.stuck = True
+        assert r.svc.stop_robot(True)
+        snap = r.settle()
+        assert snap.bringup == BringupState.STUCK
+        assert snap.issue == ConnectionIssue.STOP_NOT_CONFIRMED
+    finally:
+        r.close()
+
+
+def test_stop_robot_refused_for_foreign(tmp_path):
+    r = make_rig(tmp_path)
+    try:
+        r.driver.foreign_count = 1
+        r.connect()
+        assert r.svc.stop_robot(True) is False
+        assert r.driver.stops == 0
+    finally:
+        r.close()
+
+
+def test_stop_robot_refused_when_run_locked(tmp_path):
+    r = started(tmp_path)
+    try:
+        r.svc.set_run_locked(True)
+        assert r.svc.stop_robot(True) is False
+        assert r.driver.stops == 0
+    finally:
+        r.close()
+
+
+# ------------------------------------------------- 07.1-12 Task 2: enable / inhibit
+def _assert_no_relaunch(r, fn):
+    n_start, n_stop = len(r.driver.starts), r.driver.stops
+    assert fn() is False
+    assert len(r.driver.starts) == n_start and r.driver.stops == n_stop
+
+
+def test_enable_motion_requires_confirmation(tmp_path):
+    r = started(tmp_path)
+    try:
+        _assert_no_relaunch(r, lambda: r.svc.enable_motion(False))
+    finally:
+        r.close()
+
+
+def test_enable_motion_relaunch_sequence(tmp_path):
+    r = started(tmp_path)
+    try:
+        r.session.state = dataclasses.replace(r.session.state, motion_confirmed=True)
+        log = log_calls(r)
+        states: list = []
+        orig = r.svc._set
+
+        def spy(**ch):
+            if "bringup" in ch:
+                states.append(ch["bringup"])
+            orig(**ch)
+
+        r.svc._set = spy
+        assert r.svc.enable_motion(True)
+        snap = r.settle()
+        assert [c[0] for c in log] == [
+            "session.stop", "driver.stop", "driver.start", "session.attach"]
+        assert log[2] == ("driver.start", False)
+        assert r.driver.starts[-1].commissioning_disabled is False
+        assert states == [BringupState.STOPPING, BringupState.STOPPED, BringupState.STARTING,
+                          BringupState.RUNNING_NOT_ATTACHED, BringupState.RUNNING_ATTACHED]
+        assert snap.bringup == BringupState.RUNNING_ATTACHED
+        assert snap.motion == MotionState.ENABLED
+        assert r.session.snapshot().motion_confirmed is False
+        assert "inhibit_motion" in snap.allowed
+    finally:
+        r.close()
+
+
+def test_inhibit_motion_relaunches_inhibited(tmp_path):
+    r = started(tmp_path)
+    try:
+        assert r.svc.enable_motion(True)
+        r.settle()
+        assert r.svc.inhibit_motion(True)
+        snap = r.settle()
+        assert r.driver.starts[-1].commissioning_disabled is True
+        assert snap.motion == MotionState.INHIBITED and snap.bringup == BringupState.RUNNING_ATTACHED
+    finally:
+        r.close()
+
+
+def test_enable_motion_refusals(tmp_path):
+    r = started(tmp_path)
+    try:
+        r.svc.set_run_locked(True)
+        _assert_no_relaunch(r, lambda: r.svc.enable_motion(True))
+        r.svc.set_run_locked(False)
+        r.session.state = dataclasses.replace(r.session.state, step=SessionStep.TRIAL_ACTIVE)
+        _assert_no_relaunch(r, lambda: r.svc.enable_motion(True))
+        r.session.state = dataclasses.replace(r.session.state, step=SessionStep.CONNECTED)
+        r.svc._set(busy=True)
+        _assert_no_relaunch(r, lambda: r.svc.enable_motion(True))
+        r.svc._set(busy=False)
+        _assert_no_relaunch(r, lambda: r.svc.inhibit_motion(True))  # already INHIBITED
+    finally:
+        r.close()
+
+
+def test_enable_motion_refused_when_not_connected(tmp_path):
+    r = make_rig(tmp_path)
+    try:
+        _assert_no_relaunch(r, lambda: r.svc.enable_motion(True))
+    finally:
+        r.close()
+
+
+def test_enable_motion_refused_when_foreign(tmp_path):
+    r = make_rig(tmp_path)
+    try:
+        r.driver.foreign_count = 1
+        r.connect()
+        _assert_no_relaunch(r, lambda: r.svc.enable_motion(True))
+    finally:
+        r.close()
+
+
+def test_enable_motion_refused_when_bringup_stopped(tmp_path):
+    r = make_rig(tmp_path)
+    try:
+        r.connect()
+        _assert_no_relaunch(r, lambda: r.svc.enable_motion(True))
+    finally:
+        r.close()
+
+
+def test_enable_motion_refused_when_already_enabled(tmp_path):
+    r = started(tmp_path)
+    try:
+        assert r.svc.enable_motion(True)
+        r.settle()
+        _assert_no_relaunch(r, lambda: r.svc.enable_motion(True))
+    finally:
+        r.close()
+
+
+def test_relaunch_guards_recheck_inside_job(tmp_path):
+    r = started(tmp_path)
+    try:
+        r.svc._set(busy=True)
+        r.svc.set_run_locked(True)
+        r.svc._relaunch_job(r.svc._spec(False), r.svc.snapshot().fields)
+        assert r.driver.stops == 0 and len(r.driver.starts) == 1
+        assert r.svc.snapshot().issue == ConnectionIssue.RUN_LOCKED
+        assert r.svc.snapshot().busy is False
+    finally:
+        r.close()
+
+
+def test_relaunch_stuck_stop_aborts_without_start(tmp_path):
+    r = started(tmp_path)
+    try:
+        r.driver.stuck = True
+        assert r.svc.enable_motion(True)
+        snap = r.settle()
+        assert snap.issue == ConnectionIssue.STOP_NOT_CONFIRMED
+        assert snap.motion == MotionState.UNKNOWN and snap.bringup == BringupState.STUCK
+        assert len(r.driver.starts) == 1
+    finally:
+        r.close()
+
+
+@pytest.mark.parametrize("knob,issue", [
+    ("workspace_missing", ConnectionIssue.WORKSPACE_MISSING),
+    ("exit_after_start", ConnectionIssue.BRINGUP_EXITED),
+    ("spawner_lock_held", ConnectionIssue.SPAWNER_LOCK_HELD),
+])
+def test_relaunch_start_failure_leaves_motion_unknown(tmp_path, knob, issue):
+    r = started(tmp_path)
+    try:
+        setattr(r.driver, knob, True)
+        assert r.svc.enable_motion(True)
+        snap = r.settle()
+        assert snap.issue == issue and snap.motion == MotionState.UNKNOWN
+        # No retry (and never with another flag): at most the single enabling attempt was made.
+        assert [s.commissioning_disabled for s in r.driver.starts] in ([True], [True, False])
+    finally:
+        r.close()
+
+
+def test_motion_is_never_enabled_implicitly(tmp_path):
+    r = make_rig(tmp_path)
+    try:
+        r.connect()
+        r.session.attach_succeeds = True
+        r.svc.start_robot()
+        r.settle()
+        r.svc.poll()
+        r.svc.stop_robot(False)
+        r.svc.inhibit_motion(True)
+        r.svc.enable_motion(False)
+        r.svc.stop_robot(True)
+        r.settle()
+        r.svc.disconnect()
+        r.settle()
+        r.connect()
+        r.svc.start_robot()
+        r.settle()
+        r.svc.disconnect()
+        r.settle()
+        r.driver.running, r.driver.commissioning_disabled = True, True
+        r.connect()  # re-attach
+        r.svc.set_run_locked(True)
+        r.svc.start_robot()
+        r.svc.set_run_locked(False)
+        assert r.driver.starts and all(s.commissioning_disabled is True for s in r.driver.starts)
+    finally:
+        r.close()
+
+
+def test_only_one_enabling_literal_in_service_source():
+    import inspect
+
+    import perturbation_ui.backend.riser.connection as mod
+
+    assert inspect.getsource(mod).count("commissioning_disabled=False") == 1
+
+
+def test_robot_running_reflects_bringup_state(tmp_path):
+    r = make_rig(tmp_path)
+    try:
+        assert r.svc.robot_running() is False
+        for state, expected in [
+            (BringupState.RUNNING_ATTACHED, True), (BringupState.RUNNING_NOT_ATTACHED, True),
+            (BringupState.STARTING, True), (BringupState.STUCK, True), (BringupState.FOREIGN, True),
+            (BringupState.STOPPED, False), (BringupState.UNKNOWN, False), (BringupState.FAILED, False),
+        ]:
+            r.svc._set(bringup=state)
+            assert r.svc.robot_running() is expected, state
+    finally:
+        r.close()
+
+
+def test_shutdown_default_leaves_bringup_running(tmp_path):
+    r = started(tmp_path)
+    r.svc.shutdown()
+    assert r.driver.stops == 0 and r.driver.running
+
+
+def test_shutdown_stop_robot_stops_session_then_bringup_then_closes(tmp_path):
+    r = started(tmp_path)
+    log = log_calls(r)
+    host = r.connector.host
+    r.svc.shutdown(stop_robot=True)
+    assert [c[0] for c in log] == ["session.stop", "driver.stop"]
+    assert host.closed and not r.driver.running
+
+
+def test_shutdown_stop_robot_leaves_foreign_alone(tmp_path):
+    r = make_rig(tmp_path)
+    r.driver.foreign_count = 1
+    r.connect()
+    r.svc.shutdown(stop_robot=True)
+    assert r.driver.stops == 0
+
+
+def test_shutdown_stop_bound_documented_and_session_wait_within_it(tmp_path):
+    assert STOP_BOUND_S == 30 + 10 + 15
+    r = started(tmp_path)
+    r.session.stop = lambda: True  # session never reaches DISCONNECTED
+    r.session.state = dataclasses.replace(r.session.state, step=SessionStep.CONNECTED)
+    t0 = r.clock.t
+    r.svc.shutdown(stop_robot=True)
+    assert r.clock.t - t0 <= 15  # session wait fits the 15 s slack of the 55 s bound
+    assert r.driver.stops == 1
