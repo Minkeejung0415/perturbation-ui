@@ -275,7 +275,11 @@ class RobotConnectionService:
             if ACTION_SELECT_BACKEND not in self._compute_allowed(self._state):
                 return False
             current = self._state
-        if choice != BackendChoice.REAL:
+        if choice == BackendChoice.REAL:
+            session = self._session.snapshot()
+            if session.step != SessionStep.DISCONNECTED or session.busy:
+                return False
+        else:
             kind = rs.BackendKind(choice.value)
             if not self._session.reconfigure(replace(self._base, backend_kind=kind), None):
                 return False
@@ -806,6 +810,10 @@ class RobotConnectionService:
                     or ACTION_START_ROBOT not in self._compute_allowed(self._state)):
                 return False
             fields = self._state.fields
+        session = self._session.snapshot()
+        if session.step != SessionStep.DISCONNECTED or session.busy:
+            self._set(issue=ConnectionIssue.INVALID_FIELD, issue_detail=_SESSION_BUSY)
+            return False
         spec = self._spec(True)
         problem = self._spec_problem(spec, fields)
         if problem:

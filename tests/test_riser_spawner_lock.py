@@ -13,6 +13,20 @@ from perturbation_ui.backend.riser.spawner_lock import (
     SPAWNER_WAIT_MARKERS, SpawnerLockError, spawner_lock_held, spawner_lock_message, spawner_lock_path,
 )
 from perturbation_ui.backend.riser import bringup
+from perturbation_ui.backend.riser import service as riser_service
+
+
+def test_dev_launch_checks_spawner_lock_before_loading_ros(monkeypatch):
+    from types import SimpleNamespace
+
+    def refuse(env):
+        assert env["ROS_HOME"] == "/tmp/riser-test-ros"
+        raise SpawnerLockError("controller spawner lock held")
+
+    monkeypatch.setattr(riser_service, "check_spawner_lock_free", refuse)
+    session = SimpleNamespace(settings=RiserSettings(ros_home="/tmp/riser-test-ros"))
+    with pytest.raises(SpawnerLockError, match="controller spawner lock"):
+        riser_service.RiserService._connect_dev(session, launch=True)
 
 
 def test_lock_path():

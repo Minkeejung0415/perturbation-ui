@@ -79,6 +79,20 @@ def test_refused_when_closed(tmp_path):
     assert service.reconfigure(replace(service.settings, backend_kind=BackendKind.REAL), None) is False
 
 
+def test_shutdown_leaves_idle_remote_attachment_without_motion_commands(tmp_path, monkeypatch):
+    from perturbation_ui.backend.riser import service as riser_service
+
+    session, _ = make(tmp_path, dev=True, settings=RiserSettings(backend_kind=BackendKind.REAL))
+    session.ros.connect({})
+    session._set(step=Step.CONNECTED, attached=True)
+    calls = []
+    monkeypatch.setattr(riser_service.abort, "abort_to_vertical",
+                        lambda *args, **kwargs: calls.append("abort") or ())
+    session.shutdown()
+    assert calls == []
+    assert not session.ros.is_connected()
+
+
 def test_refused_with_trial_context(svc):
     service, _ = svc
     service._trial = {"x": 1}

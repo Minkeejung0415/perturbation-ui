@@ -166,6 +166,13 @@ def test_select_backend_refused_when_session_refuses(rig):
     assert rig.svc.snapshot().fields.backend == BackendChoice.REAL
 
 
+def test_real_selection_refused_while_simulation_is_connected(rig):
+    assert rig.svc.select_backend(BackendChoice.GAZEBO)
+    rig.session.state = dataclasses.replace(rig.session.state, step=SessionStep.CONNECTED)
+    assert not rig.svc.select_backend(BackendChoice.REAL)
+    assert rig.svc.snapshot().fields.backend == BackendChoice.GAZEBO
+
+
 
 
 def test_update_fields_applies_valid_and_rejects_invalid(rig):

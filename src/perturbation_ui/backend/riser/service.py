@@ -14,7 +14,8 @@ from .commands import launch_argv, mock_bench_launch_argv, pkg_share_argv, spawn
 from .pendulum import PendulumObserver, feed_from_port
 from .paths import require_safe_abs_path, session_cache_dir
 from .ports import RiserError, TrialStatus
-from .settings import ANKLE_WRENCH, BackendKind, MOTOR_SUFFIX, PENDULUM, CALIBRATION, SETTLE_ANGLE_RAD
+from .settings import ANKLE_WRENCH, BackendKind, MOTOR_SUFFIX, PENDULUM, CALIBRATION, SETTLE_ANGLE_RAD, effective_ros_home
+from .spawner_lock import check_spawner_lock_free
 from .worker import RiserWorker
 
 ALLOWED_ACTIONS = {step: frozenset(actions) for step, actions in {
@@ -191,6 +192,8 @@ class RiserService:
 
     def _connect_dev(self, *, launch, headless=False):
         profile = self.settings.profile
+        if launch:
+            check_spawner_lock_free({"ROS_HOME": effective_ros_home(self.settings)})
         self._env = self.proc.ros_env()
         self.ros.set_time_mode(profile.time_mode)
         self.ros.connect(self._env)
@@ -579,8 +582,9 @@ class RiserService:
                 and self._launch_handle is not None)
 
     def _stop_owned(self):
+        closing_idle_attachment = self._dev and self._closed and self._launch_handle is None and self._trial is None
         if (self.ros.is_connected() and (not self._dev or self.settings.profile.has_pendulum)
-                and not self._closing_owned_simulation()):
+                and not self._closing_owned_simulation() and not closing_idle_attachment):
             if self._dev:
                 self._observe(self._clock())
                 problems = abort.abort_to_vertical(self.ros, self._observer, settings=self.settings,
