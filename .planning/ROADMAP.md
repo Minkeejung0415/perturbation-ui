@@ -462,7 +462,7 @@ Plans:
 - [x] 07.1-15-PLAN.md — Composition root, MainWindow close prompt and run lock, RISER tab integration
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 07.1-16-PLAN.md — Recorded flow (a) Gazebo scenarios with fix-and-repeat loop
+- [x] 07.1-16-PLAN.md — Recorded flow (a) Gazebo scenarios with fix-and-repeat loop
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 07.1-17-PLAN.md — Recorded flow (b) stand-in real-robot flow with fix-and-repeat

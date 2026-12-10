@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 07.1 UI-SPEC approved
-last_updated: "2026-12-09T17:26:14.473Z"
-last_activity: 2026-12-09 -- Phase 07.1 planning complete
+stopped_at: Phase 07.1 plan 17 stand-in verification attempt cap reached
+last_updated: "2026-12-10T07:37:18.4300348Z"
+last_activity: 2026-12-10 -- Phase 07.1 Gazebo recordings passed and stand-in bringup verification blocked
 progress:
   total_phases: 10
   completed_phases: 6
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-24)
 
 **Core value:** A researcher can independently select, preview, and trust the exact perturbation waveform assigned to every experimental variable, before it is ever applied to hardware.
-**Current focus:** Milestone complete
+**Current focus:** Phase 07.1 recorded verification
 
 ## Current Position
 
-Phase: 07
-Plan: 02
-Status: Ready to execute
-Last activity: 2026-12-09 -- Phase 07.1 planning complete
+Phase: 07.1
+Plan: 17
+Status: Verification blocked at the five-attempt cap
+Last activity: 2026-12-10 -- Phase 07.1 Gazebo recordings passed and stand-in bringup verification blocked
 
 ## Roadmap Status
 
@@ -131,9 +131,9 @@ MVS preset follow-up (2026-10-14): added explicit linear/log frequency-list help
 
 ## Session
 
-**Last session:** 2026-12-09T09:50:44.474Z
-**Stopped at:** Phase 07.1 UI-SPEC approved
-**Resume file:** .planning/phases/07.1-ui-driven-riser-robot-connection-connect-to-riserms-over-ssh/07.1-UI-SPEC.md
+**Last session:** 2026-12-10T07:37:18.4588054Z
+**Stopped at:** Phase 07.1 plan 17 blocked after five recorded stand-in bringup attempts
+**Resume file:** .planning/phases/07.1-ui-driven-riser-robot-connection-connect-to-riserms-over-ssh/07.1-17-SUMMARY.md
 
 ## Notes
 
