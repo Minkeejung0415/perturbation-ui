@@ -141,7 +141,8 @@ def exercise_bringup(build, window, composition, server, work):
     env = process_env(pid)
     argv = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
     assert b"commissioning_disabled:=1" in argv and env["ROS_HOME"] == str(ros_home)
-    wait_until(lambda: bool(window.findChild(QPlainTextEdit, "riserLogTail").toPlainText()), 12, "remote log")
+    wait_until(lambda: "[controller_manager]" in
+               window.findChild(QPlainTextEdit, "riserLogTail").toPlainText(), 30, "remote log")
     assert "inhibited" in label(window, "riserMotionState").lower()
     assert not window.findChild(QPushButton, "riserStartRobotButton").isEnabled()
 

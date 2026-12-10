@@ -213,6 +213,9 @@ class RobotConnectionService:
             allowed.add(ACTION_DISCONNECT)
             if s.bringup == BringupState.STOPPED:
                 allowed |= {ACTION_START_ROBOT, ACTION_EDIT_SETTINGS}
+            elif s.bringup == BringupState.UNKNOWN and s.issue == ConnectionIssue.SPAWNER_LOCK_HELD:
+                # Retrying reruns the lock and foreign-bringup checks before starting.
+                allowed.add(ACTION_START_ROBOT)
             elif s.bringup in _RUNNING:
                 allowed.add(ACTION_STOP_ROBOT)
                 allowed.add(

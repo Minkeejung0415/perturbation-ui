@@ -241,6 +241,9 @@ class FakeRobotConnection:
     def snapshot(self) -> RobotConnectionSnapshot:
         return self.state
 
+    def poll(self) -> bool:
+        return False
+
     def _act(self, name: str, *args) -> bool:
         self.requested.append((name, *args))
         return name in self.state.allowed

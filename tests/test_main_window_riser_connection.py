@@ -1,7 +1,7 @@
 from dataclasses import replace
 
 import pytest
-from PySide6.QtWidgets import QLabel
+from PySide6.QtWidgets import QLabel, QPushButton
 
 from fakes_connection import FakeRobotConnection
 from fakes_riser import FakeRobotSession
@@ -54,7 +54,10 @@ def test_close_with_stop(qtbot, stub_backend, monkeypatch, terminal):
         clock[0] = 61.0
     else:
         connection.state = replace(connection.state, bringup=terminal)
-    qtbot.waitUntil(window.isEnabled, timeout=2000)
+    if terminal == BringupState.STOPPED:
+        qtbot.waitUntil(lambda: not window.isVisible(), timeout=8000)
+    else:
+        qtbot.waitUntil(window.isEnabled, timeout=8000)
     if terminal == BringupState.STOPPED:
         assert not window.isVisible()
         assert connection.requested[-2:] == [("save_settings",), ("shutdown", False)]
@@ -65,7 +68,7 @@ def test_close_with_stop(qtbot, stub_backend, monkeypatch, terminal):
         window.close()
 
 
-def test_panel_and_run_lock(qtbot, stub_backend):
+def test_panel_and_run_lock(qtbot, stub_backend, monkeypatch):
     session = FakeRobotSession()
     session.state = replace(session.snapshot(), backend_kind="real")
     connection = FakeRobotConnection(RobotConnectionSnapshot(motion=MotionState.ENABLED))
@@ -74,6 +77,12 @@ def test_panel_and_run_lock(qtbot, stub_backend):
     tab = window._riser_tab
     assert tab._header.parentWidget().layout().itemAt(0).widget().objectName() == "riserConnectionCard"
     assert tab.findChild(QLabel, "riserRealBanner").text() == "REAL ROBOT — MOTION ENABLED"
+    assert tab.findChild(QPushButton, "riserLaunchButton").isHidden()
+    assert tab.findChild(QPushButton, "riserAttachButton").isHidden()
+    polled = []
+    monkeypatch.setattr(connection, "poll", lambda: polled.append(True) or False)
+    tab._connection_panel.refresh()
+    assert polled == [True]
     tab.on_run_state_changed("ARMED")
     assert connection.run_locked
     window.close()

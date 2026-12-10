@@ -376,6 +376,7 @@ class RiserConnectionPanel(QFrame):
 
     # ---------------------------------------------------------------- refresh
     def refresh(self) -> None:
+        self._connection.poll()
         snap = self._connection.snapshot()
         self._sync_fields(snap)
         real = snap.fields.backend is BackendChoice.REAL
@@ -385,6 +386,7 @@ class RiserConnectionPanel(QFrame):
         self._advanced_toggle.setVisible(real)
         self._advanced.setVisible(real and self._advanced_toggle.isChecked())
         self._remember.setVisible(real)
+        self._status.setVisible(real)
         self._refresh_pills(snap, real)
         self._refresh_buttons(snap, real)
         self._refresh_status(snap)
@@ -448,7 +450,8 @@ class RiserConnectionPanel(QFrame):
         for pill, (text, tone) in zip(self._pills, pill_states(snap)):
             pill.setText(text)
             _repolish(pill, tone=tone)
-        self._pills[2].setVisible(real)
+        for pill in self._pills:
+            pill.setVisible(real)
 
     def _refresh_buttons(self, snap, real: bool) -> None:
         locked = self._run_locked or snap.run_locked

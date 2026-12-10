@@ -149,6 +149,22 @@ def owned_pids(ros_home):
     return result
 
 
+def ros_home_matches(ros_home):
+    candidates = []
+    for pid, argv in ros_processes():
+        try:
+            env = process_env(pid)
+        except OSError:
+            continue
+        if env.get("GZ_PARTITION") == os.environ["GZ_PARTITION"]:
+            candidates.append((argv, env.get("ROS_HOME")))
+    return (
+        any("ros2 launch" in argv for argv, _ in candidates)
+        and any("gz sim" in argv for argv, _ in candidates)
+        and all(home == str(ros_home) for _, home in candidates)
+    )
+
+
 def stop(window, session):
     tab(window, "RISER")
     button(window, "riserStopButton")
@@ -180,9 +196,8 @@ def main(scenario):
             results["launch_after_unlock"] = True
         else:
             launch_calibrated(window, session)
-            related = [(pid, args) for pid, args in ros_processes()
-                       if pid in owned_pids(ros_home)]
-            results["private_ros_home"] = any("ros2_control_node" in args for _, args in related)
+            # Gazebo hosts ros2_control inside its simulation process on this build.
+            results["private_ros_home"] = ros_home_matches(ros_home)
             prepare(window, session)
             bags = run_schedule(app, window, composition, out, 2 if scenario == "complete" else 1)
             state = lambda: composition.backend.get_experiment_state().value

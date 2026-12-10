@@ -903,6 +903,11 @@ def test_start_spawner_lock_held_surfaces_issue(tmp_path):
         assert snap.issue == ConnectionIssue.SPAWNER_LOCK_HELD
         assert snap.issue_detail == "/tmp/spawner.lock"
         assert r.driver.starts == []
+        assert "start_robot" in snap.allowed
+        r.driver.spawner_lock_held = False
+        r.session.attach_succeeds = True
+        assert r.svc.start_robot()
+        assert r.settle().bringup == BringupState.RUNNING_ATTACHED
     finally:
         r.close()
 

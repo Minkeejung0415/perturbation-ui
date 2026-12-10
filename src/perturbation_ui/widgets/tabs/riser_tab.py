@@ -221,16 +221,18 @@ class RiserTab(QWidget):
                 self._real_banner.setText("REAL ROBOT — motion inhibited")
         self._real_banner.setVisible(real)
         self._headless.setVisible(gazebo)
+        if self._connection_panel is not None:
+            self._connection_panel.set_ready(snapshot.attached and not snapshot.busy)
         for action, button in self._buttons.items():
-            if action in {"calibrate", "apply_pendulum_parameters", "confirm_motion_enable"}:
+            if action in {"launch", "attach"} and self._connection_panel is not None:
+                button.setVisible(not real)
+            elif action in {"calibrate", "apply_pendulum_parameters", "confirm_motion_enable"}:
                 button.setVisible(action in snapshot.allowed or real)
             elif action in {"engage", "return_home"}:
                 button.setVisible(gazebo and (snapshot.pendulum_mode is None or action in snapshot.allowed))
             button.setEnabled(
                 action in snapshot.allowed and (not snapshot.busy or action == ACTION_ABORT_MOTION)
                 and (not self._locked or action not in {"calibrate", "apply_pendulum_parameters"})
-                and not (selected_real and action == "launch")
-                and not (selected_real and snapshot.backend_kind != "real" and action == "attach")
             )
         self._render_robot_state(snapshot)
         self._step.setText(snapshot.step.value + (": " + snapshot.busy_text if snapshot.busy_text else ""))
