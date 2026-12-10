@@ -163,8 +163,12 @@ def render_start_script(spec: BringupSpec, recipe) -> str:
         " MALLOC_ARENA_MAX=2 PYTHONUNBUFFERED=1 RCUTILS_COLORIZED_OUTPUT=0",
         '[ -f "$STATE/bringup.log" ] && mv -f "$STATE/bringup.log" "$STATE/bringup.log.1"',
         f'printf {_q(meta + chr(10))} "$(date -u +%FT%TZ)" > "$STATE/bringup.json"',
+        # Job control on so the async child does not inherit SIGINT=SIG_IGN (a non-interactive
+        # shell ignores SIGINT for `&` jobs, which would make the stop's SIGINT a no-op).
+        "set -m",
         f'setsid bash -c {_q(_CHILD)} _ "$STATE/bringup.pid" ' + " ".join(_q(a) for a in argv)
         + ' </dev/null >"$STATE/bringup.log" 2>&1 &',
+        "set +m",
         "sleep 2",
         f'if ours_alive; then echo "STATE={STATE_STARTED}"; echo "PID=$PID"; else echo "STATE={STATE_EXITED}"; fi',
     ]

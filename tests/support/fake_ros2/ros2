@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Fake ros2 shim for real-process bringup tests (never ships). Records argv, traps INT/TERM.
+echo "$@" > "${FAKE_ROS2_ARGS:-/dev/null}"
+if [ "${FAKE_ROS2_IGNORE_INT:-0}" = "1" ]; then trap '' INT; else trap 'echo SIGINT; exit 0' INT; fi
+if [ "${FAKE_ROS2_IGNORE_TERM:-0}" = "1" ]; then trap '' TERM; else trap 'echo SIGTERM; exit 0' TERM; fi
+echo "fake ros2 started"
+while :; do sleep 0.2; done

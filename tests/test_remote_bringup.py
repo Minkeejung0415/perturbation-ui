@@ -295,3 +295,8 @@ def test_status_and_stop_with_no_bringup(tmp_path):
         assert parse_status(result.stdout).state in expected
     assert shutil.which("bash")
     assert threading.active_count() >= 1 and os.name == "posix"
+
+
+def test_start_script_enables_job_control_so_child_keeps_sigint() -> None:
+    script = render_start_script(BringupSpec(), EthercatRecipe())
+    assert script.index("set -m") < script.index("setsid bash -c") < script.index("set +m")

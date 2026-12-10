@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Fake foreign ros2_control_node: only sleeps (matched by name via pgrep -f).
+while :; do sleep 0.2; done
