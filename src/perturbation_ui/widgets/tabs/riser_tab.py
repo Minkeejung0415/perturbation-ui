@@ -4,6 +4,8 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QGridLayout, QLabel, QPushB
     QCheckBox, QComboBox, QLineEdit, QPlainTextEdit, QFrame, QScrollArea, QFileDialog, QMessageBox,
     QAbstractItemView, QTableWidget, QTableWidgetItem)
 from perturbation_ui.backend.robot_session import RobotSession, ACTION_ABORT_MOTION, PendulumState
+from perturbation_ui.backend.robot_connection import BackendChoice, MotionState
+from perturbation_ui.widgets.tabs.riser_connection_panel import RiserConnectionPanel
 
 # Display names match riser-control a6e1541 pendulum states and logs.
 PENDULUM_DISPLAY = {PendulumState.VERTICAL: "HOLDING", PendulumState.RETURN_TO_VERTICAL: "RETURN_TO_HOME"}
@@ -52,7 +54,7 @@ def confirm_real_calibration(parent):
 def confirm_motion_enable_dialog(parent):
     return _confirm(parent, "Confirm real-robot motion",
         "Allow this UI to command motion on the REAL robot for this session. "
-        "The operator controls commissioning on the robot.")
+        "Motion is allowed only for this session after the confirmed restart with motion enabled.")
 
 
 def confirm_real_weigh(parent):
@@ -64,7 +66,7 @@ def choose_directory(parent, start):
 
 
 class RiserTab(QWidget):
-    def __init__(self, session: RobotSession, get_library_metadata):
+    def __init__(self, session: RobotSession, get_library_metadata, connection=None):
         super().__init__()
         self._session, self._metadata = session, get_library_metadata
         self._issues = ()
@@ -78,6 +80,11 @@ class RiserTab(QWidget):
         content = QWidget()
         scroll.setWidget(content)
         layout = QVBoxLayout(content)
+        self._connection = connection
+        self._connection_panel = None
+        if connection is not None:
+            self._connection_panel = RiserConnectionPanel(connection)
+            layout.addWidget(self._connection_panel)
         self._header = _label("", "riserHeader")
         self._simulation_note = _label("Simulation only (Gazebo).", "riserSimulationNote")
         self._real_banner = _label("", "riserRealBanner")
@@ -196,13 +203,22 @@ class RiserTab(QWidget):
 
     def refresh(self):
         snapshot = self._session.snapshot()
-        real = snapshot.backend_kind == "real"
-        gazebo = snapshot.backend_kind == "gazebo"
+        connection = self._connection.snapshot() if self._connection is not None else None
+        selected_real = connection is not None and connection.fields.backend == BackendChoice.REAL
+        real = snapshot.backend_kind == "real" or selected_real
+        gazebo = snapshot.backend_kind == "gazebo" and not real
         self._header.setText("RISER (" + {"gazebo": "Gazebo simulation", "mock_bench": "mock G5 bench",
-                                        "real": "REAL ROBOT"}.get(snapshot.backend_kind, snapshot.backend_kind) + ")")
+                                        "real": "REAL ROBOT"}.get("real" if real else snapshot.backend_kind,
+                                                                   snapshot.backend_kind) + ")")
         self._simulation_note.setVisible(gazebo)
         inhibited = {True: "inhibited", False: "enabled", None: "unknown"}[snapshot.commissioning_inhibited]
         self._real_banner.setText(f"REAL ROBOT | Commissioning: {inhibited} | ROS domain: {snapshot.ros_domain_id or 'default'}")
+        if real and connection is not None:
+            motion = connection.motion
+            if motion == MotionState.ENABLED:
+                self._real_banner.setText("REAL ROBOT — MOTION ENABLED")
+            elif motion == MotionState.INHIBITED:
+                self._real_banner.setText("REAL ROBOT — motion inhibited")
         self._real_banner.setVisible(real)
         self._headless.setVisible(gazebo)
         for action, button in self._buttons.items():
@@ -213,6 +229,8 @@ class RiserTab(QWidget):
             button.setEnabled(
                 action in snapshot.allowed and (not snapshot.busy or action == ACTION_ABORT_MOTION)
                 and (not self._locked or action not in {"calibrate", "apply_pendulum_parameters"})
+                and not (selected_real and action == "launch")
+                and not (selected_real and snapshot.backend_kind != "real" and action == "attach")
             )
         self._render_robot_state(snapshot)
         self._step.setText(snapshot.step.value + (": " + snapshot.busy_text if snapshot.busy_text else ""))
@@ -224,7 +242,8 @@ class RiserTab(QWidget):
         self._last_bag.setText("Last recording: " + (snapshot.last_bag_dir or "none"))
         self._plot.setText(snapshot.plot_status)
         self._controllers.setText("\n".join(f"{name}: {state}" for name, state in snapshot.controllers))
-        logs = "\n".join(snapshot.log_tail)
+        logs = "\n".join(self._connection_panel.log_lines()
+                         if real and self._connection_panel is not None else snapshot.log_tail)
         if self._logs.toPlainText() != logs:
             self._logs.setPlainText(logs)
         roles = self._session.channel_roles(self._metadata())
@@ -271,10 +290,14 @@ class RiserTab(QWidget):
 
     def on_run_state_changed(self, state_text):
         self._locked = state_text in ("ARMED", "RUNNING")
+        if self._connection_panel is not None:
+            self._connection_panel.on_run_state_changed(state_text)
         self._combo.setEnabled(not self._locked)
         self._bag_button.setEnabled(not self._locked)
         self.refresh()
 
     def shutdown(self):
         self._timer.stop()
+        if self._connection_panel is not None:
+            self._connection_panel.shutdown()
         self._session.shutdown()

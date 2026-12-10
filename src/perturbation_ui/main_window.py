@@ -6,13 +6,18 @@ never a child of it, so navigation can never hide the ABORT control.
 
 from __future__ import annotations
 
+import time
+
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QComboBox, QFrame, QLabel, QMainWindow, QTabWidget, QVBoxLayout, QWidget
 
 from perturbation_ui.backend.interface import BackendInterface
+from perturbation_ui.backend.robot_connection import ACTION_STOP_ROBOT, BringupState, RobotConnection
 from perturbation_ui.backend.robot_session import RobotSession, SessionStep
 from perturbation_ui.backend.generator.draft import new_draft
 from perturbation_ui.backend.generator.writer import open_for_extend
 from perturbation_ui.widgets.run_controller import RunController
+from perturbation_ui.widgets import riser_connection_dialogs
 from perturbation_ui.widgets.status_banner import StatusBanner
 from perturbation_ui.widgets.tabs.generator_tab import (
     LOAD_OUTCOME_FAILED,
@@ -46,11 +51,18 @@ TAB_SPECS: list[tuple[type[QWidget], str]] = [
 class MainWindow(QMainWindow):
     """QMainWindow whose central widget holds [StatusBanner, QTabWidget]."""
 
-    def __init__(self, backend: BackendInterface, robot_session: RobotSession | None = None) -> None:
+    def __init__(self, backend: BackendInterface, robot_session: RobotSession | None = None,
+                 robot_connection: RobotConnection | None = None) -> None:
         super().__init__()
 
         self.backend = backend
         self._robot_session = robot_session
+        self._robot_connection = robot_connection
+        self._close_clock = time.monotonic
+        self._close_deadline = None
+        self._close_after_stop = False
+        self._close_timer = QTimer(self, interval=200)
+        self._close_timer.timeout.connect(self._poll_robot_close)
 
         self.setWindowTitle("ExpMaster")
         self.resize(1280, 800)
@@ -90,7 +102,7 @@ class MainWindow(QMainWindow):
         self._build_tabs()
         self._riser_tab = None
         if robot_session is not None:
-            self._riser_tab = RiserTab(robot_session, backend.get_library_metadata)
+            self._riser_tab = RiserTab(robot_session, backend.get_library_metadata, robot_connection)
             self.tabs.insertTab(self.tabs.indexOf(self._schedule_tab) + 1, self._riser_tab, "RISER")
         self.tabs.setCurrentIndex(0)
 
@@ -229,7 +241,45 @@ class MainWindow(QMainWindow):
         self._schedule_tab.setEnabled(not active)
 
     def closeEvent(self, event) -> None:
+        connection = self._robot_connection
+        if connection is not None:
+            if self._close_deadline is not None:
+                event.ignore()
+                return
+            if not self._close_after_stop and connection.robot_running():
+                snapshot = connection.snapshot()
+                can_stop = ACTION_STOP_ROBOT in snapshot.allowed
+                choice = riser_connection_dialogs.ask_close_while_running(
+                    self, snapshot.fields.host, can_stop,
+                )
+                if choice != "leave":
+                    event.ignore()
+                    if choice == "stop" and can_stop:
+                        if connection.stop_robot(True):
+                            self._close_deadline = self._close_clock() + 60
+                            self.statusBar().showMessage("Stopping the robot…")
+                            self.setEnabled(False)
+                            self._close_timer.start()
+                        else:
+                            self.statusBar().showMessage("Stop not confirmed. Check the robot before restarting.")
+                    return
+            connection.save_settings()
+            connection.shutdown(stop_robot=False)
         self._live_monitor_tab.shutdown()
         if self._riser_tab is not None:
             self._riser_tab.shutdown()
         super().closeEvent(event)
+
+    def _poll_robot_close(self) -> None:
+        bringup = self._robot_connection.snapshot().bringup
+        stopped = bringup == BringupState.STOPPED
+        if not stopped and bringup != BringupState.STUCK and self._close_clock() < self._close_deadline:
+            return
+        self._close_timer.stop()
+        self._close_deadline = None
+        self.setEnabled(True)
+        if stopped:
+            self._close_after_stop = True
+            self.close()
+        else:
+            self.statusBar().showMessage("Stop not confirmed. Check the robot before restarting.")

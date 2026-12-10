@@ -41,6 +41,17 @@ HOST_KEY = HostKeyInfo("riserms", "ssh-ed25519", "SHA256:abcdef", "ssh-ed25519 A
 SENTINEL = "S3ntinel-pw"
 
 
+def test_edit_fields_with_ssh_key_environment_override(tmp_path):
+    rig = Rig(tmp_path, environ={"EXPMASTER_RISER_SSH_KEY": "/home/user/.ssh/phase-key"})
+    try:
+        updated = dataclasses.replace(rig.svc.snapshot().fields, host="127.0.0.1")
+        assert rig.svc.update_fields(updated) == ()
+        rig.svc.save_settings()
+        assert rig.store.load()[0].host == "127.0.0.1"
+    finally:
+        rig.svc.shutdown()
+
+
 def wait_for(predicate, timeout=3.0):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:

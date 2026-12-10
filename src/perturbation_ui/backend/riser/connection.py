@@ -236,7 +236,10 @@ class RobotConnectionService:
     def _on_job_error(self, name, exc) -> None:
         # Fixed text only: exception messages could carry secrets.
         self._error(f"Robot connection job '{name}' failed ({type(exc).__name__})")
-        self._set(busy=False, busy_text="", prompt=None)
+        if name in ("connect", "setup_key"):
+            self._fail(None)
+        else:
+            self._set(busy=False, busy_text="", prompt=None)
 
     def robot_running(self) -> bool:
         """True while a bringup (ours or foreign) is running, starting or stuck, as last known."""
@@ -298,6 +301,8 @@ class RobotConnectionService:
         issues: list[str] = []
         candidate = fields
         for name, env_name in overridden:
+            if name == "identity_file":
+                continue  # The key path is not editable through ConnectionFields.
             if getattr(candidate, name) != getattr(current, name):
                 issues.append(f"{FIELD_CAPTIONS[name]}: set by environment variable {env_name}")
                 candidate = replace(candidate, **{name: getattr(current, name)})

@@ -22,7 +22,7 @@ from perturbation_ui.backend import myrio_link
 from perturbation_ui.backend.mock_backend import MockBackend
 from perturbation_ui.backend.myrio_executor import DeviceExecutor
 from perturbation_ui.main_window import MainWindow
-from perturbation_ui.riser_composition import make_riser_backend, use_riser
+from perturbation_ui.riser_composition import make_riser_composition, use_riser
 
 
 def use_myrio(argv: list[str], environ=os.environ) -> bool:
@@ -41,10 +41,11 @@ def main() -> int:
     app = QApplication(sys.argv)
 
     if use_riser(sys.argv):
-        backend, session = make_riser_backend(MockBackend)
+        composition = make_riser_composition(MockBackend)
+        window = MainWindow(composition.backend, robot_session=composition.session,
+                            robot_connection=composition.connection)
     else:
-        backend, session = make_backend(use_myrio(sys.argv)), None
-    window = MainWindow(backend, robot_session=session)
+        window = MainWindow(make_backend(use_myrio(sys.argv)))
     window.show()
 
     return app.exec()

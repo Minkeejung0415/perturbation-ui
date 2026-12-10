@@ -452,14 +452,14 @@ Plans:
 - [x] 07.1-09-PLAN.md — Connection copy formatters and dialog builders (safe defaults)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 07.1-10-PLAN.md — Paramiko SSH connector: pinned key-only connect, key install, bash -s remote host
-- [ ] 07.1-11-PLAN.md — SshBringupDriver with real-process Linux lifecycle tests
-- [ ] 07.1-12-PLAN.md — RobotConnectionService part 2: start/stop, D-01 relaunch, close policy
-- [ ] 07.1-13-PLAN.md — Robot connection panel (UI-SPEC)
-- [ ] 07.1-14-PLAN.md — Recording harness, oracles, stand-in recipe, capped attempt runner
+- [x] 07.1-10-PLAN.md — Paramiko SSH connector: pinned key-only connect, key install, bash -s remote host
+- [x] 07.1-11-PLAN.md — SshBringupDriver with real-process Linux lifecycle tests
+- [x] 07.1-12-PLAN.md — RobotConnectionService part 2: start/stop, D-01 relaunch, close policy
+- [x] 07.1-13-PLAN.md — Robot connection panel (UI-SPEC)
+- [x] 07.1-14-PLAN.md — Recording harness, oracles, stand-in recipe, capped attempt runner
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 07.1-15-PLAN.md — Composition root, MainWindow close prompt and run lock, RISER tab integration
+- [x] 07.1-15-PLAN.md — Composition root, MainWindow close prompt and run lock, RISER tab integration
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 07.1-16-PLAN.md — Recorded flow (a) Gazebo scenarios with fix-and-repeat loop

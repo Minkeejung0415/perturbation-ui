@@ -65,6 +65,33 @@ def test_default_tabs_unchanged(qtbot, stub_backend):
     window.close()
 
 
+def test_composition_resolves_panel_host_and_private_paths(tmp_path):
+    from perturbation_ui.backend.robot_connection import ConnectionFields
+    from perturbation_ui.backend.riser.remote_bringup import EthercatRecipe
+
+    config = tmp_path / "ssh_config"
+    config.write_text("Host phase-test\n  HostName 127.0.0.1\n", encoding="utf-8")
+    known_hosts = tmp_path / "known_hosts"
+    composed = composition.make_riser_composition(
+        MockBackend, {"EXPMASTER_RISER_SSH_KEY": "/home/lab/.ssh/phase-test"},
+        platform="linux", ros_port=FakeRosPort(), process_port=FakeProcessPort(),
+        store_path=tmp_path / "store.json", known_hosts_path=known_hosts, ssh_config_path=config,
+    )
+    try:
+        service = composed.connection
+        assert isinstance(service._recipe, EthercatRecipe)
+        fields = ConnectionFields(host="phase-test", user="smplab", port=2200)
+        target = service._resolve_target(fields)
+        assert (target.hostname, target.user, target.port) == ("127.0.0.1", "smplab", 2200)
+        assert target.identity_file == "/home/lab/.ssh/phase-test"
+        transfer = service._transfer_factory(target, fields)
+        assert transfer.known_hosts_path == known_hosts
+        assert transfer.ssh_config_path == config
+    finally:
+        composed.connection.shutdown()
+        composed.session.shutdown()
+
+
 def test_riser_tab_placement_and_shutdown(qtbot, stub_backend):
     session = FakeRobotSession()
     window = MainWindow(stub_backend, robot_session=session)

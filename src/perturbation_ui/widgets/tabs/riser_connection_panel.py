@@ -430,11 +430,11 @@ class RiserConnectionPanel(QFrame):
             env = overridden.get(name) or (overridden.get("enabled_axes") if name.startswith("axis_") else None)
             if env:
                 widget.setEnabled(False)
-                if isinstance(widget, QLineEdit):
+                if isinstance(widget, (QLineEdit, QSpinBox)):
                     widget.setReadOnly(True)
                 widget.setToolTip(ENV_TIP.format(name=env))
             else:
-                if isinstance(widget, QLineEdit):
+                if isinstance(widget, (QLineEdit, QSpinBox)):
                     widget.setReadOnly(False)
                 widget.setEnabled(editable)
                 widget.setToolTip(FIELDS_LOCKED_TIP if (pinned and not editable) else "")
