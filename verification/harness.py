@@ -125,7 +125,9 @@ def accept_message_box_later(button_text: str, delay_ms: int = 1400) -> None:
 
 
 def screenshot(path) -> None:
-    _, _, _, _, w = _qt()
+    _, _, _, QTest, w = _qt()
+    # Let the status timers render their terminal state and keep it in the recording.
+    QTest.qWait(2300)
     screen = w.QApplication.primaryScreen()
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     screen.grabWindow(0).save(str(path))

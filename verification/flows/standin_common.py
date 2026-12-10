@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -16,8 +17,10 @@ from PySide6.QtWidgets import (
 )
 
 from support.ssh_standin import StandInSshServer
+from support.local_bash_host import LocalBashRemoteHost
 from perturbation_ui.backend.experiment.state import ExperimentState
 from perturbation_ui.backend.mock_backend import MockBackend
+from perturbation_ui.backend.riser.bringup_driver import SshBringupDriver
 from perturbation_ui.backend.robot_connection import BringupState, ConnectionStep
 from perturbation_ui.main_window import MainWindow
 from perturbation_ui.riser_composition import make_riser_composition
@@ -129,6 +132,21 @@ def bringup_pid(home):
     return int(pid)
 
 
+def clean_failed_standin(home):
+    """Stop only the mock launch that belongs to this attempt, even after SSH loss."""
+    record = home / ".local/state/expmaster-ui/bringup.pid"
+    if not record.exists():
+        return
+    pid = bringup_pid(home)
+    try:
+        args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+        local_mock = b"drive_backend:=mock" in args and process_env(pid).get("HOME") == str(home)
+    except OSError:
+        return
+    if local_mock:
+        SshBringupDriver(LocalBashRemoteHost(str(home), "/usr/bin")).stop()
+
+
 def exercise_bringup(build, window, composition, server, work):
     home = server.home
     connection, session = composition.connection, composition.session
@@ -196,10 +214,22 @@ def exercise_bringup(build, window, composition, server, work):
     connect_wait(window, connection)
     wait_bringup(connection, BringupState.RUNNING_ATTACHED)
     assert bringup_pid(home) == pid
-    server.drop_connections()
-    wait_until(lambda: connection.snapshot().step == ConnectionStep.LOST, 20, "connection lost")
-    assert Path(f"/proc/{pid}").exists()
-    assert "abort_motion" in session.snapshot().allowed
+    # The mock drive bench cannot run a perturbation. Drive the application's
+    # run-state signal to test the real ABORT control during the SSH loss.
+    original_controls = composition.backend.get_run_controls
+    try:
+        composition.backend.get_experiment_state = lambda: ExperimentState.RUNNING
+        composition.backend.get_run_controls = lambda: replace(original_controls(), can_abort=True)
+        window.run_controller.state_changed.emit()
+        assert window.status_banner.abort_button.isEnabled()
+        server.drop_connections()
+        wait_until(lambda: connection.snapshot().step == ConnectionStep.LOST, 20, "connection lost")
+        assert Path(f"/proc/{pid}").exists() and session.snapshot().attached
+        assert window.status_banner.abort_button.isEnabled()
+    finally:
+        composition.backend.get_experiment_state = original_state
+        composition.backend.get_run_controls = original_controls
+        window.run_controller.state_changed.emit()
     connect_wait(window, connection)
     wait_bringup(connection, BringupState.RUNNING_ATTACHED)
 
@@ -323,6 +353,8 @@ def main(scenario):
         finally:
             server.stop()
             results["no_leaked_processes"] = not owned_pids(home)
+            if not results["no_leaked_processes"]:
+                clean_failed_standin(home)
             passed = write_oracles(out, results)
     if not passed:
         raise SystemExit(1)

@@ -106,3 +106,37 @@ def test_scripts_syntax_and_cap(tmp_path):
                        env={**os.environ, "EXPMASTER_RECORDINGS_ROOT": str(tmp_path)},
                        capture_output=True, text=True)
     assert r.returncode == 9 and "attempt cap (5) reached" in (r.stdout + r.stderr)
+
+
+@linux
+@pytest.mark.parametrize("args, owned", [
+    (["drive_backend:=mock"], True),
+    (["drive_backend:=real"], False),
+    ([], False),
+])
+def test_standin_cleanup_targets_only_owned_mock(tmp_path, monkeypatch, args, owned):
+    from verification.flows import standin_common
+
+    directory = tmp_path / ".local/state/expmaster-ui"
+    directory.mkdir(parents=True)
+    calls = []
+
+    class Driver:
+        def __init__(self, host):
+            assert host.home == str(tmp_path)
+
+        def stop(self):
+            calls.append("stop")
+
+    monkeypatch.setattr(standin_common, "SshBringupDriver", Driver)
+    with subprocess.Popen(
+        [sys.executable, "-u", "-c", "import time; print('ready'); time.sleep(30)", *args],
+        stdout=subprocess.PIPE, env={**os.environ, "HOME": str(tmp_path)}, text=True,
+    ) as child:
+        try:
+            assert child.stdout.readline().strip() == "ready"
+            (directory / "bringup.pid").write_text(f"{child.pid} 0\n")
+            standin_common.clean_failed_standin(tmp_path)
+            assert calls == (["stop"] if owned else [])
+        finally:
+            child.terminate()

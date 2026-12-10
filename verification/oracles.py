@@ -52,7 +52,7 @@ def copy_evidence(workdir, out_dir) -> Path:
             "\n".join(f"{p[0]} {p[-1]}" for p in (ln.split() for ln in lines) if p) + "\n",
             encoding="utf-8")
         break
-    for csv_dir in work.rglob("csv"):
+    for csv_dir in (*work.rglob("csv"), *work.rglob("expmaster-csv")):
         if csv_dir.is_dir():
             modes.append(f"{csv_dir.name}/ {_mode(csv_dir)}")
             for f in sorted(csv_dir.iterdir()):
