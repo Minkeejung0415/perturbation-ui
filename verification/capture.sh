@@ -8,7 +8,8 @@ mkdir -p "$out"; out=$(cd "$out" && pwd)
 flow=$(basename "$flow_script" .py)
 
 source /opt/ros/jazzy/setup.bash
-source "$HOME/riser-control/install/setup.bash"
+export EXPMASTER_RISER_WS="${EXPMASTER_RISER_WS:-$HOME/riser-control/install/setup.bash}"
+source "$EXPMASTER_RISER_WS"
 
 repo=${EXPMASTER_REPO:-/mnt/c/Users/owner/Documents/perturbation-ui}
 cd "$repo"

@@ -25,11 +25,11 @@ if [ -f "$out/recording.mp4" ]; then
   fi
 fi
 
-oracle=unknown
+oracle=FAIL
 if [ -f "$out/oracles.json" ]; then
-  if grep -q false "$out/oracles.json"; then oracle=FAIL; else oracle=PASS; fi
+  if "$HOME/expmaster-venv/bin/python" -c 'import json, sys; results = json.load(open(sys.argv[1])); sys.exit(not results or not all(v is True for v in results.values()))' "$out/oracles.json"; then oracle=PASS; fi
 fi
-if [ "$code" -eq 0 ] && [ "$oracle" != FAIL ]; then verdict=PASS; else verdict=FAIL; fi
+if [ "$code" -eq 0 ] && [ "$oracle" = PASS ] && [ -s "$out/recording.mp4" ] && [ -s "$out/after.png" ]; then verdict=PASS; else verdict=FAIL; fi
 printf '%s\nexit code: %s\noracles: %s\n' "$verdict" "$code" "$oracle" > "$out/RESULT.txt"
 cat "$out/RESULT.txt"
 [ "$verdict" = PASS ]
