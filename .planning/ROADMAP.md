@@ -465,10 +465,10 @@ Plans:
 - [x] 07.1-16-PLAN.md — Recorded flow (a) Gazebo scenarios with fix-and-repeat loop
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 07.1-17-PLAN.md — Recorded flow (b) stand-in real-robot flow with fix-and-repeat
+- [x] 07.1-17-PLAN.md — Recorded flow (b) stand-in real-robot flow with fix-and-repeat
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 07.1-18-PLAN.md — Final full green pass of all 7 recorded scenarios + pytest (Windows/WSL); operator docs re-sync
+- [x] 07.1-18-PLAN.md — Final full green pass of all 7 recorded scenarios + pytest (Windows/WSL); operator docs re-sync
 
 **Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 07.1-19-PLAN.md — Attended real riserms session and desktop shortcut (checkpoints, non-autonomous)
