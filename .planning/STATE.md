@@ -128,6 +128,7 @@ MVS preset follow-up (2026-10-14): added explicit linear/log frequency-list help
 | fast | Sweep launch process group after the leader exits (orphaned gz sim) | 2026-12-09 | 2be9df5 | Unit tests; Gazebo UI run 09 | — |
 | 261209-37m | Retarget RISER controller and bag-topic names to a6e1541 (g5_plot) | 2026-12-09 | cfb8e9e | 388 passed, 6 skipped; Gazebo UI run 09 PASS | [261209-37m](./quick/261209-37m-retarget-riser-controller-names-a6e1541/) |
 | fast | RISER tab pendulum labels HOLDING / RETURN_TO_HOME | 2026-12-09 | 483c578 | Riser tests pass | — |
+| fast | README rewrite for future repo users; real riserms tested by user up to attaching to the robot ROS backend | 2026-12-11 | 36b8c34 | Cited paths checked | — |
 
 ## Session
 
