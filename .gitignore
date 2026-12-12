@@ -6,3 +6,14 @@ dist/
 *.egg-info/
 .venv/
 venv/
+
+# Agent/tool installs (GSD, Claude Code, Cursor) - local only
+.claude/
+.cursor/
+.gsd/
+
+# Local run output
+log/
+output/
+tmp/
+.planning/phases/*/.gitkeep
